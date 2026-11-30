@@ -542,4 +542,84 @@ describe('Expo reference-first media acquisition', () => {
         expect(mocks.listAlbums).not.toHaveBeenCalled();
         expect(progressOnRestart).toEqual([]);
     });
+    it('batches FotosManifest and FotosDeviceBook writes once per chunk and defers mid-sync library change notifications', async () => {
+        mocks.listAssets.mockResolvedValue({
+            assets: [
+                {id: 'asset-1', filename: 'a.jpg', width: 2, height: 2, mediaType: 'photo', mediaSubtypes: [], duration: 0, favorite: false, creationTime: 3000},
+                {id: 'asset-2', filename: 'b.jpg', width: 2, height: 2, mediaType: 'photo', mediaSubtypes: [], duration: 0, favorite: false, creationTime: 2000},
+                {id: 'asset-3', filename: 'c.jpg', width: 2, height: 2, mediaType: 'photo', mediaSubtypes: [], duration: 0, favorite: false, creationTime: 1000},
+            ],
+            nextOffset: undefined,
+        });
+        mocks.inspect.mockImplementation(async (id: string) => ({
+            status: 'available',
+            contentHash: `${id.replace(/\D/g, '').padStart(1, '1')}`.repeat(64).slice(0, 64),
+            byteSize: 4,
+            thumbnailUri: 'file:///tmp/thumb.jpg',
+            asset: {id, filename: `${id}.jpg`, width: 2, height: 2, mediaType: 'photo', mediaSubtypes: [], duration: 0, favorite: false},
+        }));
+        const {service, writes} = fixture();
+        let firedChange = false;
+        const result = await service.syncLibrary({
+            batchSize: 3,
+            onProgress: value => {
+                if (!firedChange && value.processedCount === 1) {
+                    firedChange = true;
+                    mocks.listener?.({inserted: ['asset-4'], changed: [], removed: [], albumsChanged: false, requiresReload: false});
+                }
+            },
+        });
+        expect(result).toMatchObject({permissionGranted: true, requestedCount: 3, syncedCount: 3, skippedCount: 0});
+        // Single 3-asset chunk should write FotosDeviceBook and FotosManifest once (not 3 times).
+        const manifestWritesDuringSync = writes.filter(obj => obj.$type$ === 'FotosManifest');
+        const deviceBookWritesDuringSync = writes.filter(obj => obj.$type$ === 'FotosDeviceBook');
+        expect(manifestWritesDuringSync.length).toBeLessThanOrEqual(2);
+        expect(deviceBookWritesDuringSync.length).toBe(1);
+        // Deferred onLibraryChange for asset-4 flushes after syncLibrary completes.
+        await vi.waitFor(() => expect(mocks.inspect).toHaveBeenCalledWith('asset-4', false, 512));
+    });
+    it('does not poison in-memory handled index when chunk publication fails, and keeps deferred changes paused on cancel', async () => {
+        mocks.listAssets.mockResolvedValue({
+            assets: [
+                {id: 'asset-1', filename: 'a.jpg', width: 2, height: 2, mediaType: 'photo', mediaSubtypes: [], duration: 0, favorite: false, creationTime: 2000},
+                {id: 'asset-2', filename: 'b.jpg', width: 2, height: 2, mediaType: 'photo', mediaSubtypes: [], duration: 0, favorite: false, creationTime: 1000},
+            ],
+            nextOffset: undefined,
+        });
+        mocks.inspect.mockImplementation(async (id: string) => ({
+            status: 'available',
+            contentHash: `${id.replace(/\D/g, '').padStart(1, '1')}`.repeat(64).slice(0, 64),
+            byteSize: 4,
+            thumbnailUri: 'file:///tmp/thumb.jpg',
+            asset: {id, filename: `${id}.jpg`, width: 2, height: 2, mediaType: 'photo', mediaSubtypes: [], duration: 0, favorite: false},
+        }));
+        const {service} = fixture();
+        // Fail manifest publish on first attempt: in-memory maps must remain uncommitted so retry indexes again.
+        mocks.access.mockRejectedValueOnce(new Error('access offline'));
+        await expect(service.syncLibrary({batchSize: 2})).rejects.toThrow('access offline');
+        expect(await service.getLocalPhotoHashes()).toEqual(new Map());
+
+        // Retry with cancellation mid-batch and a live change arriving while cancelling.
+        mocks.inspect.mockClear();
+        let cancelled = false;
+        const resumed = await service.syncLibrary({
+            batchSize: 2,
+            isCancelled: () => cancelled,
+            onProgress: value => {
+                if (value.processedCount === 1) {
+                    mocks.listener?.({inserted: ['asset-live'], changed: [], removed: [], albumsChanged: false, requiresReload: false});
+                    cancelled = true;
+                }
+            },
+        });
+        expect(resumed).toMatchObject({cancelled: true, syncedCount: 1});
+        // Live change must NOT fire immediately while backgrounded/cancelled.
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(mocks.inspect).not.toHaveBeenCalledWith('asset-live', false, 512);
+
+        // Once the next syncLibrary completes cleanly, the buffered live change drains.
+        const finished = await service.syncLibrary({batchSize: 2});
+        expect(finished).toMatchObject({syncedCount: 1});
+        await vi.waitFor(() => expect(mocks.inspect).toHaveBeenCalledWith('asset-live', false, 512));
+    });
 });

@@ -51,7 +51,7 @@ vi.mock('./fotos-manifest.js', () => ({setFotosNativeOwnerContext: runtime.nativ
 vi.mock('@refinio/one.models/lib/models/Authenticator/MultiUser.js', () => ({
   default: class {
     authState = {currentState: 'logged_out'};
-    constructor() { runtime.constructed(); }
+    constructor(options?: unknown) { runtime.constructed(options); }
     async loginOrRegister() {
       runtime.instanceId = 'instance';
       await runtime.login();
@@ -311,6 +311,9 @@ describe('Fotos runtime ownership', () => {
   it('prepares existing trust storage before modules can write native trust state', async () => {
     runtime.prepareTrustStorage.mockResolvedValueOnce({changed: true});
     await bootFotosModel();
+    expect(runtime.constructed).toHaveBeenCalledWith(expect.objectContaining({
+      admitUnstampedCanonicalStorage: true,
+    }));
     expect(runtime.prepareTrustStorage).toHaveBeenCalledTimes(1);
     expect(runtime.login.mock.invocationCallOrder[0]).toBeLessThan(runtime.prepareTrustStorage.mock.invocationCallOrder[0]);
     expect(runtime.prepareTrustStorage.mock.invocationCallOrder[0]).toBeLessThan(runtime.init.mock.invocationCallOrder[0]);

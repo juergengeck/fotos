@@ -20,6 +20,10 @@ side-build `fotos.browser`. Set `FOTOS_INCLUDE_BROWSER_UI=1` in
 `config/schweiz.env` if you explicitly want `/fotos/` static assets embedded
 into the same runtime bundle.
 
+The Synology Container Manager deployment at `192.168.178.121:7000` uses the
+`vger-fotos` container. Run `pnpm deploy:synology` from this package to update it.
+The `pnpm deploy:schweiz` command manages the user-space runtime on port `7100`.
+
 Typical usage:
 
 ```bash

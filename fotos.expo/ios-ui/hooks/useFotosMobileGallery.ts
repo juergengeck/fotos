@@ -6,7 +6,12 @@ import {getFotosPhotoKit, type FotosPhotoKitAsset} from '../services/FotosPhotoK
 import {getFotosLibraryAutoSync} from '../services/FotosLibraryAutoSync';
 import {getFotosFaceNames, readFotosMobileFaceDetections} from '../services/FotosMobileFaces';
 import {
-    emptyFotosGallery, mergeFotosMobileGallery, observeFotosMobileGallery, readFotosMobileGallery, type FotosGalleryLibrary,
+    emptyFotosGallery,
+    mergeFotosMobileGallery,
+    observeFotosMobileGallery,
+    readFotosMobileGallery,
+    readOwnedFotosMobileGallery,
+    type FotosGalleryLibrary,
 } from '../services/FotosMobileGallery';
 
 const PAGE_SIZE = 90;
@@ -18,21 +23,32 @@ export function useFotosGalleryEntries(model: ModelType) {
     const refresh = useRef<() => void>(() => {});
     useEffect(() => {
         let disposed = false;
-        let pending = false;
+        let pendingMode: 'none' | 'owned' | 'full' = 'none';
         let running = false;
         let shareRevision = 0;
-        const load = async () => {
+        const load = async (mode: 'owned' | 'full') => {
             if (running) {
-                pending = true;
+                pendingMode = pendingMode === 'full' || mode === 'full' ? 'full' : 'owned';
                 return;
             }
             running = true;
             const revision = shareRevision;
             try {
-                const next = await readFotosMobileGallery(model);
-                if (!disposed) {
-                    setLibrary(revision === shareRevision ? next : {...next, shared: []});
-                    setError(undefined);
+                if (mode === 'full') {
+                    const next = await readFotosMobileGallery(model);
+                    if (!disposed) {
+                        setLibrary(revision === shareRevision ? next : {...next, shared: []});
+                        setError(undefined);
+                    }
+                } else {
+                    const nextOwned = await readOwnedFotosMobileGallery(model);
+                    if (!disposed) {
+                        setLibrary(current => ({
+                            ...nextOwned,
+                            shared: revision === shareRevision ? current.shared : [],
+                        }));
+                        setError(undefined);
+                    }
                 }
             } catch (reason) {
                 if (!disposed) {
@@ -42,18 +58,23 @@ export function useFotosGalleryEntries(model: ModelType) {
             } finally {
                 running = false;
                 if (!disposed) setLoading(false);
-                if (pending && !disposed) {
-                    pending = false;
-                    void load();
+                if (pendingMode !== 'none' && !disposed) {
+                    const nextMode = pendingMode;
+                    pendingMode = 'none';
+                    void load(nextMode);
                 }
             }
         };
         let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-        const scheduleRefresh = () => {
+        let scheduledMode: 'owned' | 'full' = 'owned';
+        const scheduleRefresh = (mode: 'owned' | 'full') => {
+            if (mode === 'full') scheduledMode = 'full';
             if (debounceTimer !== null) return;
             debounceTimer = setTimeout(() => {
                 debounceTimer = null;
-                if (!disposed) void load();
+                const runMode = scheduledMode;
+                scheduledMode = 'owned';
+                if (!disposed) void load(runMode);
             }, 500);
         };
         refresh.current = () => {
@@ -61,18 +82,23 @@ export function useFotosGalleryEntries(model: ModelType) {
                 clearTimeout(debounceTimer);
                 debounceTimer = null;
             }
-            void load();
+            scheduledMode = 'owned';
+            void load('full');
         };
         const invalidateShared = () => {
             shareRevision++;
             setLibrary(current => current.shared.length ? {...current, shared: []} : current);
             refresh.current();
         };
-        const stop = observeFotosMobileGallery(scheduleRefresh, invalidateShared);
+        const stop = observeFotosMobileGallery(
+            () => scheduleRefresh('owned'),
+            invalidateShared,
+            () => scheduleRefresh('full'),
+        );
         const trust = model.leuteModel.trust;
         const stopKeys = trust.onTrustedKeysChanged.listen(invalidateShared);
         const stopRights = trust.onPersonRightsChanged.listen(invalidateShared);
-        void load();
+        void load('full');
         return () => {
             disposed = true;
             if (debounceTimer !== null) clearTimeout(debounceTimer);

@@ -11,7 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "one.fotos",
       "appleTeamId": "26W8AC52QS",
-      "buildNumber": "2026112403",
+      "buildNumber": "2026112501",
       "infoPlist": {
         "NSBonjourServices": [
           "_one-refinio._udp"

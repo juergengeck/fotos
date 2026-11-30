@@ -34,7 +34,50 @@ export type FotosGalleryLibrary = {
 export const emptyFotosGallery: FotosGalleryLibrary = {
     owned: [], shared: [], collections: [], localHashes: new Map(),
 };
+interface ModelObjectCaches {
+    entries: Map<string, FotosEntry>;
+    collections: Map<string, FotosCollection>;
+}
+
 const galleryReads = new WeakMap<Model, Promise<FotosGalleryLibrary>>();
+const ownedGalleryReads = new WeakMap<Model, Promise<Omit<FotosGalleryLibrary, 'shared'>>>();
+const modelObjectCaches = new WeakMap<Model, ModelObjectCaches>();
+const MAX_IMMUTABLE_CACHE_SIZE = 12000;
+
+function getModelCaches(model: Model): ModelObjectCaches {
+    let caches = modelObjectCaches.get(model);
+    if (!caches) {
+        caches = {entries: new Map(), collections: new Map()};
+        modelObjectCaches.set(model, caches);
+    }
+    return caches;
+}
+
+function setBoundedCache<V>(cache: Map<string, V>, key: string, value: V): void {
+    if (cache.size >= MAX_IMMUTABLE_CACHE_SIZE) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(key, value);
+}
+
+async function readCachedEntry(cache: Map<string, FotosEntry>, hash: any): Promise<{hash: any; entry: FotosEntry}> {
+    const key = String(hash);
+    const cached = cache.get(key);
+    if (cached) return {hash, entry: cached};
+    const entry = await getObjectWithType(hash, 'FotosEntry');
+    setBoundedCache(cache, key, entry);
+    return {hash, entry};
+}
+
+async function readCachedCollection(cache: Map<string, FotosCollection>, hash: any): Promise<FotosCollection> {
+    const key = String(hash);
+    const cached = cache.get(key);
+    if (cached) return cached;
+    const collection = await getObjectWithType(hash, 'FotosCollection');
+    setBoundedCache(cache, key, collection);
+    return collection;
+}
 
 function isMissing(error: unknown): boolean {
     return error instanceof Error && error.name === 'FileNotFoundError';
@@ -57,15 +100,15 @@ async function readRefs<Hash, Object>(hashes: ReadonlySet<Hash> | undefined, rea
     return objects;
 }
 
-async function readOwnedGallery(owner: string) {
+async function readOwnedGallery(owner: string, caches: ModelObjectCaches) {
     const id = getOwnedFotosManifestId(owner);
     const hash = await calculateIdHashOfObj({$type$: 'FotosManifest', id, entries: new Set()});
     try {
         const {obj} = await getObjectByIdHash(hash);
         if (obj.$type$ !== 'FotosManifest' || obj.id !== id) throw new Error('Invalid owner gallery manifest');
         const [owned, collections] = await Promise.all([
-            readRefs(obj.entries, async hash => ({hash, entry: await getObjectWithType(hash, 'FotosEntry')})),
-            readRefs(obj.collections, collection => getObjectWithType(collection, 'FotosCollection')),
+            readRefs(obj.entries, entryHash => readCachedEntry(caches.entries, entryHash)),
+            readRefs(obj.collections, collectionHash => readCachedCollection(caches.collections, collectionHash)),
         ]);
         const byHash = new Map(owned.map(({hash, entry}) => [String(hash), entry]));
         const entries = projectFotosEntryReferences(owned).map(({entry, hashes}) => {
@@ -87,6 +130,25 @@ async function readSharedGallery(model: Model, owner: string): Promise<FotosEntr
     return scopes.filter(scope => scope.status === 'active' && scope.verified).flatMap(scope => scope.entries);
 }
 
+export function readOwnedFotosMobileGallery(model: Model): Promise<Omit<FotosGalleryLibrary, 'shared'>> {
+    const pending = ownedGalleryReads.get(model);
+    if (pending) return pending;
+    const read = loadOwnedGallery(model).finally(() => ownedGalleryReads.delete(model));
+    ownedGalleryReads.set(model, read);
+    return read;
+}
+
+async function loadOwnedGallery(model: Model): Promise<Omit<FotosGalleryLibrary, 'shared'>> {
+    const owner = model.ownerId;
+    if (!owner) return {owned: [], collections: [], localHashes: new Map()};
+    const [owned, localHashes] = await Promise.all([
+        readOwnedGallery(owner, getModelCaches(model)),
+        model.fotosMediaLibrarySync?.getLocalPhotoHashes() ?? new Map<string, string>(),
+    ]);
+    if (model.ownerId !== owner) return {owned: [], collections: [], localHashes: new Map()};
+    return {...owned, localHashes};
+}
+
 export function readFotosMobileGallery(model: Model): Promise<FotosGalleryLibrary> {
     const pending = galleryReads.get(model);
     if (pending) return pending;
@@ -99,7 +161,7 @@ async function loadGallery(model: Model): Promise<FotosGalleryLibrary> {
     const owner = model.ownerId;
     if (!owner) return emptyFotosGallery;
     const [owned, shared, localHashes] = await Promise.all([
-        readOwnedGallery(owner),
+        readOwnedGallery(owner, getModelCaches(model)),
         readSharedGallery(model, owner),
         model.fotosMediaLibrarySync?.getLocalPhotoHashes() ?? new Map<string, string>(),
     ]);
@@ -111,20 +173,25 @@ const shareAuthorizationTypes = new Set([
     'FotosShareManifest', 'FotosShareCertificateChain', 'FotosShareCertificate',
     'Signature', 'Profile', 'Person', 'Keys', 'TrustKeysCertificate',
 ]);
-const galleryObjectTypes = new Set(['FotosManifest', 'FotosEntry', 'FotosCollection', 'FotosDeviceBook', 'FotosMediaVariant']);
+const localOwnedGalleryTypes = new Set(['FotosManifest']);
+const remoteGalleryObjectTypes = new Set(['FotosManifest', 'FotosEntry', 'FotosCollection', 'FotosDeviceBook', 'FotosMediaVariant']);
 
-export function observeFotosMobileGallery(refresh: () => void, invalidateShared: () => void): () => void {
+export function observeFotosMobileGallery(
+    refreshOwned: () => void,
+    invalidateShared: () => void,
+    refreshAll: () => void = refreshOwned,
+): () => void {
     const stopLocal = onVersionedObj.addListener(({obj}) => {
         if (shareAuthorizationTypes.has(obj.$type$)) invalidateShared();
-        else if (galleryObjectTypes.has(obj.$type$)) refresh();
+        else if (localOwnedGalleryTypes.has(obj.$type$)) refreshOwned();
     });
     const stopRemote = onChumImportBatch.addListener(({batch}) => {
         if (batch.imported.some(item => shareAuthorizationTypes.has(item.type))) {
             invalidateShared();
             return;
         }
-        if (batch.imported.some(item => item.kind === 'blob' || galleryObjectTypes.has(item.type))) {
-            refresh();
+        if (batch.imported.some(item => item.kind === 'blob' || remoteGalleryObjectTypes.has(item.type))) {
+            refreshAll();
         }
     });
     return () => {

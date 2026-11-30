@@ -7,6 +7,7 @@
   "scripts": {
     "deploy:spark": "bash scripts/deploy-spark.sh",
     "deploy:schweiz": "bash scripts/deploy-schweiz.sh",
+    "deploy:synology": "bash ../../vger/packages/vger.headless/deployments/synology/deploy.sh",
     "test:batch": "node scripts/run-test-batch.mjs"
   },
   "engines": {

@@ -506,6 +506,9 @@ async function openFotosModel(onStatus?: (status: string) => void): Promise<Foto
 
     const one = new MultiUser({
       directory: storageDirectory,
+      // Audit and admit an unchanged canonical schema-2 browser store locally
+      // before login so existing fotos.one stores do not fail with SB-INIT15.
+      admitUnstampedCanonicalStorage: true,
       recipes: FotosOneCoreRecipes,
       reverseMaps: FotosReverseMaps as never,
       reverseMapsForIdObjects: FotosReverseMapsForIdObjects as never,

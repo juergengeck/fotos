@@ -171,6 +171,50 @@ interface SyncedAssetResult {
     contentHash: string;
 }
 
+interface StagedLocalAssetCommit {
+    assetId: string;
+    contentHash: string;
+    verifiedAt?: string;
+    updatedAt: number;
+}
+
+interface StagedDeferredCommit {
+    assetId: string;
+    updatedAt: number;
+}
+
+interface PublishBatch {
+    deviceEntries: Set<SHA256Hash<FotosEntry>>;
+    deviceVariants: Set<SHA256Hash<FotosMediaVariant>>;
+    deviceLocators: Set<SHA256Hash<FotosMediaLocator>>;
+    deviceSourceIdHashes: Set<string>;
+    deviceEntryIdHashes: Set<string>;
+    mediaSourceIdHashes: Set<string>;
+    mediaEntryIdHashes: Set<string>;
+    mediaSourceRefs: Set<string>;
+    mediaArtifactIdHashes: Set<string>;
+    manifestEntries: Set<SHA256Hash<FotosEntry>>;
+    stagedLocalAssets: StagedLocalAssetCommit[];
+    stagedDeferredAssets: StagedDeferredCommit[];
+}
+
+function createPublishBatch(): PublishBatch {
+    return {
+        deviceEntries: new Set(),
+        deviceVariants: new Set(),
+        deviceLocators: new Set(),
+        deviceSourceIdHashes: new Set(),
+        deviceEntryIdHashes: new Set(),
+        mediaSourceIdHashes: new Set(),
+        mediaEntryIdHashes: new Set(),
+        mediaSourceRefs: new Set(),
+        mediaArtifactIdHashes: new Set(),
+        manifestEntries: new Set(),
+        stagedLocalAssets: [],
+        stagedDeferredAssets: [],
+    };
+}
+
 type AssetSyncOutcome =
     | { status: 'synced'; result: SyncedAssetResult }
     | { status: 'icloud-deferred'; result: FotosDeferredPhotoKitAsset }
@@ -388,6 +432,14 @@ export class FotosMediaLibrarySync {
     private localAssetLoad?: Promise<void>;
     private subscription?: {remove(): void};
     private pendingWork: Promise<void> = Promise.resolve();
+    private activeLibrarySyncCount = 0;
+    private deferredLibraryChange?: {
+        inserted: Set<string>;
+        changed: Set<string>;
+        removed: Set<string>;
+        albumsChanged: boolean;
+        requiresReload: boolean;
+    };
     private closed = false;
 
     constructor(private readonly deps: FotosMediaLibrarySyncDeps) {}
@@ -559,88 +611,127 @@ export class FotosMediaLibrarySync {
         let albumSyncedSinceLastChange = false;
         let albumSyncError: string | undefined;
 
-        for (let start = 0; start < pendingAssets.length; start += batchSize) {
-            if (shouldCancel()) {
-                cancelled = true;
-                break;
+        this.activeLibrarySyncCount += 1;
+        try {
+            for (let start = 0; start < pendingAssets.length; start += batchSize) {
+                if (shouldCancel()) {
+                    cancelled = true;
+                    break;
+                }
+                const chunk = pendingAssets.slice(start, start + batchSize);
+                const isFirstChunk = start === 0;
+                const isFinalChunk = start + batchSize >= pendingAssets.length;
+                await this.enqueue(async () => {
+                    const chunkStartedAt = Date.now();
+                    const batch = createPublishBatch();
+                    let chunkBindingsChanged = false;
+                    let chunkAdvancedWatermark = false;
+                    let chunkSynced = 0;
+                    let chunkDeferred = 0;
+                    let chunkSkipped = 0;
+                    for (const {id: assetId, creationTime} of chunk) {
+                        if (shouldCancel()) {
+                            cancelled = true;
+                            break;
+                        }
+                        const previousHash = this.albumAssetHashes.get(assetId);
+                        const assetStartedAt = Date.now();
+                        const outcome = await this.syncAsset(native, assetId, allowNetworkAccess, batch);
+                        const elapsedMs = Date.now() - assetStartedAt;
+                        processedCount += 1;
+                        if (outcome.status === 'synced') {
+                            const changed = previousHash !== outcome.result.contentHash;
+                            chunkBindingsChanged ||= changed;
+                            albumBindingsChanged ||= changed;
+                            if (changed) albumSyncedSinceLastChange = false;
+                            syncedEntries.push(outcome.result);
+                            chunkAdvancedWatermark = true;
+                            chunkSynced += 1;
+                            if (elapsedMs > 3000) {
+                                console.warn(`[FotosLibrarySync] Slow asset ${assetId} took ${elapsedMs}ms`);
+                            }
+                        } else if (outcome.status === 'icloud-deferred') {
+                            deferredAssets.push(outcome.result);
+                            chunkAdvancedWatermark = true;
+                            chunkDeferred += 1;
+                        } else {
+                            issues.push(outcome.issue);
+                            chunkSkipped += 1;
+                            console.warn(`[FotosLibrarySync] Skipped ${outcome.issue.filename} (${elapsedMs}ms): ${outcome.issue.reason}`);
+                        }
+                        if (typeof creationTime === 'number' && Number.isFinite(creationTime)) {
+                            const created = Math.floor(creationTime);
+                            oldestScannedCreationTime = oldestScannedCreationTime === undefined
+                                ? created : Math.min(oldestScannedCreationTime, created);
+                        }
+                        emitProgress();
+                    }
+
+                    if (!this.closed) {
+                        await this.flushPublishBatch(batch);
+                    }
+
+                    if (chunkAdvancedWatermark && !this.closed) {
+                        await this.advanceMobileLibraryCheckpoint({
+                            ...(newestVisibleCreationTime !== undefined ? {newestCreationTime: newestVisibleCreationTime} : {}),
+                            ...(oldestScannedCreationTime !== undefined ? {oldestScannedCreationTime} : {}),
+                        });
+                    }
+
+                    const shouldReconcileAlbums = (isFirstChunk && chunkBindingsChanged)
+                        || (isFinalChunk && !cancelled)
+                        || (cancelled && albumBindingsChanged && !albumSyncedSinceLastChange);
+                    if (shouldReconcileAlbums && !this.closed) {
+                        try {
+                            await this.syncAlbums(native, permission.accessPrivileges === 'all');
+                            albumSyncedSinceLastChange = true;
+                            albumSyncError = undefined;
+                        } catch (error) {
+                            albumSyncError = error instanceof Error ? error.message : String(error);
+                        }
+                    }
+
+                    console.log(
+                        `[FotosLibrarySync] Chunk ${start + 1}-${start + chunk.length}/${pendingAssets.length}: `
+                        + `synced=${chunkSynced} deferred=${chunkDeferred} skipped=${chunkSkipped} (${Date.now() - chunkStartedAt}ms)`,
+                    );
+                });
+                if (cancelled) break;
             }
-            const chunk = pendingAssets.slice(start, start + batchSize);
-            const isFirstChunk = start === 0;
-            const isFinalChunk = start + batchSize >= pendingAssets.length;
-            await this.enqueue(async () => {
-                let chunkBindingsChanged = false;
-                let chunkAdvancedWatermark = false;
-                for (const {id: assetId, creationTime} of chunk) {
-                    if (shouldCancel()) {
-                        cancelled = true;
-                        break;
-                    }
-                    const previousHash = this.albumAssetHashes.get(assetId);
-                    const outcome = await this.syncAsset(native, assetId, allowNetworkAccess);
-                    processedCount += 1;
-                    if (outcome.status === 'synced') {
-                        const changed = previousHash !== outcome.result.contentHash;
-                        chunkBindingsChanged ||= changed;
-                        albumBindingsChanged ||= changed;
-                        if (changed) albumSyncedSinceLastChange = false;
-                        syncedEntries.push(outcome.result);
-                        chunkAdvancedWatermark = true;
-                    } else if (outcome.status === 'icloud-deferred') {
-                        deferredAssets.push(outcome.result);
-                        chunkAdvancedWatermark = true;
-                    } else {
-                        issues.push(outcome.issue);
-                    }
-                    if (typeof creationTime === 'number' && Number.isFinite(creationTime)) {
-                        const created = Math.floor(creationTime);
-                        oldestScannedCreationTime = oldestScannedCreationTime === undefined
-                            ? created : Math.min(oldestScannedCreationTime, created);
-                    }
-                    emitProgress();
-                }
 
-                if (chunkAdvancedWatermark && !this.closed) {
-                    await this.advanceMobileLibraryCheckpoint({
-                        ...(newestVisibleCreationTime !== undefined ? {newestCreationTime: newestVisibleCreationTime} : {}),
-                        ...(oldestScannedCreationTime !== undefined ? {oldestScannedCreationTime} : {}),
-                    });
-                }
-
-                const shouldReconcileAlbums = (isFirstChunk && chunkBindingsChanged)
-                    || (isFinalChunk && !cancelled)
-                    || (cancelled && albumBindingsChanged && !albumSyncedSinceLastChange);
-                if (shouldReconcileAlbums && !this.closed) {
+            if (pendingAssets.length === 0 && !cancelled && !this.closed) {
+                await this.enqueue(async () => {
                     try {
                         await this.syncAlbums(native, permission.accessPrivileges === 'all');
-                        albumSyncedSinceLastChange = true;
                         albumSyncError = undefined;
                     } catch (error) {
                         albumSyncError = error instanceof Error ? error.message : String(error);
                     }
-                }
-            });
-            if (cancelled) break;
-        }
-
-        if (pendingAssets.length === 0 && !cancelled && !this.closed) {
-            await this.enqueue(async () => {
-                try {
-                    await this.syncAlbums(native, permission.accessPrivileges === 'all');
-                    albumSyncError = undefined;
-                } catch (error) {
-                    albumSyncError = error instanceof Error ? error.message : String(error);
-                }
-            });
-        }
-
-        if (!cancelled && limit === undefined && !this.closed) {
-            await this.enqueue(async () => {
-                await this.advanceMobileLibraryCheckpoint({
-                    completedAt: Date.now(),
-                    ...(newestVisibleCreationTime !== undefined ? {newestCreationTime: newestVisibleCreationTime} : {}),
-                    ...(oldestScannedCreationTime !== undefined ? {oldestScannedCreationTime} : {}),
                 });
-            });
+            }
+
+            if (!cancelled && limit === undefined && !this.closed) {
+                await this.enqueue(async () => {
+                    await this.advanceMobileLibraryCheckpoint({
+                        completedAt: Date.now(),
+                        ...(newestVisibleCreationTime !== undefined ? {newestCreationTime: newestVisibleCreationTime} : {}),
+                        ...(oldestScannedCreationTime !== undefined ? {oldestScannedCreationTime} : {}),
+                    });
+                });
+            }
+        } finally {
+            this.activeLibrarySyncCount = Math.max(0, this.activeLibrarySyncCount - 1);
+            if (this.activeLibrarySyncCount === 0 && !cancelled && !this.closed && this.deferredLibraryChange) {
+                const pending = this.deferredLibraryChange;
+                this.deferredLibraryChange = undefined;
+                this.onLibraryChange(native, {
+                    inserted: [...pending.inserted],
+                    changed: [...pending.changed],
+                    removed: [...pending.removed],
+                    albumsChanged: pending.albumsChanged,
+                    requiresReload: pending.requiresReload,
+                });
+            }
         }
 
         return {
@@ -723,6 +814,7 @@ export class FotosMediaLibrarySync {
 
     async dispose(): Promise<void> {
         this.closed = true;
+        this.deferredLibraryChange = undefined;
         this.subscription?.remove();
         this.subscription = undefined;
         await this.pendingWork;
@@ -839,7 +931,12 @@ export class FotosMediaLibrarySync {
         return existing.granted ? existing : MediaLibrary.requestPermissionsAsync(false, ['photo', 'video']);
     }
 
-    private async syncAsset(native: FotosPhotoKitNative, assetId: string, allowNetworkAccess: boolean): Promise<AssetSyncOutcome> {
+    private async syncAsset(
+        native: FotosPhotoKitNative,
+        assetId: string,
+        allowNetworkAccess: boolean,
+        batch?: PublishBatch,
+    ): Promise<AssetSyncOutcome> {
         let original;
         try {
             original = await native.inspectOriginal(assetId, allowNetworkAccess, FOTOS_THUMBNAIL_MAX_EDGE);
@@ -850,7 +947,7 @@ export class FotosMediaLibrarySync {
         const {asset} = original;
         if (original.status === 'icloud-deferred') {
             const deferred = await this.deferAsset(native, asset);
-            await this.recordDeferredSourceEntry(asset);
+            await this.recordDeferredSourceEntry(asset, batch);
             return {status: 'icloud-deferred', result: deferred};
         }
 
@@ -889,11 +986,13 @@ export class FotosMediaLibrarySync {
                 asset.id,
                 verifiedAt,
             );
+            const updatedAt = normalizeModTime(asset.modificationTime);
             const sourceState = await this.storeMobileLibrarySourceState({
                 assetId: asset.id,
                 filename: asset.filename,
                 contentHash,
-                updatedAt: normalizeModTime(asset.modificationTime),
+                updatedAt,
+                deferInMemoryCommit: Boolean(batch),
             });
 
             const thumbnailUri = asset.mediaType === 'video'
@@ -928,34 +1027,55 @@ export class FotosMediaLibrarySync {
                 }),
             ]);
             const entryResult = await this.deps.storeVersionedObject(mergedEntry as object);
-            const deviceId = this.deps.getInstanceId() ?? Platform.OS;
-            await appendFotosDeviceBookContent(this.deps, {
-                deviceId,
-                role: 'mobile',
-                entries: [entryResult.hash as SHA256Hash<FotosEntry>],
-                sourceIdHashes: [sourceState.sourceIdHash as any],
-                entryIdHashes: [sourceState.entryIdHash as any],
-                variants: mergedVariants,
-                locators: [locatorResult.hash],
-            });
-            await appendMediaBookContent(this.deps, {
-                author: observer as SHA256IdHash<Person>,
-                deviceId,
-                sourceIdHashes: [sourceState.sourceIdHash],
-                entryIdHashes: [sourceState.entryIdHash],
-                sourceRefs: sourceState.sourceRef ? [sourceState.sourceRef] : undefined,
-                artifactIdHashes: [
-                    String(entryResult.idHash),
-                    String(variantResult.idHash),
-                    String(locatorResult.idHash),
-                ],
-            });
+            if (batch) {
+                batch.deviceEntries.add(entryResult.hash as SHA256Hash<FotosEntry>);
+                batch.deviceSourceIdHashes.add(sourceState.sourceIdHash);
+                batch.deviceEntryIdHashes.add(sourceState.entryIdHash);
+                for (const variantHash of mergedVariants) batch.deviceVariants.add(variantHash);
+                batch.deviceLocators.add(locatorResult.hash);
+                batch.mediaSourceIdHashes.add(sourceState.sourceIdHash);
+                batch.mediaEntryIdHashes.add(sourceState.entryIdHash);
+                if (sourceState.sourceRef) batch.mediaSourceRefs.add(sourceState.sourceRef);
+                batch.mediaArtifactIdHashes.add(String(entryResult.idHash));
+                batch.mediaArtifactIdHashes.add(String(variantResult.idHash));
+                batch.mediaArtifactIdHashes.add(String(locatorResult.idHash));
+                batch.manifestEntries.add(entryResult.hash as SHA256Hash<FotosEntry>);
+                batch.stagedLocalAssets.push({
+                    assetId: asset.id,
+                    contentHash,
+                    verifiedAt,
+                    updatedAt,
+                });
+            } else {
+                const deviceId = this.deps.getInstanceId() ?? Platform.OS;
+                await appendFotosDeviceBookContent(this.deps, {
+                    deviceId,
+                    role: 'mobile',
+                    entries: [entryResult.hash as SHA256Hash<FotosEntry>],
+                    sourceIdHashes: [sourceState.sourceIdHash as any],
+                    entryIdHashes: [sourceState.entryIdHash as any],
+                    variants: mergedVariants,
+                    locators: [locatorResult.hash],
+                });
+                await appendMediaBookContent(this.deps, {
+                    author: observer as SHA256IdHash<Person>,
+                    deviceId,
+                    sourceIdHashes: [sourceState.sourceIdHash],
+                    entryIdHashes: [sourceState.entryIdHash],
+                    sourceRefs: sourceState.sourceRef ? [sourceState.sourceRef] : undefined,
+                    artifactIdHashes: [
+                        String(entryResult.idHash),
+                        String(variantResult.idHash),
+                        String(locatorResult.idHash),
+                    ],
+                });
 
-            await this.addEntryToManifest(entryResult.hash as SHA256Hash<FotosEntry>);
-            this.rememberLocalAsset(contentHash, asset.id);
-            this.albumAssetHashes.set(asset.id, contentHash);
-            if (verifiedAt) this.assetVerificationTimes.set(asset.id, verifiedAt);
-            this.clearDeferredAsset(asset.id);
+                await this.addEntriesToManifest([entryResult.hash as SHA256Hash<FotosEntry>]);
+                this.rememberLocalAsset(contentHash, asset.id);
+                this.albumAssetHashes.set(asset.id, contentHash);
+                if (verifiedAt) this.assetVerificationTimes.set(asset.id, verifiedAt);
+                this.clearDeferredAsset(asset.id);
+            }
             return {
                 status: 'synced',
                 result: {
@@ -1076,7 +1196,7 @@ export class FotosMediaLibrarySync {
                     ],
                 });
 
-                await this.addEntryToManifest(entryResult.hash as SHA256Hash<FotosEntry>);
+                await this.addEntriesToManifest([entryResult.hash as SHA256Hash<FotosEntry>]);
                 syncedEntries.push({
                     locator: item.fileUri,
                     contentHash,
@@ -1249,6 +1369,7 @@ export class FotosMediaLibrarySync {
         filename: string;
         contentHash: string;
         updatedAt?: number;
+        deferInMemoryCommit?: boolean;
     }): Promise<{ sourceIdHash: string; entryIdHash: string; sourceRef: string }> {
         const platform = Platform.OS;
         const source = await this.ensureMobileLibrarySource();
@@ -1264,10 +1385,12 @@ export class FotosMediaLibrarySync {
             ...(updatedAt !== undefined ? {updatedAt} : {}),
         });
         const storedEntry = await this.deps.storeVersionedObject(sourceEntry as object);
-        this.knownSourceEntries.set(params.assetId, {
-            deferred: false,
-            updatedAt: updatedAt ?? 0,
-        });
+        if (!params.deferInMemoryCommit) {
+            this.knownSourceEntries.set(params.assetId, {
+                deferred: false,
+                updatedAt: updatedAt ?? 0,
+            });
+        }
         return {
             sourceIdHash: source.idHash,
             entryIdHash: storedEntry.idHash,
@@ -1275,7 +1398,7 @@ export class FotosMediaLibrarySync {
         };
     }
 
-    private async recordDeferredSourceEntry(asset: FotosPhotoKitAsset): Promise<void> {
+    private async recordDeferredSourceEntry(asset: FotosPhotoKitAsset, batch?: PublishBatch): Promise<void> {
         const modTime = normalizeModTime(asset.modificationTime);
         const existing = this.knownSourceEntries.get(asset.id);
         if (existing?.deferred && (modTime === 0 || existing.updatedAt >= modTime)) {
@@ -1295,17 +1418,68 @@ export class FotosMediaLibrarySync {
                 ...(modTime > 0 ? {updatedAt: modTime} : {}),
             });
             const storedEntry = await this.deps.storeVersionedObject(sourceEntry as object);
-            const deviceId = this.deps.getInstanceId() ?? Platform.OS;
-            await appendMediaBookContent(this.deps, {
-                author: owner as SHA256IdHash<Person>,
-                deviceId,
-                sourceIdHashes: [source.idHash],
-                entryIdHashes: [storedEntry.idHash],
-                sourceRefs: sourceEntry.sourceRef ? [String(sourceEntry.sourceRef)] : undefined,
-            });
-            this.knownSourceEntries.set(asset.id, {deferred: true, updatedAt: modTime});
+            if (batch) {
+                batch.mediaSourceIdHashes.add(source.idHash);
+                batch.mediaEntryIdHashes.add(storedEntry.idHash);
+                if (sourceEntry.sourceRef) batch.mediaSourceRefs.add(String(sourceEntry.sourceRef));
+                batch.stagedDeferredAssets.push({assetId: asset.id, updatedAt: modTime});
+            } else {
+                const deviceId = this.deps.getInstanceId() ?? Platform.OS;
+                await appendMediaBookContent(this.deps, {
+                    author: owner as SHA256IdHash<Person>,
+                    deviceId,
+                    sourceIdHashes: [source.idHash],
+                    entryIdHashes: [storedEntry.idHash],
+                    sourceRefs: sourceEntry.sourceRef ? [String(sourceEntry.sourceRef)] : undefined,
+                });
+                this.knownSourceEntries.set(asset.id, {deferred: true, updatedAt: modTime});
+            }
         } catch (error) {
             console.warn('[FotosPhotoKit] Failed to record deferred SourceEntry in DAG', error);
+        }
+    }
+
+    private async flushPublishBatch(batch: PublishBatch): Promise<void> {
+        const hasDevice = batch.deviceEntries.size > 0;
+        const hasMedia = batch.mediaEntryIdHashes.size > 0;
+        const hasManifest = batch.manifestEntries.size > 0;
+        if (!hasDevice && !hasMedia && !hasManifest) return;
+
+        const observer = this.requireOwner();
+        const deviceId = this.deps.getInstanceId() ?? Platform.OS;
+        if (hasDevice) {
+            await appendFotosDeviceBookContent(this.deps, {
+                deviceId,
+                role: 'mobile',
+                entries: batch.deviceEntries,
+                sourceIdHashes: [...batch.deviceSourceIdHashes] as any,
+                entryIdHashes: [...batch.deviceEntryIdHashes] as any,
+                variants: batch.deviceVariants,
+                locators: batch.deviceLocators,
+            });
+        }
+        if (hasMedia) {
+            await appendMediaBookContent(this.deps, {
+                author: observer as SHA256IdHash<Person>,
+                deviceId,
+                sourceIdHashes: [...batch.mediaSourceIdHashes],
+                entryIdHashes: [...batch.mediaEntryIdHashes],
+                sourceRefs: batch.mediaSourceRefs.size > 0 ? [...batch.mediaSourceRefs] : undefined,
+                artifactIdHashes: batch.mediaArtifactIdHashes.size > 0 ? [...batch.mediaArtifactIdHashes] : undefined,
+            });
+        }
+        if (hasManifest) {
+            await this.addEntriesToManifest(batch.manifestEntries);
+        }
+        for (const staged of batch.stagedDeferredAssets) {
+            this.knownSourceEntries.set(staged.assetId, {deferred: true, updatedAt: staged.updatedAt});
+        }
+        for (const staged of batch.stagedLocalAssets) {
+            this.rememberLocalAsset(staged.contentHash, staged.assetId);
+            this.albumAssetHashes.set(staged.assetId, staged.contentHash);
+            if (staged.verifiedAt) this.assetVerificationTimes.set(staged.assetId, staged.verifiedAt);
+            this.knownSourceEntries.set(staged.assetId, {deferred: false, updatedAt: staged.updatedAt});
+            this.clearDeferredAsset(staged.assetId);
         }
     }
 
@@ -1603,6 +1777,21 @@ export class FotosMediaLibrarySync {
 
     private onLibraryChange(native: FotosPhotoKitNative, change: FotosPhotoKitChange): void {
         if (this.closed) return;
+        if (this.activeLibrarySyncCount > 0) {
+            this.deferredLibraryChange ??= {
+                inserted: new Set(),
+                changed: new Set(),
+                removed: new Set(),
+                albumsChanged: false,
+                requiresReload: false,
+            };
+            for (const id of change.inserted) this.deferredLibraryChange.inserted.add(id);
+            for (const id of change.changed) this.deferredLibraryChange.changed.add(id);
+            for (const id of change.removed) this.deferredLibraryChange.removed.add(id);
+            this.deferredLibraryChange.albumsChanged ||= change.albumsChanged;
+            this.deferredLibraryChange.requiresReload ||= change.requiresReload;
+            return;
+        }
         void this.enqueue(async () => {
             const permission = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']);
             if (!permission.granted) {
@@ -1725,7 +1914,7 @@ export class FotosMediaLibrarySync {
         });
     }
 
-    private async addEntryToManifest(entryHash: SHA256Hash<FotosEntry>): Promise<void> {
+    private async addEntriesToManifest(entryHashes: Iterable<SHA256Hash<FotosEntry>>): Promise<void> {
         const owner = this.requireOwner();
         const id = getOwnedFotosManifestId(owner);
         const manifestIdHash = await this.deps.calculateIdHashOfObj({$type$: 'FotosManifest', id}) as SHA256IdHash<FotosManifest>;
@@ -1733,7 +1922,9 @@ export class FotosMediaLibrarySync {
         // The legacy global root may contain peer-owned entries. Preserve it untouched;
         // never republish its contents under the current owner's authority without evidence.
         const entries = new Set(manifest?.entries ?? []);
-        entries.add(entryHash);
+        for (const entryHash of entryHashes) {
+            entries.add(entryHash);
+        }
         await this.storeOwnedManifest(owner, manifestIdHash, {
             ...(manifest ?? {}), $type$: 'FotosManifest', id, entries,
             authenticityAttestations: new Set(manifest?.authenticityAttestations ?? []),
