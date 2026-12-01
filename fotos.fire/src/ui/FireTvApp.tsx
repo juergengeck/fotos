@@ -276,7 +276,9 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
               <Text style={{color: '#eef3ef', fontSize: 19 * scale, fontWeight: '600'}}>{filter === 'favorites' ? 'Favorites' : 'Your gallery'} <Text style={{color: '#8c9ca7', fontWeight: '400'}}> / {visible.length}</Text></Text>
               {syncActivity?.active && <View style={{flexDirection: 'row', alignItems: 'center', gap: 6 * scale, paddingHorizontal: 10 * scale, paddingVertical: 4 * scale, borderRadius: 999, backgroundColor: '#183426', borderWidth: scale, borderColor: '#4d8a64'}}>
                 <ActivityIndicator size="small" color="#c5f5ae" />
-                <Text style={{color: '#d7f5e3', fontSize: 12 * scale, fontWeight: '600'}}>Syncing · {syncActivity.receivedCount}</Text>
+                <Text style={{color: '#d7f5e3', fontSize: 12 * scale, fontWeight: '600'}}>
+                  {syncActivity.receivedCount > 0 ? `Syncing · ${syncActivity.receivedCount} ${syncActivity.receivedCount === 1 ? 'photo' : 'photos'}` : 'Syncing…'}
+                </Text>
               </View>}
             </View>
             <Text style={{color: '#8c9ca7', fontSize: 12 * scale}}>{status === 'error' ? error || 'Connection interrupted. Your downloaded photos are still here.' : status === 'starting' ? (startupStage || 'Connecting to your Fotos library…') : syncActivity?.active && hdPhotos.length < visible.length ? `Receiving shared photos · ${hdPhotos.length} of ${visible.length} HD ready` : 'Choose a photo to fill the screen.'}</Text>
@@ -331,14 +333,18 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
           </Text>
           <Text style={{color: '#a9b8c0', fontSize: 17 * scale, lineHeight: 26 * scale, textAlign: 'center', maxWidth: 640 * scale, marginTop: 14 * scale}}>
             {syncActivity?.active
-              ? `Syncing encrypted photo metadata and previews (${syncActivity.receivedCount} items received). Your gallery will appear automatically.`
+              ? (syncActivity.receivedCount > 0
+                ? `Syncing encrypted photo metadata and previews (${syncActivity.receivedCount} ${syncActivity.receivedCount === 1 ? 'photo' : 'photos'} received). Your gallery will appear automatically.`
+                : 'Syncing encrypted photo metadata and previews. Your gallery will appear automatically.')
               : connectedPeers.length > 0
                 ? 'Select photo collections to share in the Fotos app on your phone.\nYour shared photos will appear here automatically.'
                 : 'Open Fotos on your paired device and choose photo collections to share.\nThis TV will receive them automatically as soon as your device connects.'}
           </Text>
           <Text style={{color: '#708794', fontSize: 13 * scale, marginTop: 20 * scale}}>
             {syncActivity?.active
-              ? `Live encrypted sync active · ${syncActivity.receivedCount} items synced`
+              ? (syncActivity.receivedCount > 0
+                ? `Live encrypted sync active · ${syncActivity.receivedCount} ${syncActivity.receivedCount === 1 ? 'photo' : 'photos'} synced`
+                : 'Live encrypted sync active…')
               : connectedPeers.length > 0
                 ? 'Live encrypted connection active · Waiting for shared collections'
                 : 'Waiting for your paired Fotos device to come online…'}

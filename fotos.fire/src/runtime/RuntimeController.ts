@@ -133,14 +133,15 @@ export class RuntimeController {
         void this.refreshPeers();
       });
       this.unsubscribeSyncActivity = this.backend.subscribeSyncActivity?.(count => {
-        if (this.disposed || count <= 0) return;
+        if (this.disposed || count < 0) return;
         this.receivedSyncItems += count;
         this.publish({syncActivity: {active: true, receivedCount: this.receivedSyncItems}});
         if (this.syncIdleTimer) clearTimeout(this.syncIdleTimer);
         this.syncIdleTimer = setTimeout(() => {
           this.syncIdleTimer = undefined;
+          this.receivedSyncItems = 0;
           if (!this.disposed && this.snapshot.syncActivity?.active) {
-            this.publish({syncActivity: {active: false, receivedCount: this.receivedSyncItems}});
+            this.publish({syncActivity: {active: false, receivedCount: 0}});
           }
         }, 2500);
       });

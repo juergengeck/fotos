@@ -10,7 +10,7 @@ import {getObject, getObjectWithType, storeUnversionedObject} from '@refinio/one
 import {calculateHashOfObj, calculateIdHashOfObj} from '@refinio/one.core/lib/util/object.js';
 import {readBlobAsArrayBuffer} from '@refinio/one.core/lib/storage-blob.js';
 import {updateInstance} from '@refinio/one.core/lib/instance-updater.js';
-import {onChumEnd, onChumImportBatch, onChumObjectImported} from '@refinio/one.core/lib/chum-sync.js';
+import {onChumEnd, onChumImportBatch} from '@refinio/one.core/lib/chum-sync.js';
 import {createMessageBus} from '@refinio/one.core/lib/message-bus.js';
 import type {BLOB, Instance, Person} from '@refinio/one.core/lib/recipes.js';
 import type {SHA256Hash, SHA256IdHash} from '@refinio/one.core/lib/util/type-checks.js';
@@ -54,6 +54,9 @@ class NativeFireTvBackend implements FireTvBackend {
   private keyMismatchHandler?: (request: FireTvKeyMismatchRequest) => Promise<boolean>;
   private pairingTrustCleanup?: () => void;
   private peerConnectionCleanups: Array<() => void> = [];
+  private trustVerificationEpoch = 0;
+  private readonly signatureVerificationCache = new Map<string, boolean>();
+  private signatureVerifyQueue: Promise<unknown> = Promise.resolve();
   private readonly cacheDirectory = new Directory(Paths.cache, 'fotos.fire.media');
   private readonly photoBlobs = new Map<string, Set<string>>();
   private readonly cache = new BlobMediaCache({
@@ -89,6 +92,7 @@ class NativeFireTvBackend implements FireTvBackend {
 
   async open(onProgress?: (stage: string, progress: number) => void): Promise<void> {
     if (this.initialized) return;
+    const openStartedAt = Date.now();
     onProgress?.('Opening secure storage…', 0.12);
     await this.cache.restore();
     const identity = await loadDeviceIdentity(SecureStore, getRandomBytesAsync);
@@ -101,11 +105,14 @@ class NativeFireTvBackend implements FireTvBackend {
     });
     // Module initialization is outside onLogin: a module failure must never
     // invoke MultiUser.register's closeAndDeleteCurrentInstance failure path.
+    const authStartedAt = Date.now();
     await openDeviceAccount(this.one, identity, SecureStore, () => { this.loggedIn = true; });
+    console.log(`[FireTvRuntime][perf] openDeviceAccount: ${Date.now() - authStartedAt}ms`);
     const instanceId = getInstanceIdHash();
     const ownerId = getInstanceOwnerIdHash();
     if (!instanceId || !ownerId) throw new Error('ONE did not publish the Fire TV identity');
     onProgress?.('Checking gallery schema…', 0.3);
+    const schemaStartedAt = Date.now();
     await admitRuntimeSchema((await getObjectByIdHash(instanceId)).obj, fireOneCoreConfig, {
       hashRecipe: calculateHashOfObj,
       publish: additions => updateInstance({
@@ -114,6 +121,7 @@ class NativeFireTvBackend implements FireTvBackend {
         enabledReverseMapTypesForIdObjects: additions.enabledReverseMapTypesForIdObjects as Instance['enabledReverseMapTypesForIdObjects'],
       }),
     });
+    console.log(`[FireTvRuntime][perf] admitRuntimeSchema: ${Date.now() - schemaStartedAt}ms`);
     registerBuiltInSettings();
     registerDeviceSettings();
     this.settingsPlan = new SettingsPlan(new InstanceSettingsStorage({
@@ -219,6 +227,7 @@ class NativeFireTvBackend implements FireTvBackend {
       await this.core.leuteModel.trust.refreshCaches();
     }
     this.wirePairedPeerConnections(connection, trust);
+    console.log(`[FireTvRuntime][perf] open total: ${Date.now() - openStartedAt}ms`);
   }
 
   private wirePairedPeerConnections(connection: ConnectionModule, trust: TrustModule | undefined): void {
@@ -290,17 +299,31 @@ class NativeFireTvBackend implements FireTvBackend {
       );
     }
     const diagBus = createMessageBus('FireTvChumDiag');
-    const onDiagError = (...args: unknown[]) => {
-      const text = args.map(arg => (arg instanceof Error ? arg.message : String(arg))).join(' ');
-      console.warn('[FireTvRuntime][chum]', text);
+    const onDiagLog = (src: string, ...args: unknown[]) => {
+      const text = args.map(arg => (arg instanceof Error ? `${arg.message}` : String(arg))).join(' ');
+      if (
+        src === 'chum-sync'
+        || text.includes('ERROR')
+        || text.includes('BAD REQUEST')
+        || text.includes('ENDED')
+        || text.includes('Failure')
+        || text.includes('DECLINED')
+        || text.includes('declined')
+      ) {
+        console.warn(`[FireTvRuntime][${src}]`, text);
+      }
     };
     for (const channel of [
+      'chum-importer:log',
+      'chum-exporter:log',
+      'chum-sync:log',
+      'chum-sync:alert',
       'chum-importer:error',
       'chum-sync:error',
       'chum-importer-request-functions:error',
     ]) {
-      diagBus.on(channel, onDiagError);
-      this.peerConnectionCleanups.push(() => diagBus.remove(channel, onDiagError));
+      diagBus.on(channel, onDiagLog);
+      this.peerConnectionCleanups.push(() => diagBus.remove(channel, onDiagLog));
     }
   }
 
@@ -333,13 +356,41 @@ class NativeFireTvBackend implements FireTvBackend {
     return core;
   }
 
+  private invalidateSignatureCache(): void {
+    this.trustVerificationEpoch += 1;
+    this.signatureVerificationCache.clear();
+  }
+
+  private verifyShareSignature(signature: Signature, signatureHash?: string): Promise<boolean> {
+    const cacheKey = signatureHash || `${String(signature.issuer)}:${String(signature.data)}`;
+    const cached = this.signatureVerificationCache.get(cacheKey);
+    if (cached !== undefined) return Promise.resolve(cached);
+    const epoch = this.trustVerificationEpoch;
+    const run = this.signatureVerifyQueue.then(async () => {
+      const hit = this.signatureVerificationCache.get(cacheKey);
+      if (hit !== undefined) return hit;
+      // Yield to the macrotask queue before pure-JS Ed25519 verification on Fire TV
+      // ARMv7 so WebSocket keepalive pings and incoming CHUM frames are never starved.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (!this.initialized) return false;
+      const verified = await this.core.leuteModel.trust.verifySignatureWithTrustedKeys(signature);
+      if (epoch === this.trustVerificationEpoch) {
+        this.signatureVerificationCache.set(cacheKey, verified);
+      }
+      return verified;
+    });
+    this.signatureVerifyQueue = run.catch(() => {});
+    return run;
+  }
+
   async projectPhotos() {
+    const startedAt = Date.now();
     const subject = getInstanceOwnerIdHash();
     if (!subject) throw new Error('The Fire TV photo recipient is unavailable');
     await this.core.leuteModel.trust.waitForPendingTrustUpdates();
-    const scopes = await projectReceivedFotosShares(String(subject), signature =>
-      this.core.leuteModel.trust.verifySignatureWithTrustedKeys(signature as Signature));
-    console.log('[FireTvRuntime] projectPhotos scopes:', scopes.map(scope => ({
+    const scopes = await projectReceivedFotosShares(String(subject), (signature, signatureHash) =>
+      this.verifyShareSignature(signature as Signature, signatureHash));
+    console.log(`[FireTvRuntime][perf] projectPhotos scopes (${Date.now() - startedAt}ms):`, scopes.map(scope => ({
       status: scope.status,
       verified: scope.verified,
       photos: scope.photoCount,
@@ -454,11 +505,18 @@ class NativeFireTvBackend implements FireTvBackend {
       if (!change) return;
       listener(change);
     };
+    const notifyTrustChange = () => {
+      this.invalidateSignatureCache();
+      listener('authorization');
+    };
     const personalTrust = this.registry?.getModule<PersonalTrustModule>('PersonalTrustModule');
     if (!personalTrust) throw new Error('The Fire TV personal trust owner is unavailable');
     const cleanups = [
-      onVersionedObj.addListener(result => { notify({kind: 'object', type: result.obj.$type$}); }),
-      onChumObjectImported.addListener(event => { notify(event.imported); }),
+      onVersionedObj.addListener(result => {
+        const change = classifyFotosArrival({kind: 'object', type: result.obj.$type$});
+        // Immediate revocation/authorization reactivity; media batches are handled via onChumImportBatch.
+        if (change === 'authorization') listener(change);
+      }),
       onChumImportBatch.addListener(event => {
         const typeCounts = new Map<string, number>();
         let change: FireTvChange | undefined;
@@ -472,29 +530,32 @@ class NativeFireTvBackend implements FireTvBackend {
           remote: String(event.remotePersonId).slice(0, 8),
           types: Object.fromEntries(typeCounts),
         });
-        if (change) listener(change);
+        if (change) notify({kind: 'object', type: change === 'authorization' ? 'FotosShareManifest' : 'FotosEntry'});
       }),
-      this.core.leuteModel.trust.onTrustedKeysChanged.listen(() => { listener('authorization'); }),
-      this.core.leuteModel.trust.onPersonRightsChanged.listen(() => { listener('authorization'); }),
-      personalTrust.model.onChanged.listen(() => { listener('authorization'); }),
-      personalTrust.model.onOwnerCredentialChanged.listen(() => { listener('authorization'); }),
-      personalTrust.model.onOwnerCredentialProjectionChanged.listen(() => { listener('authorization'); }),
-      personalTrust.model.onOwnerCredentialRevoked.listen(() => { listener('authorization'); }),
+      this.core.leuteModel.trust.onTrustedKeysChanged.listen(notifyTrustChange),
+      this.core.leuteModel.trust.onPersonRightsChanged.listen(notifyTrustChange),
+      personalTrust.model.onChanged.listen(notifyTrustChange),
+      personalTrust.model.onOwnerCredentialChanged.listen(notifyTrustChange),
+      personalTrust.model.onOwnerCredentialProjectionChanged.listen(notifyTrustChange),
+      personalTrust.model.onOwnerCredentialRevoked.listen(notifyTrustChange),
     ];
     return () => { for (const cleanup of cleanups) cleanup(); };
   }
 
   subscribeSyncActivity(listener: (count: number) => void): () => void {
     const cleanups = [
-      onChumObjectImported.addListener(event => {
-        if (classifyFotosArrival(event.imported)) listener(1);
-      }),
       onChumImportBatch.addListener(event => {
-        let count = 0;
+        let photoEntries = 0;
+        let relevant = false;
         for (const imported of event.batch.imported) {
-          if (classifyFotosArrival(imported)) count += 1;
+          if (imported.type === 'FotosEntry') {
+            photoEntries += 1;
+            relevant = true;
+          } else if (classifyFotosArrival(imported)) {
+            relevant = true;
+          }
         }
-        if (count > 0) listener(count);
+        if (relevant) listener(photoEntries);
       }),
     ];
     return () => { for (const cleanup of cleanups) cleanup(); };
@@ -594,6 +655,7 @@ class NativeFireTvBackend implements FireTvBackend {
 
   async close(): Promise<void> {
     this.initialized = false;
+    this.invalidateSignatureCache();
     this.keyMismatchHandler = undefined;
     this.pairingTrustCleanup?.();
     this.pairingTrustCleanup = undefined;

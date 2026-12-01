@@ -130,6 +130,119 @@ async function readSharedGallery(model: Model, owner: string): Promise<FotosEntr
     return scopes.filter(scope => scope.status === 'active' && scope.verified).flatMap(scope => scope.entries);
 }
 
+export type FotosOwnedCollectionsSnapshot = {
+    collections: FotosCollection[];
+    coverEntries: FotosEntry[];
+    localHashes: ReadonlyMap<string, string>;
+    hasOwnedEntries: boolean;
+};
+
+const ownedCollectionsReads = new WeakMap<Model, Promise<FotosOwnedCollectionsSnapshot>>();
+
+/**
+ * Lightweight reader for collection-selection screens (e.g. Fire TV sharing).
+ * Reads only the owned manifest's FotosCollection objects and at most one cover
+ * FotosEntry per collection — avoiding scanning every FotosEntry in the library
+ * or running readSharedGallery() / trust.refreshCaches().
+ */
+export function readOwnedFotosCollectionsFast(model: Model): Promise<FotosOwnedCollectionsSnapshot> {
+    const pending = ownedCollectionsReads.get(model);
+    if (pending) return pending;
+    const read = loadOwnedCollectionsFast(model).finally(() => ownedCollectionsReads.delete(model));
+    ownedCollectionsReads.set(model, read);
+    return read;
+}
+
+async function loadOwnedCollectionsFast(model: Model): Promise<FotosOwnedCollectionsSnapshot> {
+    const owner = model.ownerId;
+    if (!owner) {
+        return {collections: [], coverEntries: [], localHashes: new Map(), hasOwnedEntries: false};
+    }
+    const caches = getModelCaches(model);
+    const id = getOwnedFotosManifestId(owner);
+    const manifestIdHash = await calculateIdHashOfObj({$type$: 'FotosManifest', id, entries: new Set()});
+    const localHashesPromise = model.fotosMediaLibrarySync?.getLocalPhotoHashes()
+        ?? Promise.resolve(new Map<string, string>());
+
+    let collections: FotosCollection[] = [];
+    let ownedEntryHashes: ReadonlySet<any> = new Set();
+    try {
+        const {obj} = await getObjectByIdHash(manifestIdHash);
+        if (obj.$type$ === 'FotosManifest' && obj.id === id) {
+            ownedEntryHashes = obj.entries;
+            collections = await readRefs(
+                obj.collections,
+                collectionHash => readCachedCollection(caches.collections, collectionHash),
+            );
+        }
+    } catch (error) {
+        if (!isMissing(error)) throw error;
+    }
+
+    const cachedByContentHash = new Map<string, FotosEntry>();
+    for (const entry of caches.entries.values()) {
+        if (!cachedByContentHash.has(entry.contentHash)) {
+            cachedByContentHash.set(entry.contentHash, entry);
+        }
+    }
+
+    const coverContentHashesToLoad = new Set<string>();
+    const coverEntries: FotosEntry[] = [];
+    const seenCoverHashes = new Set<string>();
+    for (const collection of collections) {
+        for (const contentHash of collection.photoHashes) {
+            const cached = cachedByContentHash.get(contentHash);
+            if (cached) {
+                if (!seenCoverHashes.has(contentHash)) {
+                    seenCoverHashes.add(contentHash);
+                    coverEntries.push(cached);
+                }
+                break;
+            }
+            coverContentHashesToLoad.add(contentHash);
+            break;
+        }
+    }
+
+    const [loadedCovers, localHashes] = await Promise.all([
+        Promise.all([...coverContentHashesToLoad].map(async contentHash => {
+            try {
+                const entryIdHash = await calculateIdHashOfObj({$type$: 'FotosEntry', contentHash});
+                const stored = await getObjectByIdHash(entryIdHash as any);
+                if (
+                    stored?.obj?.$type$ === 'FotosEntry'
+                    && stored.hash
+                    && ownedEntryHashes.has(stored.hash)
+                ) {
+                    setBoundedCache(caches.entries, String(stored.hash), stored.obj);
+                    return stored.obj;
+                }
+            } catch {
+                // Entry may not be indexed locally yet; coverAssetId will still render.
+            }
+            return undefined;
+        })),
+        localHashesPromise,
+    ]);
+
+    for (const entry of loadedCovers) {
+        if (entry && !seenCoverHashes.has(entry.contentHash)) {
+            seenCoverHashes.add(entry.contentHash);
+            coverEntries.push(entry);
+        }
+    }
+
+    if (model.ownerId !== owner) {
+        return {collections: [], coverEntries: [], localHashes: new Map(), hasOwnedEntries: false};
+    }
+    return {
+        collections,
+        coverEntries,
+        localHashes,
+        hasOwnedEntries: ownedEntryHashes.size > 0,
+    };
+}
+
 export function readOwnedFotosMobileGallery(model: Model): Promise<Omit<FotosGalleryLibrary, 'shared'>> {
     const pending = ownedGalleryReads.get(model);
     if (pending) return pending;

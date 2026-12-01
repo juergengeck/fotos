@@ -10,11 +10,114 @@ import {
     mergeFotosMobileGallery,
     observeFotosMobileGallery,
     readFotosMobileGallery,
+    readOwnedFotosCollectionsFast,
     readOwnedFotosMobileGallery,
     type FotosGalleryLibrary,
+    type FotosOwnedCollectionsSnapshot,
 } from '../services/FotosMobileGallery';
 
 const PAGE_SIZE = 90;
+
+const emptyOwnedCollections: FotosOwnedCollectionsSnapshot = {
+    collections: [],
+    coverEntries: [],
+    localHashes: new Map(),
+    hasOwnedEntries: false,
+};
+
+/**
+ * Fast owned-collections hook for device sharing screens.
+ * Loads only FotosCollection objects + one cover per collection instead of
+ * reading every FotosEntry in the library or verifying inbound shared scopes.
+ */
+export function useFotosOwnedCollections(model: ModelType, enabled = true) {
+    const [snapshot, setSnapshot] = useState<FotosOwnedCollectionsSnapshot>(emptyOwnedCollections);
+    const [loading, setLoading] = useState(enabled);
+    const [error, setError] = useState<string>();
+    const refresh = useRef<() => void>(() => {});
+
+    useEffect(() => {
+        if (!enabled) {
+            refresh.current = () => {};
+            setLoading(false);
+            return;
+        }
+        setLoading(true);
+        let disposed = false;
+        let running = false;
+        let pending = false;
+
+        const load = async () => {
+            if (running) {
+                pending = true;
+                return;
+            }
+            running = true;
+            try {
+                const next = await readOwnedFotosCollectionsFast(model);
+                if (!disposed) {
+                    setSnapshot(next);
+                    setError(undefined);
+                }
+            } catch (reason) {
+                if (!disposed) {
+                    setSnapshot(emptyOwnedCollections);
+                    setError(reason instanceof Error ? reason.message : String(reason));
+                }
+            } finally {
+                running = false;
+                if (!disposed) setLoading(false);
+                if (pending && !disposed) {
+                    pending = false;
+                    void load();
+                }
+            }
+        };
+
+        let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+        const scheduleRefresh = () => {
+            if (debounceTimer !== null) return;
+            debounceTimer = setTimeout(() => {
+                debounceTimer = null;
+                if (!disposed) void load();
+            }, 500);
+        };
+        refresh.current = () => {
+            if (debounceTimer !== null) {
+                clearTimeout(debounceTimer);
+                debounceTimer = null;
+            }
+            void load();
+        };
+
+        const stop = observeFotosMobileGallery(
+            scheduleRefresh,
+            () => {},
+            scheduleRefresh,
+        );
+        void load();
+        return () => {
+            disposed = true;
+            if (debounceTimer !== null) clearTimeout(debounceTimer);
+            stop();
+        };
+    }, [model, enabled]);
+
+    const library = useMemo<FotosGalleryLibrary>(() => ({
+        owned: snapshot.coverEntries,
+        shared: [],
+        collections: snapshot.collections,
+        localHashes: snapshot.localHashes,
+    }), [snapshot]);
+
+    return {
+        library,
+        hasOwnedEntries: snapshot.hasOwnedEntries,
+        loading,
+        error,
+        refresh: useCallback(() => refresh.current(), []),
+    };
+}
 
 export function useFotosGalleryEntries(model: ModelType, enabled = true) {
     const [library, setLibrary] = useState(emptyFotosGallery);

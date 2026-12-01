@@ -59,6 +59,7 @@ export function buildSelectableFotosCollections(
   library: FotosGalleryLibrary,
   alreadySharedIds: ReadonlySet<string>,
   nativeAlbums?: ReadonlyMap<string, Pick<FotosNativeAlbumSummary, 'assetCount' | 'coverAssetId'>>,
+  options?: { assumeIndexedCollectionsComplete?: boolean },
 ): SelectableFotosCollectionItem[] {
   const ownedByHash = new Map<string, FotosEntry>();
   for (const entry of library.owned) {
@@ -70,6 +71,7 @@ export function buildSelectableFotosCollections(
       assetByHash.set(contentHash, assetId);
     }
   }
+  const assumeIndexed = options?.assumeIndexedCollectionsComplete === true;
 
   return library.collections
     .map(collection => {
@@ -84,11 +86,16 @@ export function buildSelectableFotosCollections(
             coverEntry = entry;
             coverAssetId = assetByHash.get(hash);
           }
+        } else if (!coverAssetId) {
+          coverAssetId = assetByHash.get(hash);
         }
       }
       const nativeSummary = nativeAlbums?.get(collection.id);
       const nativeCount = nativeSummary?.assetCount ?? 0;
       const indexedCount = collection.photoHashes.size;
+      if (assumeIndexed && indexedCount > 0) {
+        availableCount = indexedCount;
+      }
       const photoCount = Math.max(indexedCount, nativeCount);
       const canShare = (indexedCount > 0 && availableCount === indexedCount) || nativeCount > 0;
       const needsSync = nativeCount > availableCount;

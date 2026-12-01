@@ -15,7 +15,7 @@ import { useModel } from '../ios-ui';
 import { FotosGalleryImage } from '../ios-ui/components/FotosGalleryImage';
 import { FotosQrScannerModal } from '../ios-ui/components/FotosQrScannerModal';
 import { useFotosLibraryAutoSyncStatus } from '../ios-ui/hooks/useFotosLibraryAutoSync';
-import { useFotosGalleryEntries } from '../ios-ui/hooks/useFotosMobileGallery';
+import { useFotosOwnedCollections } from '../ios-ui/hooks/useFotosMobileGallery';
 import { getFotosLibraryAutoSync } from '../ios-ui/services/FotosLibraryAutoSync';
 import type { FotosNativeAlbumSummary } from '../ios-ui/services/FotosMediaLibrarySync';
 import {
@@ -117,14 +117,14 @@ export default function PairDeviceScreen() {
     return () => clearInterval(interval);
   }, [stage.kind]);
 
-  const { library, loading: loadingLibrary, refresh } = useFotosGalleryEntries(model, stage.kind !== 'pairing');
+  const { library, hasOwnedEntries, loading: loadingLibrary, refresh } = useFotosOwnedCollections(model, stage.kind !== 'pairing');
 
-  // Pause background full-library indexing while pairing or sharing chosen collections
-  // so time-sensitive handshakes and on-demand album exports own the JS thread and storage.
+  // Pause background full-library indexing while pairing, loading collections, or sharing
+  // so handshakes and album exports own the JS thread and storage.
   useEffect(() => {
-    if (stage.kind !== 'pairing' && !savingShares) return;
+    if (stage.kind !== 'pairing' && !loadingLibrary && !savingShares) return;
     return getFotosLibraryAutoSync(model).suspend();
-  }, [model, savingShares, stage.kind]);
+  }, [loadingLibrary, model, savingShares, stage.kind]);
 
   useEffect(() => {
     if (initialInvitationUrl && initialInvitationUrl !== activeInvitationUrl) {
@@ -286,8 +286,10 @@ export default function PairDeviceScreen() {
   }, [collectionIdsKey, model, stage.kind]);
 
   const selectableCollections = useMemo(
-    () => buildSelectableFotosCollections(library, initialSharedIds, nativeAlbums),
-    [library, initialSharedIds, nativeAlbums],
+    () => buildSelectableFotosCollections(library, initialSharedIds, nativeAlbums, {
+      assumeIndexedCollectionsComplete: hasOwnedEntries,
+    }),
+    [hasOwnedEntries, library, initialSharedIds, nativeAlbums],
   );
 
   const shareableCollections = useMemo(

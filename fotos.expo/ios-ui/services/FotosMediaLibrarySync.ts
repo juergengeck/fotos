@@ -2114,35 +2114,44 @@ export class FotosMediaLibrarySync {
 
         const native = getFotosPhotoKit();
         const releaseCursor = (cursor: string) => native.releaseCursor(cursor);
-        for (const [collectionId, albumIds] of albumIdsByCollectionId) {
-            const seenAssetIds = new Set<string>();
-            let coverAssetId: string | undefined;
-            for (const albumId of albumIds) {
-                try {
-                    await visitFotosPhotoKitPages(
-                        (offset, cursor) => native.listAlbumMembers(albumId, offset, 200, cursor),
-                        releaseCursor,
-                        page => {
-                            if (!Array.isArray(page.assetIds)) return false;
-                            for (const assetId of page.assetIds) {
-                                if (typeof assetId !== 'string' || !assetId) continue;
-                                if (!coverAssetId) coverAssetId = assetId;
-                                seenAssetIds.add(assetId);
-                            }
-                        },
-                    );
-                } catch {
-                    // Album may have been removed or restricted; skip without failing other albums.
+        const albumEntries = [...albumIdsByCollectionId.entries()];
+        let cursorIndex = 0;
+        const worker = async () => {
+            while (cursorIndex < albumEntries.length) {
+                const current = albumEntries[cursorIndex++];
+                if (!current) break;
+                const [collectionId, albumIds] = current;
+                const seenAssetIds = new Set<string>();
+                let coverAssetId: string | undefined;
+                for (const albumId of albumIds) {
+                    try {
+                        await visitFotosPhotoKitPages(
+                            (offset, cursor) => native.listAlbumMembers(albumId, offset, 200, cursor),
+                            releaseCursor,
+                            page => {
+                                if (!Array.isArray(page.assetIds)) return false;
+                                for (const assetId of page.assetIds) {
+                                    if (typeof assetId !== 'string' || !assetId) continue;
+                                    if (!coverAssetId) coverAssetId = assetId;
+                                    seenAssetIds.add(assetId);
+                                }
+                            },
+                        );
+                    } catch {
+                        // Album may have been removed or restricted; skip without failing other albums.
+                    }
+                }
+                if (seenAssetIds.size > 0) {
+                    summaries.set(collectionId, {
+                        albumId: albumIds[0],
+                        assetCount: seenAssetIds.size,
+                        ...(coverAssetId ? {coverAssetId} : {}),
+                    });
                 }
             }
-            if (seenAssetIds.size > 0) {
-                summaries.set(collectionId, {
-                    albumId: albumIds[0],
-                    assetCount: seenAssetIds.size,
-                    ...(coverAssetId ? {coverAssetId} : {}),
-                });
-            }
-        }
+        };
+        const concurrency = Math.min(4, albumEntries.length);
+        await Promise.all(Array.from({length: concurrency}, () => worker()));
         return summaries;
     }
 

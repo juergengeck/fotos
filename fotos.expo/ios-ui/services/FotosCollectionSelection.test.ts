@@ -117,6 +117,31 @@ describe('FotosCollectionSelection', () => {
     );
   });
 
+  it('supports lightweight cover-only snapshots when assumeIndexedCollectionsComplete is enabled', () => {
+    const items = buildSelectableFotosCollections(
+      {
+        owned: [entryA],
+        shared: [],
+        collections: [collections[1]], // trips: [entryA, entryB]
+        localHashes: new Map([['asset-1', entryA.contentHash]]),
+      },
+      new Set(),
+      undefined,
+      { assumeIndexedCollectionsComplete: true },
+    );
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      id: 'trips',
+      photoCount: 2,
+      availableCount: 2,
+      canShare: true,
+      needsSync: false,
+      coverEntry: entryA,
+      coverAssetId: 'asset-1',
+    });
+  });
+
   it('formats estimated byte counts for TV display', () => {
     expect(formatEstimatedBytes(0)).toBe('0 B');
     expect(formatEstimatedBytes(512)).toBe('512 B');

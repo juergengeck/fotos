@@ -82,9 +82,10 @@ function invalidScope(
     reference: LatestCertificateReference,
     reason: string,
     certificate?: Partial<FotosShareCertificate>,
+    resolved?: {certificateIdHash?: string; observedAt?: number},
 ): ReceivedFotosShareScope {
     return {
-        certificateIdHash: reference.idHash,
+        certificateIdHash: resolved?.certificateIdHash ?? reference.idHash,
         certificateHash: reference.hash,
         issuer: String(certificate?.issuer ?? ''),
         scope: {
@@ -95,7 +96,7 @@ function invalidScope(
         verified: false,
         photoCount: null,
         entries: [],
-        observedAt: reference.timestamp,
+        observedAt: resolved?.observedAt ?? reference.timestamp,
         issuedAt: typeof certificate?.issuedAt === 'string' ? certificate.issuedAt : null,
         revokedAt: typeof certificate?.revokedAt === 'string' ? certificate.revokedAt : null,
         revocationReason: typeof certificate?.revocationReason === 'string'
@@ -119,17 +120,30 @@ export async function projectReceivedFotosShares(
     if (!normalizedSubject) return [];
 
     const references = await deps.listLatestCertificateChains(normalizedSubject);
-    const scopes = await Promise.all(references.map(async reference => {
+    type VerifiedCandidate = {
+        reference: LatestCertificateReference;
+        chain: FotosShareCertificateChain;
+        certificate: FotosShareCertificate;
+        scope: FotosShareScope;
+        certificateIdHash: string;
+        observedAt: number;
+        rank: number;
+    };
+    const groupedCandidates = new Map<string, VerifiedCandidate[]>();
+    const ungroupedInvalid: ReceivedFotosShareScope[] = [];
+
+    await Promise.all(references.map(async reference => {
         let chain: FotosShareCertificateChain;
         try {
             chain = await deps.getCertificateChain(reference.hash);
         } catch {
-            return invalidScope(reference, 'Certificate chain is unavailable');
+            ungroupedInvalid.push(invalidScope(reference, 'Certificate chain is unavailable'));
+            return;
         }
 
         // The reverse map indexes both participants so issuers retain their
         // evidence. Outbound chains are not received shares for this subject.
-        if (String(chain.subject) !== normalizedSubject) return null;
+        if (String(chain.subject) !== normalizedSubject) return;
 
         const scope: FotosShareScope = {kind: chain.scopeKind, id: chain.scopeId};
         if (
@@ -140,13 +154,17 @@ export async function projectReceivedFotosShares(
                 normalizedSubject,
                 scope,
             )
-        ) return invalidScope(reference, 'Certificate chain identity binding is invalid');
+        ) {
+            ungroupedInvalid.push(invalidScope(reference, 'Certificate chain identity binding is invalid'));
+            return;
+        }
 
         let certificate: FotosShareCertificate;
         try {
             certificate = await deps.getCertificate(String(chain.certificate));
         } catch {
-            return invalidScope(reference, 'Certificate object is unavailable');
+            ungroupedInvalid.push(invalidScope(reference, 'Certificate object is unavailable'));
+            return;
         }
         if (
             certificate.$type$ !== 'FotosShareCertificate'
@@ -160,22 +178,9 @@ export async function projectReceivedFotosShares(
                 normalizedSubject,
                 scope,
             )
-        ) return invalidScope(reference, 'Certificate identity binding is invalid', certificate);
-
-        let signature: unknown;
-        try {
-            signature = await deps.getCertificateSignature(String(chain.signature));
-        } catch {
-            return invalidScope(reference, 'Certificate signature is unavailable', certificate);
-        }
-        const signatureObject = signature as {$type$?: unknown; data?: unknown; issuer?: unknown};
-        if (
-            signatureObject.$type$ !== 'Signature'
-            || String(signatureObject.data) !== String(chain.certificate)
-            || String(signatureObject.issuer) !== String(chain.issuer)
-            || !await verifySignature(signature, String(chain.signature))
         ) {
-            return invalidScope(reference, 'Certificate signature is missing or untrusted', certificate);
+            ungroupedInvalid.push(invalidScope(reference, 'Certificate identity binding is invalid', certificate));
+            return;
         }
 
         const certificateIdHash = await deps.certificateIdHash(certificate);
@@ -183,71 +188,120 @@ export async function projectReceivedFotosShares(
         const observedAt = Number.isFinite(lifecycleTimestamp)
             ? lifecycleTimestamp
             : reference.timestamp;
-
-        if (certificate.status === 'revoked') {
-            if (!certificate.revokedAt || !certificate.revocationReason) {
-                return invalidScope(reference, 'Revocation lifecycle fields are incomplete', certificate);
-            }
-            return {
-                certificateIdHash,
-                certificateHash: String(chain.certificate),
-                issuer: String(certificate.issuer),
-                scope,
-                status: 'revoked' as const,
-                verified: true,
-                photoCount: null,
-                entries: [],
-                observedAt,
-                issuedAt: certificate.issuedAt,
-                revokedAt: certificate.revokedAt,
-                revocationReason: certificate.revocationReason,
-            };
-        }
-
-        if (certificate.status !== 'active' || certificate.revokedAt || certificate.revocationReason) {
-            return invalidScope(reference, 'Certificate lifecycle is invalid', certificate);
-        }
-
-        try {
-            const manifest = await deps.getManifest(String(certificate.issuer), scope);
-            if (
-                manifest.$type$ !== 'FotosShareManifest'
-                || String(manifest.issuer) !== String(certificate.issuer)
-                || manifest.scopeKind !== scope.kind
-                || manifest.scopeId !== scope.id
-                || manifest.id !== buildFotosShareManifestId(String(certificate.issuer), scope)
-            ) return invalidScope(reference, 'Share manifest binding is invalid', certificate);
-            const entries = await Promise.all(Array.from(manifest.entries, hash => deps.getEntry(hash)));
-            return {
-                certificateIdHash,
-                certificateHash: String(chain.certificate),
-                issuer: String(certificate.issuer),
-                scope,
-                status: 'active' as const,
-                verified: true,
-                photoCount: new Set(entries.map(entry => entry.contentHash)).size,
-                entries,
-                observedAt,
-                issuedAt: certificate.issuedAt,
-                revokedAt: null,
-                revocationReason: null,
-            };
-        } catch {
-            return invalidScope(reference, 'Active share manifest is unavailable', certificate);
-        }
+        const rank = certificate.status === 'revoked' ? 2 : certificate.status === 'active' ? 1 : 0;
+        const list = groupedCandidates.get(certificateIdHash) ?? [];
+        list.push({reference, chain, certificate, scope, certificateIdHash, observedAt, rank});
+        groupedCandidates.set(certificateIdHash, list);
     }));
 
     const currentByCertificateId = new Map<string, ReceivedFotosShareScope>();
-    for (const scope of scopes.filter((value): value is ReceivedFotosShareScope => value !== null)) {
-        const current = currentByCertificateId.get(scope.certificateIdHash);
-        const scopeRank = scope.status === 'revoked' ? 2 : scope.status === 'active' ? 1 : 0;
-        const currentRank = current?.status === 'revoked' ? 2 : current?.status === 'active' ? 1 : 0;
-        if (
-            !current
-            || scope.observedAt > current.observedAt
-            || (scope.observedAt === current.observedAt && scopeRank > currentRank)
-        ) currentByCertificateId.set(scope.certificateIdHash, scope);
+    for (const invalid of ungroupedInvalid) {
+        if (!currentByCertificateId.has(invalid.certificateIdHash)) {
+            currentByCertificateId.set(invalid.certificateIdHash, invalid);
+        }
     }
+
+    await Promise.all(Array.from(groupedCandidates.entries()).map(async ([certificateIdHash, candidates]) => {
+        // Verify newest candidates first; once the newest version for a certificateIdHash
+        // verifies cryptographically, older historical versions are superseded and need no crypto.
+        candidates.sort((left, right) => right.observedAt - left.observedAt || right.rank - left.rank);
+        let fallbackInvalid: ReceivedFotosShareScope | undefined;
+        for (const candidate of candidates) {
+            const {reference, chain, certificate, scope, observedAt} = candidate;
+            let signature: unknown;
+            try {
+                signature = await deps.getCertificateSignature(String(chain.signature));
+            } catch {
+                fallbackInvalid ??= invalidScope(reference, 'Certificate signature is unavailable', certificate, {certificateIdHash, observedAt});
+                continue;
+            }
+            const signatureObject = signature as {$type$?: unknown; data?: unknown; issuer?: unknown};
+            if (
+                signatureObject.$type$ !== 'Signature'
+                || String(signatureObject.data) !== String(chain.certificate)
+                || String(signatureObject.issuer) !== String(chain.issuer)
+                || !await verifySignature(signature, String(chain.signature))
+            ) {
+                fallbackInvalid ??= invalidScope(reference, 'Certificate signature is missing or untrusted', certificate, {certificateIdHash, observedAt});
+                continue;
+            }
+
+            if (certificate.status === 'revoked') {
+                if (!certificate.revokedAt || !certificate.revocationReason) {
+                    currentByCertificateId.set(
+                        certificateIdHash,
+                        invalidScope(reference, 'Revocation lifecycle fields are incomplete', certificate, {certificateIdHash, observedAt}),
+                    );
+                    return;
+                }
+                currentByCertificateId.set(certificateIdHash, {
+                    certificateIdHash,
+                    certificateHash: String(chain.certificate),
+                    issuer: String(certificate.issuer),
+                    scope,
+                    status: 'revoked' as const,
+                    verified: true,
+                    photoCount: null,
+                    entries: [],
+                    observedAt,
+                    issuedAt: certificate.issuedAt,
+                    revokedAt: certificate.revokedAt,
+                    revocationReason: certificate.revocationReason,
+                });
+                return;
+            }
+
+            if (certificate.status !== 'active' || certificate.revokedAt || certificate.revocationReason) {
+                currentByCertificateId.set(
+                    certificateIdHash,
+                    invalidScope(reference, 'Certificate lifecycle is invalid', certificate, {certificateIdHash, observedAt}),
+                );
+                return;
+            }
+
+            try {
+                const manifest = await deps.getManifest(String(certificate.issuer), scope);
+                if (
+                    manifest.$type$ !== 'FotosShareManifest'
+                    || String(manifest.issuer) !== String(certificate.issuer)
+                    || manifest.scopeKind !== scope.kind
+                    || manifest.scopeId !== scope.id
+                    || manifest.id !== buildFotosShareManifestId(String(certificate.issuer), scope)
+                ) {
+                    currentByCertificateId.set(
+                        certificateIdHash,
+                        invalidScope(reference, 'Share manifest binding is invalid', certificate, {certificateIdHash, observedAt}),
+                    );
+                    return;
+                }
+                const entries = await Promise.all(Array.from(manifest.entries, hash => deps.getEntry(hash)));
+                currentByCertificateId.set(certificateIdHash, {
+                    certificateIdHash,
+                    certificateHash: String(chain.certificate),
+                    issuer: String(certificate.issuer),
+                    scope,
+                    status: 'active' as const,
+                    verified: true,
+                    photoCount: new Set(entries.map(entry => entry.contentHash)).size,
+                    entries,
+                    observedAt,
+                    issuedAt: certificate.issuedAt,
+                    revokedAt: null,
+                    revocationReason: null,
+                });
+                return;
+            } catch {
+                currentByCertificateId.set(
+                    certificateIdHash,
+                    invalidScope(reference, 'Active share manifest is unavailable', certificate, {certificateIdHash, observedAt}),
+                );
+                return;
+            }
+        }
+        if (fallbackInvalid) {
+            currentByCertificateId.set(certificateIdHash, fallbackInvalid);
+        }
+    }));
 
     return Array.from(currentByCertificateId.values())
         .sort((left, right) => right.observedAt - left.observedAt

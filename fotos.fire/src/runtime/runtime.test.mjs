@@ -950,3 +950,30 @@ test('createPeerConnectionDemander waits for readiness and coalesces overlapping
   assert.equal(listCalls, 2);
   assert.deepEqual(enabled, ['a'.repeat(64), 'a'.repeat(64), 'b'.repeat(64)]);
 });
+
+test('RuntimeController tracks metadata sync pulses (0) separately from received photo counts', async () => {
+  let emitSync;
+  const controller = new RuntimeController({
+    open: async () => {},
+    close: async () => {},
+    projectPhotos: async () => [],
+    subscribeChanges: () => () => {},
+    subscribeSyncActivity: listener => {
+      emitSync = listener;
+      return () => {};
+    },
+    createPairingInvitation: async () => 'https://fotos.one/invite#{}',
+  });
+  await controller.start();
+
+  emitSync(0);
+  assert.deepEqual(controller.getSnapshot().syncActivity, {active: true, receivedCount: 0});
+
+  emitSync(1);
+  assert.deepEqual(controller.getSnapshot().syncActivity, {active: true, receivedCount: 1});
+
+  emitSync(0);
+  assert.deepEqual(controller.getSnapshot().syncActivity, {active: true, receivedCount: 1});
+
+  await controller.dispose();
+});
