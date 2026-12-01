@@ -163,4 +163,76 @@ describe('Share Extension foreground auto-drain', () => {
         controller.deactivate();
         expect(listener).toHaveBeenCalledTimes(notifications);
     });
+
+    it('tracks imported batches for direct selection presentation and waits for staging before draining', async () => {
+        const {runtime, controller} = harness();
+        const batch = {
+            batchId: 'batch-42',
+            createdAt: '2026-11-30T12:00:00Z',
+            requestedCount: 2,
+            syncedCount: 2,
+            skippedCount: 0,
+            syncedEntries: [
+                {locator: 'file:///a.jpg', contentHash: 'a'.repeat(64), originalName: 'a.jpg', matchedExisting: true},
+                {locator: 'file:///b.mp4', contentHash: 'b'.repeat(64), originalName: 'b.mp4', mimeType: 'video/mp4', matchedExisting: false},
+            ],
+            issues: [],
+        };
+        runtime.importPendingSharedInbox.mockResolvedValue({
+            batchCount: 1,
+            requestedCount: 2,
+            syncedCount: 2,
+            skippedCount: 0,
+            syncedEntries: batch.syncedEntries,
+            issues: [],
+            batches: [batch],
+        });
+
+        const waitForBatch = vi.fn(async () => 'ready' as const);
+        const resolved = await controller.ensureBatchImported('batch-42', {waitForBatch});
+        expect(waitForBatch).toHaveBeenCalledWith('batch-42');
+        expect(resolved).toEqual(batch);
+        expect(controller.getSnapshot()).toMatchObject({
+            latestBatchId: 'batch-42',
+            unviewedBatchId: 'batch-42',
+        });
+
+        controller.markBatchPresented('batch-42');
+        expect(controller.getSnapshot().unviewedBatchId).toBeNull();
+
+        // Subsequent lookup returns the cached batch immediately without re-waiting or re-draining.
+        waitForBatch.mockClear();
+        runtime.importPendingSharedInbox.mockClear();
+        expect(await controller.ensureBatchImported('batch-42', {waitForBatch})).toEqual(batch);
+        expect(waitForBatch).not.toHaveBeenCalled();
+        expect(runtime.importPendingSharedInbox).not.toHaveBeenCalled();
+    });
+
+    it('does not flag failed-only retained batches as unviewed selections on launch', async () => {
+        const {runtime, controller} = harness();
+        runtime.importPendingSharedInbox.mockResolvedValue({
+            batchCount: 1,
+            requestedCount: 1,
+            syncedCount: 0,
+            skippedCount: 1,
+            syncedEntries: [],
+            issues: [{locator: 'file:///corrupt.jpg', filename: 'corrupt.jpg', reason: 'Unreadable'}],
+            batches: [{
+                batchId: 'stuck-batch',
+                createdAt: '2026-12-01T10:00:00Z',
+                requestedCount: 1,
+                syncedCount: 0,
+                skippedCount: 1,
+                syncedEntries: [],
+                issues: [{locator: 'file:///corrupt.jpg', filename: 'corrupt.jpg', reason: 'Unreadable'}],
+            }],
+        });
+
+        await controller.activate('active');
+        expect(controller.getSnapshot()).toMatchObject({
+            lastError: 'Unreadable',
+            latestBatchId: 'stuck-batch',
+            unviewedBatchId: null,
+        });
+    });
 });

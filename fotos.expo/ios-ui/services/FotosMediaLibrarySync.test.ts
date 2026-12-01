@@ -12,10 +12,15 @@ const JPEG = Uint8Array.from(readFileSync(new URL('with-exif.jpg', fixtureDirect
 const mocks = vi.hoisted(() => ({
     platform: 'ios',
     record: vi.fn<(params: any) => Promise<string>>(async () => 'observation-hash'),
-    blob: vi.fn(async () => ({hash: 'stored-blob'})), batches: vi.fn(async (): Promise<any[]> => []),
-    deleteBatch: vi.fn(), access: vi.fn(async () => []), objects: new Map<string, any>(),
+    blob: vi.fn(async () => ({hash: 'stored-blob', status: 'new'})),
+    importBlob: vi.fn(async () => ({hash: 'imported-file-blob', status: 'new'})),
+    dispatchArrival: vi.fn(),
+    batches: vi.fn(async (): Promise<any[]> => []),
+    deleteBatch: vi.fn(),
+    retainFailed: vi.fn(),
+    access: vi.fn(async () => []), objects: new Map<string, any>(),
     asset: vi.fn<(id: string) => Promise<FotosPhotoKitAsset>>(),
-    inspect: vi.fn(), thumbnail: vi.fn(), originalFile: vi.fn(), listAssets: vi.fn(), releaseCursor: vi.fn(),
+    inspect: vi.fn(), inspectLocalFile: vi.fn(), thumbnail: vi.fn(), originalFile: vi.fn(), listAssets: vi.fn(), releaseCursor: vi.fn(),
     permissions: vi.fn(),
     listAlbums: vi.fn(), listAlbumMembers: vi.fn(),
     read: vi.fn<(uri: string) => Promise<Uint8Array>>(), remove: vi.fn(), thumbnailDimensions: vi.fn(),
@@ -35,7 +40,9 @@ vi.mock('expo-file-system', () => ({
     },
 }));
 vi.mock('./FotosPhotoKit', () => ({getFotosPhotoKit: () => ({
-    inspectOriginal: mocks.inspect, thumbnailFile: mocks.thumbnail, originalFile: mocks.originalFile,
+    inspectOriginal: mocks.inspect,
+    ...(mocks.inspectLocalFile.getMockImplementation() ? {inspectLocalFile: mocks.inspectLocalFile} : {}),
+    thumbnailFile: mocks.thumbnail, originalFile: mocks.originalFile,
     listAssets: mocks.listAssets, listAlbums: mocks.listAlbums, listAlbumMembers: mocks.listAlbumMembers,
     releaseCursor: mocks.releaseCursor,
     addListener: (_name: string, listener: (change: FotosPhotoKitChange) => void) => {
@@ -45,6 +52,8 @@ vi.mock('./FotosPhotoKit', () => ({getFotosPhotoKit: () => ({
 })}));
 vi.mock('expo-media-library', () => ({getPermissionsAsync: mocks.permissions}));
 vi.mock('@refinio/one.core/lib/storage-blob.js', () => ({storeArrayBufferAsBlob: mocks.blob}));
+vi.mock('@refinio/one.core/lib/storage-content-arrivals.js', () => ({dispatchContentArrival: mocks.dispatchArrival}));
+vi.mock('@refinio/one.core-expo/system/storage-streams', () => ({importFileAsBlob: mocks.importBlob}));
 vi.mock('@refinio/one.core/lib/storage-unversioned-objects.js', () => ({getObject: async (hash: string) => mocks.objects.get(hash)}));
 vi.mock('@refinio/one.core/lib/access.js', () => ({createAccess: mocks.access}));
 vi.mock('@refinio/one.core/lib/storage-base-common.js', () => ({SET_ACCESS_MODE: {ADD: 'add'}}));
@@ -69,9 +78,14 @@ vi.mock('@refinio/fotos.core', async importOriginal => ({
 vi.mock('@refinio/fotos.core/filesystem', () => ({FOTOS_THUMBNAIL_MAX_EDGE: 512,
     readFotosThumbnailDimensions: mocks.thumbnailDimensions}));
 // Exercise the real @refinio/source.media DAG functions (Source, SourceEntry, Book) against the fixture store.
-vi.mock('./FotosShareInbox', () => ({readFotosShareInboxBatches: mocks.batches, deleteFotosShareInboxBatch: mocks.deleteBatch, getFotosShareInboxStatus: async () => ({})}));
+vi.mock('./FotosShareInbox', () => ({
+    readFotosShareInboxBatches: mocks.batches,
+    deleteFotosShareInboxBatch: mocks.deleteBatch,
+    retainFailedFotosShareInboxItems: mocks.retainFailed,
+    getFotosShareInboxStatus: async () => ({}),
+}));
 vi.mock('./FotosMobileCollectionShare', () => ({shareFotosMobileCollection: vi.fn()}));
-import {FotosMediaLibrarySync, type FotosIntakeMode} from './FotosMediaLibrarySync';
+import {FotosMediaLibrarySync} from './FotosMediaLibrarySync';
 function idOf(obj: any): string {
     if (obj.$type$ === 'FotosEntry') return `entry:${obj.contentHash}`;
     if (obj.$type$ === 'FotosCollection') return createHash('sha256').update(`collection:${obj.id}`).digest('hex');
@@ -80,7 +94,7 @@ function idOf(obj: any): string {
     if (obj.$type$ === 'Book') return `Book:${obj.author}:${obj.name}`;
     return `${obj.$type$}:${obj.id ?? obj.locator ?? ''}`;
 }
-function fixture(owner: string | undefined = OWNER, mode: FotosIntakeMode = 'reference') {
+function fixture(owner: string | undefined = OWNER) {
     const stored = new Map<string, any>(), hashes = new Map<string, string>(), writes: any[] = [];
     const deps = {
         calculateIdHashOfObj: async (obj: any) => idOf(obj),
@@ -93,7 +107,7 @@ function fixture(owner: string | undefined = OWNER, mode: FotosIntakeMode = 'ref
             writes.push(obj); stored.set(idHash, obj); hashes.set(idHash, hash); mocks.objects.set(hash, obj);
             return {hash, idHash};
         },
-        getOwnerId: (): string | undefined => owner, getInstanceId: () => 'device-1', getIntakeMode: async () => mode,
+        getOwnerId: (): string | undefined => owner, getInstanceId: () => 'device-1',
     };
     return {writes, stored, deps, service: new FotosMediaLibrarySync(deps)};
 }
@@ -109,7 +123,8 @@ beforeEach(() => {
     mocks.objects.clear();
     mocks.listener = undefined;
     mocks.record.mockResolvedValue('observation-hash');
-    mocks.blob.mockResolvedValue({hash: 'stored-blob'});
+    mocks.blob.mockResolvedValue({hash: 'stored-blob', status: 'new'});
+    mocks.importBlob.mockResolvedValue({hash: 'imported-file-blob', status: 'new'});
     mocks.batches.mockResolvedValue([]);
     mocks.asset.mockImplementation(async id => asset(id));
     mocks.nativeOriginal.mockImplementation(() => Uint8Array.of(1, 2, 3, 4));
@@ -206,7 +221,7 @@ describe('Expo reference-first media acquisition', () => {
         expect(mocks.blob).toHaveBeenCalledExactlyOnceWith(JPEG);
         expect(writes.find(obj => obj.role === 'original')).not.toHaveProperty('blob');
         expect(writes.find(obj => obj.role === 'thumbnail')).toMatchObject({blob: 'stored-blob', width: 1, height: 1, mime: 'image/jpeg'});
-        expect(writes.find(obj => obj.$type$ === 'FotosEntry')).toMatchObject({thumb: 'stored-blob'});
+        expect(writes.find(obj => obj.$type$ === 'FotosEntry')).toMatchObject({thumb: 'stored-blob', exifCamera: 'Reported Camera'});
         expect(writes.find(obj => obj.$type$ === 'FotosMediaLocator')).toMatchObject({kind: 'phasset', scope: 'device-local', locator: 'asset-1', deviceId: 'device-1'});
         expect(writes.at(-1)).toMatchObject({$type$: 'FotosManifest', id: `fotos:${OWNER}`, entries: expect.any(Set)});
         expect(mocks.access).toHaveBeenCalledWith([{id: `FotosManifest:fotos:${OWNER}`, person: [OWNER], hashGroup: [], mode: 'add'}]);
@@ -217,12 +232,6 @@ describe('Expo reference-first media acquisition', () => {
         expect(mocks.thumbnail).not.toHaveBeenCalled();
         expect(mocks.inspect).toHaveBeenCalledExactlyOnceWith('asset-1', false, 512);
         expect(mocks.read).toHaveBeenCalledExactlyOnceWith('file:///thumbnail.jpg');
-    });
-    it('keeps ingest available explicitly for gallery assets', async () => {
-        const {service, writes} = fixture(OWNER, 'ingest');
-        expect(await service.syncAssetIds(['asset-1'])).toMatchObject({syncedCount: 1});
-        expect(mocks.blob).toHaveBeenCalledWith(new Uint8Array([1, 2, 3, 4]));
-        expect(writes.find(obj => obj.role === 'original')).toHaveProperty('blob', 'stored-blob');
     });
     it('publishes a video reference when Photos has no frame preview', async () => {
         const {service, writes} = fixture();
@@ -405,13 +414,133 @@ describe('Expo reference-first media acquisition', () => {
         expect(stored.get(`FotosManifest:fotos:${OWNER}`).entries).not.toContain('unknown-owner-entry');
     });
     it('keeps Share Inbox ingest and arrival provenance, deleting only successful batches', async () => {
-        mocks.batches.mockResolvedValue([{items: [{batchId: 'batch', fileUri: 'file:///shared.png', originalName: 'shared.png', createdAt: '2026-10-21T12:00:00Z'}]}]);
-        const {service, writes} = fixture(); expect(await service.importPendingSharedInbox()).toMatchObject({syncedCount: 1, skippedCount: 0});
+        mocks.batches.mockResolvedValue([{
+            manifest: {batchId: 'batch', createdAt: '2026-10-21T12:00:00Z', items: []},
+            items: [{batchId: 'batch', fileUri: 'file:///shared.png', originalName: 'shared.png', createdAt: '2026-10-21T12:00:00Z'}],
+        }]);
+        const {service, writes} = fixture();
+        const result = await service.importPendingSharedInbox();
+        expect(result).toMatchObject({syncedCount: 1, skippedCount: 0});
+        expect(result.batches).toEqual([expect.objectContaining({
+            batchId: 'batch',
+            syncedCount: 1,
+            syncedEntries: [expect.objectContaining({contentHash: CONTENT, originalName: 'shared.png', matchedExisting: false})],
+        })]);
         expect(mocks.record.mock.calls[0][0].context).toMatchObject({surface: 'shared-file', source: 'file:///shared.png'});
         expect(mocks.record.mock.calls[0][0].context).not.toHaveProperty('reportedCaptureTime');
         expect(writes.find(obj => obj.role === 'original').blob).toBe('stored-blob');
         expect(writes.find(obj => obj.$type$ === 'FotosEntry')).not.toHaveProperty('capturedAt');
         expect(mocks.deleteBatch).toHaveBeenCalledOnce();
+    });
+    it('matches shared media against existing owned library entries by content hash without duplicating BLOBs', async () => {
+        const {service, stored} = fixture();
+        await service.syncAssetIds(['asset-1']);
+        mocks.blob.mockClear();
+        mocks.batches.mockResolvedValue([{
+            manifest: {batchId: 'batch-matched', createdAt: '2026-11-30T10:00:00Z', items: []},
+            items: [{batchId: 'batch-matched', fileUri: 'file:///IMG_0001.JPG', originalName: 'IMG_0001.JPG', mimeType: 'image/jpeg'}],
+        }]);
+
+        const summary = await service.importPendingSharedInbox();
+        expect(summary).toMatchObject({
+            batchCount: 1,
+            requestedCount: 1,
+            syncedCount: 1,
+            skippedCount: 0,
+        });
+        expect(summary.batches?.[0]?.syncedEntries).toEqual([
+            expect.objectContaining({
+                contentHash: CONTENT,
+                originalName: 'photo.jpg',
+                matchedExisting: true,
+            }),
+        ]);
+        expect(mocks.blob).not.toHaveBeenCalled();
+        expect(stored.get(`entry:${CONTENT}`)).toMatchObject({
+            folderPath: 'Photo Library',
+            originalFilename: 'photo.jpg',
+        });
+        expect(mocks.deleteBatch).toHaveBeenCalledOnce();
+    });
+    it('ingests shared Android video items with an android locator and adds selections to collections in one batch', async () => {
+        mocks.platform = 'android';
+        const videoBytes = Uint8Array.of(9, 8, 7, 6, 5);
+        const videoHash = createHash('sha256').update(videoBytes).digest('hex');
+        const photoBytes = Uint8Array.of(1, 2, 3, 4);
+        mocks.read.mockImplementation(async uri => uri === 'file:///clip.mp4' ? videoBytes : photoBytes);
+        mocks.batches.mockResolvedValue([{
+            manifest: {batchId: 'android-batch', createdAt: '2026-11-30T11:00:00Z', items: []},
+            items: [
+                {batchId: 'android-batch', fileUri: 'file:///clip.mp4', originalName: 'clip.mp4', mimeType: 'video/mp4'},
+                {batchId: 'android-batch', fileUri: 'file:///still.jpg', originalName: 'still.jpg', mimeType: 'image/jpeg'},
+            ],
+        }]);
+
+        const {service, writes} = fixture();
+        const summary = await service.importPendingSharedInbox();
+        expect(summary).toMatchObject({syncedCount: 2, skippedCount: 0});
+        expect(writes.find(obj => obj.$type$ === 'FotosMediaLocator' && obj.locator === 'file:///clip.mp4')).toMatchObject({
+            platform: 'android',
+            kind: 'filesystem-path',
+            scope: 'shared-cache',
+        });
+        expect(writes.find(obj => obj.$type$ === 'FotosEntry' && obj.contentHash === videoHash)).toMatchObject({
+            mime: 'video/mp4',
+            originalFilename: 'clip.mp4',
+        });
+
+        const created = await service.addPhotosToCollection([videoHash, CONTENT], {name: 'Road Trip'});
+        expect(created).toMatchObject({
+            addedCount: 2,
+            alreadyPresentCount: 0,
+            collection: {name: 'Road Trip', photoHashes: new Set([videoHash, CONTENT])},
+        });
+
+        const repeated = await service.addPhotosToCollection([videoHash], {id: created.collection.id});
+        expect(repeated).toMatchObject({
+            addedCount: 0,
+            alreadyPresentCount: 1,
+        });
+    });
+    it('uses native inspectLocalFile and sharded importFileAsBlob for large shared videos with bounded thumbnails', async () => {
+        mocks.platform = 'ios';
+        const videoHash = 'c'.repeat(64);
+        mocks.inspectLocalFile.mockImplementation(async (uri: string) => ({
+            contentHash: videoHash,
+            byteSize: 450 * 1024 * 1024,
+            width: 3840,
+            height: 2160,
+            thumbnailUri: uri === 'file:///4k-clip.mov' ? 'file:///thumbnail.jpg' : undefined,
+        }));
+        mocks.batches.mockResolvedValue([{
+            manifest: {batchId: 'video-batch', createdAt: '2026-12-01T10:00:00Z', items: []},
+            items: [{batchId: 'video-batch', fileUri: 'file:///4k-clip.mov', originalName: '4k-clip.mov', mimeType: 'video/quicktime'}],
+        }]);
+
+        const {service, writes} = fixture();
+        const summary = await service.importPendingSharedInbox();
+        expect(summary).toMatchObject({syncedCount: 1, skippedCount: 0});
+        expect(mocks.inspectLocalFile).toHaveBeenCalledWith('file:///4k-clip.mov', 'video/quicktime', 512);
+        expect(mocks.importBlob).toHaveBeenCalledWith('file:///4k-clip.mov');
+        expect(mocks.dispatchArrival).toHaveBeenCalledWith({kind: 'blob', hash: 'imported-file-blob'});
+        expect(mocks.read).toHaveBeenCalledExactlyOnceWith('file:///thumbnail.jpg');
+        expect(writes.find(obj => obj.role === 'original')).toMatchObject({
+            blob: 'imported-file-blob',
+            byteSize: 450 * 1024 * 1024,
+            width: 3840,
+            height: 2160,
+        });
+        expect(writes.find(obj => obj.role === 'thumbnail')).toMatchObject({
+            blob: 'stored-blob',
+            mime: 'image/jpeg',
+        });
+        expect(writes.find(obj => obj.$type$ === 'FotosEntry')).toMatchObject({
+            contentHash: videoHash,
+            thumb: 'stored-blob',
+            exifWidth: 3840,
+            exifHeight: 2160,
+        });
+        expect(mocks.remove).toHaveBeenCalledWith('file:///thumbnail.jpg');
     });
     it('leaves publication roots unpublished on provenance failure', async () => {
         mocks.record.mockRejectedValueOnce(new Error('evidence unavailable'));

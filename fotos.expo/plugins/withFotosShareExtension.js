@@ -1,10 +1,14 @@
 const fs = require('fs');
 const path = require('path');
 const {
+  AndroidConfig,
   IOSConfig,
   createRunOncePlugin,
+  withAndroidManifest,
   withDangerousMod,
   withEntitlementsPlist,
+  withMainActivity,
+  withStringsXml,
   withXcodeProject,
 } = require('@expo/config-plugins');
 
@@ -18,6 +22,9 @@ const EXTENSION_SWIFT_FILE = 'ShareViewController.swift';
 const EXTENSION_INFO_PLIST = `${EXTENSION_NAME}-Info.plist`;
 const EXTENSION_ENTITLEMENTS = `${EXTENSION_NAME}.entitlements`;
 const EXTENSION_PRODUCT = `${EXTENSION_NAME}.appex`;
+const ANDROID_SHARE_HANDLER_FILE = 'FotosShareIntentHandler.kt';
+const ANDROID_SHARE_LABEL_KEY = 'share_to_fotos_label';
+const ANDROID_SHARE_LABEL_VALUE = 'Share to fotos.one';
 
 function getAppleTeamId(config) {
   return config?.ios?.appleTeamId || config?.expo?.ios?.appleTeamId || null;
@@ -34,9 +41,7 @@ function withFotosShareExtensionFiles(config) {
       for (const filename of [EXTENSION_SWIFT_FILE, EXTENSION_INFO_PLIST, EXTENSION_ENTITLEMENTS]) {
         const source = path.join(TEMPLATE_DIR, filename);
         const destination = path.join(destinationDir, filename);
-        if (!fs.existsSync(destination)) {
-          fs.copyFileSync(source, destination);
-        }
+        fs.copyFileSync(source, destination);
       }
 
       return modConfig;
@@ -444,10 +449,140 @@ function stripQuotes(value) {
   return typeof value === 'string' ? value.replace(/^"(.*)"$/, '$1') : value;
 }
 
+function withFotosAndroidShareStrings(config) {
+  return withStringsXml(config, (modConfig) => {
+    modConfig.modResults = AndroidConfig.Strings.setStringItem(
+      [
+        {
+          $: { name: ANDROID_SHARE_LABEL_KEY },
+          _: ANDROID_SHARE_LABEL_VALUE,
+        },
+      ],
+      modConfig.modResults,
+    );
+    return modConfig;
+  });
+}
+
+function hasAndroidShareFilter(filters, actionName) {
+  return filters.some((filter) =>
+    Array.isArray(filter.action) &&
+    filter.action.some((action) => action?.$?.['android:name'] === actionName),
+  );
+}
+
+function makeAndroidShareFilter(actionName) {
+  const data = [
+    { $: { 'android:mimeType': 'image/*' } },
+    { $: { 'android:mimeType': 'video/*' } },
+  ];
+  if (actionName === 'android.intent.action.SEND_MULTIPLE') {
+    data.push({ $: { 'android:mimeType': '*/*' } });
+  }
+  return {
+    $: { 'android:label': `@string/${ANDROID_SHARE_LABEL_KEY}` },
+    action: [{ $: { 'android:name': actionName } }],
+    category: [{ $: { 'android:name': 'android.intent.category.DEFAULT' } }],
+    data,
+  };
+}
+
+function withFotosAndroidShareManifest(config) {
+  return withAndroidManifest(config, (modConfig) => {
+    const mainActivity = AndroidConfig.Manifest.getMainActivityOrThrow(modConfig.modResults);
+    mainActivity['intent-filter'] = mainActivity['intent-filter'] || [];
+
+    for (const actionName of ['android.intent.action.SEND', 'android.intent.action.SEND_MULTIPLE']) {
+      if (!hasAndroidShareFilter(mainActivity['intent-filter'], actionName)) {
+        mainActivity['intent-filter'].push(makeAndroidShareFilter(actionName));
+      }
+    }
+
+    return modConfig;
+  });
+}
+
+function withFotosAndroidShareHandlerFile(config) {
+  return withDangerousMod(config, [
+    'android',
+    (modConfig) => {
+      const packageName = modConfig.android?.package || 'fotos.android';
+      const packagePath = path.join(
+        modConfig.modRequest.platformProjectRoot,
+        'app',
+        'src',
+        'main',
+        'java',
+        ...packageName.split('.'),
+      );
+      fs.mkdirSync(packagePath, { recursive: true });
+      const source = path.join(TEMPLATE_DIR, ANDROID_SHARE_HANDLER_FILE);
+      const destination = path.join(packagePath, ANDROID_SHARE_HANDLER_FILE);
+      const templateContents = fs.readFileSync(source, 'utf8').replace(/^package\s+.+$/m, `package ${packageName}`);
+      fs.writeFileSync(destination, templateContents, 'utf8');
+      return modConfig;
+    },
+  ]);
+}
+
+function withFotosAndroidShareMainActivity(config) {
+  return withMainActivity(config, (modConfig) => {
+    let contents = modConfig.modResults.contents;
+
+    if (!contents.includes('import android.content.Intent')) {
+      if (contents.includes('import android.os.Build')) {
+        contents = contents.replace(
+          'import android.os.Build',
+          'import android.content.Intent\nimport android.os.Build',
+        );
+      } else {
+        contents = contents.replace(
+          'import android.os.Bundle',
+          'import android.content.Intent\nimport android.os.Bundle',
+        );
+      }
+    }
+
+    if (!contents.includes('FotosShareIntentHandler.handleShareIntent(this, intent)')) {
+      contents = contents.replace(
+        /(\n)([ \t]*)(super\.onCreate\([^\n]*\))/,
+        [
+          '$1$2FotosShareIntentHandler.handleShareIntent(this, intent)?.let { deepLinkIntent ->',
+          '$2  setIntent(deepLinkIntent)',
+          '$2}',
+          '$2$3',
+        ].join('\n'),
+      );
+    }
+
+    if (!contents.includes('override fun onNewIntent(')) {
+      contents = contents.replace(
+        /([ \t]*super\.onCreate\([^\n]*\)\n[ \t]*\})/,
+        [
+          '$1',
+          '',
+          '  override fun onNewIntent(intent: Intent) {',
+          '    val effectiveIntent = FotosShareIntentHandler.handleShareIntent(this, intent) ?: intent',
+          '    setIntent(effectiveIntent)',
+          '    super.onNewIntent(effectiveIntent)',
+          '  }',
+        ].join('\n'),
+      );
+    }
+
+    modConfig.modResults.contents = contents;
+    return modConfig;
+  });
+}
+
 function withFotosShareExtension(config) {
   config = withFotosShareExtensionFiles(config);
   config = withFotosShareExtensionEntitlements(config);
   config = withFotosShareExtensionXcodeProject(config);
+  config = withFotosAndroidShareStrings(config);
+  config = withFotosAndroidShareManifest(config);
+  config = withFotosAndroidShareHandlerFile(config);
+  config = withFotosAndroidShareMainActivity(config);
   return config;
 }
 

@@ -754,6 +754,18 @@ export default class Model {
         return service.importPendingSharedInbox();
     }
 
+    async addPhotosToCollection(
+        contentHashes: readonly string[],
+        target: {id: string} | {name: string},
+    ) {
+        const service = this.fotosMediaLibrarySync;
+        if (!service) {
+            throw new Error('Your Fotos library is unavailable.');
+        }
+
+        return service.addPhotosToCollection(contentHashes, target);
+    }
+
     async listTrustedFotosPeers(): Promise<Array<{id: string; name: string}>> {
         const owner = this.ownerId;
         if (!this.initialized || !owner || !this.contactsPlan) throw new Error('Trusted contacts are unavailable.');

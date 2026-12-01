@@ -1,4 +1,5 @@
 import Foundation
+import ObjectiveC.runtime
 import UIKit
 import UniformTypeIdentifiers
 
@@ -9,7 +10,8 @@ final class ShareViewController: UIViewController {
     static let queueDirectory = "queue"
     static let filesDirectory = "files"
     static let manifestFileName = "manifest.json"
-    static let maxItemCount = 12
+    static let appScheme = "fotosone"
+    static let selectionRoute = "share-selection"
   }
 
   private struct ManifestItem: Codable {
@@ -48,7 +50,7 @@ final class ShareViewController: UIViewController {
     messageLabel.textColor = .secondaryLabel
     messageLabel.textAlignment = .center
     messageLabel.numberOfLines = 0
-    messageLabel.text = "Preparing shared items..."
+    messageLabel.text = "Preparing shared media..."
 
     let stack = UIStackView(arrangedSubviews: [activityIndicator, titleLabel, messageLabel])
     stack.translatesAutoresizingMaskIntoConstraints = false
@@ -92,13 +94,17 @@ final class ShareViewController: UIViewController {
   }
 
   private func processSharedItems() async {
+    var batchDirectory: URL?
+    var wroteManifest = false
     do {
       let batchId = UUID().uuidString.lowercased()
-      let batchDirectory = try prepareBatchDirectory(batchId: batchId)
-      let queuedItems = try await collectSharedItems(batchDirectory: batchDirectory)
+      let preparedDirectory = try prepareBatchDirectory(batchId: batchId)
+      batchDirectory = preparedDirectory
+      let queuedItems = await collectSharedItems(batchDirectory: preparedDirectory)
 
       guard !queuedItems.isEmpty else {
-        await updateStatus("Nothing importable was found in this share.", isLoading: false)
+        try? FileManager.default.removeItem(at: preparedDirectory)
+        updateStatus("Nothing importable was found in this share.", isLoading: false)
         await completeRequest(after: 0.8)
         return
       }
@@ -108,15 +114,63 @@ final class ShareViewController: UIViewController {
         createdAt: ISO8601DateFormatter().string(from: Date()),
         items: queuedItems
       )
-      try writeManifest(manifest, batchDirectory: batchDirectory)
+      try writeManifest(manifest, batchDirectory: preparedDirectory)
+      wroteManifest = true
 
       let noun = queuedItems.count == 1 ? "item" : "items"
-      await updateStatus("Saved \(queuedItems.count) \(noun) to the fotos.one inbox. Open the app to import them.", isLoading: false)
+      if let handoffURL = makeHandoffURL(batchId: batchId) {
+        updateStatus("Opening \(queuedItems.count) \(noun) in fotos.one...", isLoading: true)
+        let opened = await openHostApp(url: handoffURL)
+        if opened {
+          await completeRequest(after: 0.15)
+          return
+        }
+      }
+
+      updateStatus("Saved \(queuedItems.count) \(noun) to fotos.one. Open fotos.one to use your selection.", isLoading: false)
       await completeRequest(after: 1.0)
     } catch {
+      if !wroteManifest, let batchDirectory {
+        try? FileManager.default.removeItem(at: batchDirectory)
+      }
       NSLog("[fotosShareExtension] Failed to queue shared items: \(error.localizedDescription)")
-      await updateStatus("fotos.one could not queue these shared items.", isLoading: false)
+      updateStatus("fotos.one could not queue these shared items.", isLoading: false)
       await completeRequest(after: 1.0)
+    }
+  }
+
+  private func makeHandoffURL(batchId: String) -> URL? {
+    var components = URLComponents()
+    components.scheme = Constants.appScheme
+    components.host = Constants.selectionRoute
+    components.queryItems = [URLQueryItem(name: "batchId", value: batchId)]
+    return components.url
+  }
+
+  @MainActor
+  private func openHostApp(url: URL) async -> Bool {
+    await withCheckedContinuation { continuation in
+      let openWithOptions = sel_registerName("openURL:options:completionHandler:")
+      var responder: UIResponder? = self
+      while let current = responder {
+        if current.responds(to: openWithOptions),
+           let implementation = class_getMethodImplementation(type(of: current), openWithOptions) {
+          typealias OpenURLWithOptions = @convention(c) (
+            AnyObject,
+            Selector,
+            NSURL,
+            NSDictionary,
+            @escaping @convention(block) (Bool) -> Void
+          ) -> Void
+          let open = unsafeBitCast(implementation, to: OpenURLWithOptions.self)
+          open(current, openWithOptions, url as NSURL, NSDictionary()) { opened in
+            continuation.resume(returning: opened)
+          }
+          return
+        }
+        responder = current.next
+      }
+      continuation.resume(returning: false)
     }
   }
 
@@ -139,47 +193,55 @@ final class ShareViewController: UIViewController {
     return batchDirectory
   }
 
-  private func collectSharedItems(batchDirectory: URL) async throws -> [ManifestItem] {
+  private func collectSharedItems(batchDirectory: URL) async -> [ManifestItem] {
     let extensionItems = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
+    let attachments = extensionItems.flatMap { $0.attachments ?? [] }
+    let mediaAttachments = attachments.compactMap { attachment -> (NSItemProvider, String)? in
+      guard let typeIdentifier = preferredTypeIdentifier(for: attachment) else {
+        return nil
+      }
+      return (attachment, typeIdentifier)
+    }
+
     var manifestItems: [ManifestItem] = []
+    var existingNames = Set<String>()
     let createdAt = ISO8601DateFormatter().string(from: Date())
     let filesDirectory = batchDirectory.appendingPathComponent(Constants.filesDirectory, isDirectory: true)
+    let total = mediaAttachments.count
 
-    for extensionItem in extensionItems {
-      for attachment in extensionItem.attachments ?? [] {
-        if manifestItems.count >= Constants.maxItemCount {
-          return manifestItems
-        }
+    for (index, (attachment, typeIdentifier)) in mediaAttachments.enumerated() {
+      if total > 1 {
+        updateStatus("Preparing \(index + 1) of \(total) items...", isLoading: true)
+      }
 
-        guard let typeIdentifier = preferredTypeIdentifier(for: attachment) else {
-          continue
-        }
-
-        let preferredName = attachment.suggestedName ?? "shared-photo"
-        let fileExtension = preferredFilenameExtension(for: attachment) ?? "dat"
-        let destinationName = uniqueDestinationName(
-          preferredName: preferredName,
-          fileExtension: fileExtension,
-          existingNames: Set(manifestItems.map(\.relativePath))
-        )
-        let relativePath = "\(Constants.filesDirectory)/\(destinationName)"
-        let destinationURL = filesDirectory.appendingPathComponent(destinationName, isDirectory: false)
-
-        try await copyItem(
+      let fallbackExtension = preferredFilenameExtension(forTypeIdentifier: typeIdentifier, provider: attachment)
+      do {
+        let copied = try await copyItem(
           from: attachment,
           typeIdentifier: typeIdentifier,
-          to: destinationURL
+          into: filesDirectory,
+          suggestedName: attachment.suggestedName,
+          fallbackExtension: fallbackExtension,
+          existingNames: existingNames
         )
+        let relativePath = "\(Constants.filesDirectory)/\(copied.filename)"
+        existingNames.insert(relativePath)
 
         manifestItems.append(
           ManifestItem(
             id: UUID().uuidString.lowercased(),
             relativePath: relativePath,
-            originalName: destinationName,
-            mimeType: preferredMimeType(for: attachment, fileExtension: fileExtension),
+            originalName: copied.filename,
+            mimeType: preferredMimeType(
+              forTypeIdentifier: typeIdentifier,
+              provider: attachment,
+              fileExtension: copied.fileExtension
+            ),
             createdAt: createdAt
           )
         )
+      } catch {
+        NSLog("[fotosShareExtension] Skipping shared item \(index + 1)/\(total): \(error.localizedDescription)")
       }
     }
 
@@ -195,47 +257,80 @@ final class ShareViewController: UIViewController {
   }
 
   private func preferredTypeIdentifier(for provider: NSItemProvider) -> String? {
-    let identifiers = [
+    let imageIdentifiers = [
       UTType.heic.identifier,
+      UTType.heif.identifier,
       UTType.jpeg.identifier,
       UTType.png.identifier,
       UTType.gif.identifier,
       UTType.tiff.identifier,
       UTType.webP.identifier,
+      UTType.rawImage.identifier,
       UTType.image.identifier,
-      UTType.fileURL.identifier,
     ]
-
-    for identifier in identifiers where provider.hasItemConformingToTypeIdentifier(identifier) {
+    for identifier in imageIdentifiers where provider.hasItemConformingToTypeIdentifier(identifier) {
       return identifier
     }
 
-    return provider.registeredTypeIdentifiers.first
-  }
-
-  private func preferredFilenameExtension(for provider: NSItemProvider) -> String? {
-    guard let identifier = preferredTypeIdentifier(for: provider), let type = UTType(identifier) else {
-      return nil
+    let videoIdentifiers = [
+      UTType.quickTimeMovie.identifier,
+      UTType.mpeg4Movie.identifier,
+      UTType.movie.identifier,
+      UTType.video.identifier,
+      UTType.audiovisualContent.identifier,
+    ]
+    for identifier in videoIdentifiers where provider.hasItemConformingToTypeIdentifier(identifier) {
+      return identifier
     }
 
-    return type.preferredFilenameExtension
-  }
-
-  private func preferredMimeType(for provider: NSItemProvider, fileExtension: String) -> String? {
     for identifier in provider.registeredTypeIdentifiers {
-      if let type = UTType(identifier), let mimeType = type.preferredMIMEType {
-        return mimeType
+      if let type = UTType(identifier), (type.conforms(to: .image) || type.conforms(to: .movie) || type.conforms(to: .video)) {
+        return identifier
       }
     }
 
-    return UTType(filenameExtension: fileExtension)?.preferredMIMEType
+    return nil
+  }
+
+  private func preferredFilenameExtension(forTypeIdentifier typeIdentifier: String, provider: NSItemProvider) -> String {
+    if let type = UTType(typeIdentifier), let ext = type.preferredFilenameExtension, !ext.isEmpty {
+      return ext
+    }
+    for identifier in provider.registeredTypeIdentifiers {
+      if let type = UTType(identifier), let ext = type.preferredFilenameExtension, !ext.isEmpty {
+        return ext
+      }
+    }
+    return "dat"
+  }
+
+  private func preferredMimeType(
+    forTypeIdentifier typeIdentifier: String,
+    provider: NSItemProvider,
+    fileExtension: String
+  ) -> String? {
+    if !fileExtension.isEmpty, let extType = UTType(filenameExtension: fileExtension), let mime = extType.preferredMIMEType {
+      return mime
+    }
+    if let type = UTType(typeIdentifier), let mime = type.preferredMIMEType {
+      return mime
+    }
+    for identifier in provider.registeredTypeIdentifiers {
+      if let type = UTType(identifier), let mime = type.preferredMIMEType {
+        return mime
+      }
+    }
+    return nil
   }
 
   private func copyItem(
     from provider: NSItemProvider,
     typeIdentifier: String,
-    to destinationURL: URL
-  ) async throws {
+    into filesDirectory: URL,
+    suggestedName: String?,
+    fallbackExtension: String,
+    existingNames: Set<String>
+  ) async throws -> (filename: String, fileExtension: String) {
     return try await withCheckedThrowingContinuation { continuation in
       provider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { url, error in
         if let error {
@@ -255,11 +350,22 @@ final class ShareViewController: UIViewController {
         }
 
         do {
+          let urlExt = url.pathExtension.trimmingCharacters(in: .whitespacesAndNewlines)
+          let resolvedExt = !urlExt.isEmpty ? urlExt.lowercased() : fallbackExtension.lowercased()
+          let rawName = (suggestedName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+            ? suggestedName!
+            : url.deletingPathExtension().lastPathComponent
+          let destinationName = self.uniqueDestinationName(
+            preferredName: rawName,
+            fileExtension: resolvedExt,
+            existingNames: existingNames
+          )
+          let destinationURL = filesDirectory.appendingPathComponent(destinationName, isDirectory: false)
           if FileManager.default.fileExists(atPath: destinationURL.path) {
             try FileManager.default.removeItem(at: destinationURL)
           }
           try FileManager.default.copyItem(at: url, to: destinationURL)
-          continuation.resume(returning: ())
+          continuation.resume(returning: (destinationName, resolvedExt))
         } catch {
           continuation.resume(throwing: error)
         }
@@ -272,8 +378,12 @@ final class ShareViewController: UIViewController {
     fileExtension: String,
     existingNames: Set<String>
   ) -> String {
-    let sanitizedStem = sanitizeFilenameComponent(preferredName.isEmpty ? "shared-photo" : preferredName)
     let ext = fileExtension.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    var baseName = preferredName.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !ext.isEmpty, baseName.lowercased().hasSuffix(".\(ext.lowercased())") {
+      baseName = String(baseName.dropLast(ext.count + 1))
+    }
+    let sanitizedStem = sanitizeFilenameComponent(baseName.isEmpty ? "shared-media" : baseName)
     let suffix = ext.isEmpty ? "" : ".\(ext)"
     var attempt = 0
 
@@ -294,7 +404,7 @@ final class ShareViewController: UIViewController {
       .components(separatedBy: invalidCharacters)
       .joined(separator: "-")
       .trimmingCharacters(in: .whitespacesAndNewlines)
-    return cleaned.isEmpty ? "shared-photo" : cleaned
+    return cleaned.isEmpty ? "shared-media" : cleaned
   }
 
   @MainActor

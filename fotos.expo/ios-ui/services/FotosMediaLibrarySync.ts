@@ -38,12 +38,15 @@ import {createAccess} from '@refinio/one.core/lib/access.js';
 import {SET_ACCESS_MODE} from '@refinio/one.core/lib/storage-base-common.js';
 import {getObject} from '@refinio/one.core/lib/storage-unversioned-objects.js';
 import {storeArrayBufferAsBlob} from '@refinio/one.core/lib/storage-blob.js';
+import {dispatchContentArrival} from '@refinio/one.core/lib/storage-content-arrivals.js';
+import {importFileAsBlob} from '@refinio/one.core-expo/system/storage-streams';
 import type {BLOB, Person} from '@refinio/one.core/lib/recipes.js';
 import type { SHA256Hash, SHA256IdHash } from '@refinio/one.core/lib/util/type-checks.js';
 import {
     deleteFotosShareInboxBatch,
     getFotosShareInboxStatus,
     readFotosShareInboxBatches,
+    retainFailedFotosShareInboxItems,
     type FotosShareInboxQueuedItem,
     type FotosShareInboxStatus,
 } from './FotosShareInbox';
@@ -152,16 +155,33 @@ export interface FotosSharedFileImportIssue {
     reason: string;
 }
 
+export interface FotosSharedFileImportEntry {
+    locator: string;
+    contentHash: string;
+    originalName?: string;
+    mimeType?: string;
+    matchedExisting?: boolean;
+}
+
+export interface FotosSharedFileImportBatchSummary {
+    batchId: string;
+    createdAt: string;
+    sourceApp?: string;
+    requestedCount: number;
+    syncedCount: number;
+    skippedCount: number;
+    syncedEntries: FotosSharedFileImportEntry[];
+    issues: FotosSharedFileImportIssue[];
+}
+
 export interface FotosSharedFileImportSummary {
     batchCount: number;
     requestedCount: number;
     syncedCount: number;
     skippedCount: number;
-    syncedEntries: Array<{
-        locator: string;
-        contentHash: string;
-    }>;
+    syncedEntries: FotosSharedFileImportEntry[];
     issues: FotosSharedFileImportIssue[];
+    batches?: FotosSharedFileImportBatchSummary[];
 }
 
 interface SyncedAssetResult {
@@ -337,6 +357,10 @@ function mimeFromFilename(filename: string): string {
     if (lower.endsWith('.mov')) return 'video/quicktime';
     if (lower.endsWith('.mp4')) return 'video/mp4';
     if (lower.endsWith('.m4v')) return 'video/x-m4v';
+    if (lower.endsWith('.webm')) return 'video/webm';
+    if (lower.endsWith('.mkv')) return 'video/x-matroska';
+    if (lower.endsWith('.3gp')) return 'video/3gpp';
+    if (lower.endsWith('.avi')) return 'video/x-msvideo';
     return 'image/jpeg';
 }
 
@@ -838,9 +862,12 @@ export class FotosMediaLibrarySync {
                 skippedCount: 0,
                 syncedEntries: [],
                 issues: [],
+                batches: [],
             };
         }
 
+        const ownedEntriesByHash = await this.readOwnedEntriesByContentHash();
+        const batchSummaries: FotosSharedFileImportBatchSummary[] = [];
         const summary: FotosSharedFileImportSummary = {
             batchCount: batches.length,
             requestedCount: 0,
@@ -848,22 +875,68 @@ export class FotosMediaLibrarySync {
             skippedCount: 0,
             syncedEntries: [],
             issues: [],
+            batches: batchSummaries,
         };
 
         for (const batch of batches) {
             summary.requestedCount += batch.items.length;
-            const result = await this.syncSharedFileItems(batch.items);
+            const result = await this.syncSharedFileItems(batch.items, ownedEntriesByHash);
             summary.syncedCount += result.syncedCount;
             summary.skippedCount += result.skippedCount;
             summary.syncedEntries.push(...result.syncedEntries);
             summary.issues.push(...result.issues);
+            batchSummaries.push({
+                batchId: batch.manifest?.batchId ?? batch.items[0]?.batchId ?? 'shared-batch',
+                createdAt: batch.manifest?.createdAt ?? batch.items[0]?.createdAt ?? new Date().toISOString(),
+                ...(batch.manifest?.sourceApp ? {sourceApp: batch.manifest.sourceApp} : {}),
+                requestedCount: batch.items.length,
+                syncedCount: result.syncedCount,
+                skippedCount: result.skippedCount,
+                syncedEntries: result.syncedEntries,
+                issues: result.issues,
+            });
 
             if (result.skippedCount === 0) {
                 await deleteFotosShareInboxBatch(batch);
+            } else if (result.syncedCount > 0) {
+                retainFailedFotosShareInboxItems(batch, new Set(result.issues.map(issue => issue.locator)));
             }
         }
 
         return summary;
+    }
+
+    private async readOwnedEntriesByContentHash(): Promise<Map<string, FotosEntry>> {
+        const owner = this.deps.getOwnerId();
+        const byHash = new Map<string, FotosEntry>();
+        if (!owner) return byHash;
+        const id = getOwnedFotosManifestId(owner);
+        const manifestId = await this.deps.calculateIdHashOfObj({$type$: 'FotosManifest', id}) as SHA256IdHash<FotosManifest>;
+        const manifest = await this.readVersionedObject<FotosManifest>(manifestId);
+        if (!manifest || manifest.$type$ !== 'FotosManifest' || manifest.id !== id || !manifest.entries?.size) {
+            return byHash;
+        }
+        const references: Array<{hash: SHA256Hash<FotosEntry>; entry: FotosEntry}> = [];
+        const entryRefs = [...manifest.entries];
+        for (let offset = 0; offset < entryRefs.length; offset += 32) {
+            const loaded = await Promise.all(entryRefs.slice(offset, offset + 32).map(async hash => {
+                try {
+                    const entry = await getObject(hash) as FotosEntry | undefined;
+                    return entry && entry.$type$ === 'FotosEntry' && typeof entry.contentHash === 'string'
+                        ? {hash, entry}
+                        : null;
+                } catch {
+                    return null;
+                }
+            }));
+            for (const item of loaded) {
+                if (item) references.push(item);
+            }
+        }
+        for (const {entry} of projectFotosEntryReferences(references)) {
+            byHash.set(entry.contentHash, entry);
+        }
+        return byHash;
     }
 
     private async syncAssetRefsSerially(
@@ -970,7 +1043,6 @@ export class FotosMediaLibrarySync {
                 height: entry.exifHeight,
                 createdAt: entry.capturedAt ?? entry.updatedAt,
                 label: asset.filename,
-                ...(originalBlob ? {blob: originalBlob.hash} : {}),
             });
             const variantResult = await this.deps.storeVersionedObject(originalVariant as object);
             const verifiedAt = this.albumAssetHashes.get(asset.id) === contentHash
@@ -1090,48 +1162,123 @@ export class FotosMediaLibrarySync {
         }
     }
 
-    private async syncSharedFileItems(items: FotosShareInboxQueuedItem[]): Promise<FotosSharedFileImportSummary> {
-        const syncedEntries: FotosSharedFileImportSummary['syncedEntries'] = [];
+    private async inspectSharedFile(
+        fileUri: string,
+        mime: string,
+    ): Promise<{
+        contentHash: string;
+        byteSize: number;
+        width?: number;
+        height?: number;
+        thumbnailUri?: string;
+        fallbackBytes?: Uint8Array;
+    }> {
+        try {
+            const native = getFotosPhotoKit();
+            if (typeof native.inspectLocalFile === 'function') {
+                return await native.inspectLocalFile(fileUri, mime, FOTOS_THUMBNAIL_MAX_EDGE);
+            }
+        } catch {
+            // Fall back to JS reading when native MediaExpo is unavailable (e.g. unit tests).
+        }
+        const bytes = await this.readLocalBytes(fileUri);
+        return {
+            contentHash: await this.computeContentHash(bytes),
+            byteSize: bytes.byteLength,
+            fallbackBytes: bytes,
+        };
+    }
+
+    private async storeSharedOriginalBlob(fileUri: string, fallbackBytes?: Uint8Array) {
+        if (!fallbackBytes) {
+            const imported = await importFileAsBlob(fileUri);
+            if (imported.status === 'new') {
+                dispatchContentArrival({kind: 'blob', hash: imported.hash});
+            }
+            return imported;
+        }
+        return storeArrayBufferAsBlob(fallbackBytes);
+    }
+
+    private async syncSharedFileItems(
+        items: FotosShareInboxQueuedItem[],
+        ownedEntriesByHash: Map<string, FotosEntry> = new Map(),
+    ): Promise<FotosSharedFileImportSummary> {
+        const syncedEntries: FotosSharedFileImportEntry[] = [];
         const issues: FotosSharedFileImportIssue[] = [];
+        const platform = Platform.OS === 'android' ? 'android' : 'ios';
 
         for (const item of items) {
+            let unconsumedThumbnailUri: string | undefined;
             try {
-                this.requireOwner();
-                const bytes = await this.readLocalBytes(item.fileUri);
-                const contentHash = await this.computeContentHash(bytes);
+                const observer = this.requireOwner();
                 const mime = item.mimeType ?? mimeFromFilename(item.originalName);
+                const inspected = await this.inspectSharedFile(item.fileUri, mime);
+                unconsumedThumbnailUri = inspected.thumbnailUri;
+                const contentHash = inspected.contentHash;
+
+                const matchedOwned = ownedEntriesByHash.get(contentHash);
+                if (matchedOwned) {
+                    syncedEntries.push({
+                        locator: item.fileUri,
+                        contentHash,
+                        originalName: matchedOwned.originalFilename ?? item.originalName,
+                        mimeType: matchedOwned.mime ?? mime,
+                        matchedExisting: true,
+                    });
+                    continue;
+                }
+
                 const entry: FotosEntry = {
                     $type$: 'FotosEntry',
                     contentHash,
                     streamId: contentHash,
                     mime,
-                    size: bytes.byteLength,
+                    size: inspected.byteSize,
                     updatedAt: timestampOrNow(item.createdAt),
                     sourcePath: `Shared Files/${contentHash}.${fileExtension(item.originalName)}`,
                     folderPath: 'Shared Files',
                     originalFilename: item.originalName,
+                    ...(inspected.width && inspected.width > 0 ? {exifWidth: inspected.width} : {}),
+                    ...(inspected.height && inspected.height > 0 ? {exifHeight: inspected.height} : {}),
                 };
 
                 const entryIdHash = await this.deps.calculateIdHashOfObj(entry as object) as SHA256IdHash<FotosEntry>;
                 const existingEntry = await this.readVersionedObject<FotosEntry>(entryIdHash);
 
-                const originalBlob = await storeArrayBufferAsBlob(bytes);
+                const originalBlob = await this.storeSharedOriginalBlob(item.fileUri, inspected.fallbackBytes);
                 const originalVariant = createFotosMediaVariant({
                     contentHash,
                     family: entryIdHash,
                     role: 'original',
                     mime,
                     byteSize: entry.size,
-                    createdAt: entry.capturedAt,
+                    ...(inspected.width && inspected.width > 0 ? {width: inspected.width} : {}),
+                    ...(inspected.height && inspected.height > 0 ? {height: inspected.height} : {}),
+                    createdAt: existingEntry?.capturedAt ?? entry.capturedAt,
                     label: item.originalName,
                     blob: originalBlob.hash,
                 });
                 const variantResult = await this.deps.storeVersionedObject(originalVariant as object);
+                let thumbnailResult: (StoredVersionedObject & {blob: SHA256Hash<BLOB>}) | undefined;
+                if (unconsumedThumbnailUri) {
+                    const thumbUri = unconsumedThumbnailUri;
+                    unconsumedThumbnailUri = undefined;
+                    try {
+                        thumbnailResult = await this.storeThumbnail(
+                            thumbUri,
+                            entryIdHash,
+                            variantResult.idHash as SHA256IdHash<FotosMediaVariant>,
+                        );
+                    } catch (thumbError) {
+                        console.warn('[FotosShareInbox] Ignoring invalid shared media thumbnail:', thumbError);
+                    }
+                }
                 const deviceId = this.deps.getInstanceId();
 
                 const locator = createFotosMediaLocator({
                     variant: variantResult.idHash as SHA256IdHash<FotosMediaVariant>,
-                    platform: 'ios',
+                    platform,
                     kind: 'filesystem-path',
                     scope: 'shared-cache',
                     locator: item.fileUri,
@@ -1149,16 +1296,19 @@ export class FotosMediaLibrarySync {
 
                 const mergedVariants = new Set(existingEntry?.variants ?? new Set<SHA256Hash<FotosMediaVariant>>());
                 mergedVariants.add(variantResult.hash as SHA256Hash<FotosMediaVariant>);
+                if (thumbnailResult) {
+                    mergedVariants.add(thumbnailResult.hash as SHA256Hash<FotosMediaVariant>);
+                }
 
                 const mergedEntry: FotosEntry = {
-                    ...(existingEntry ?? {}),
                     ...entry,
+                    ...(existingEntry ?? {}),
+                    ...(thumbnailResult && !existingEntry?.thumb ? {thumb: thumbnailResult.blob} : {}),
+                    updatedAt: entry.updatedAt,
                     streamId: existingEntry?.streamId ?? entry.streamId,
                     variants: mergedVariants,
                 };
 
-                const observer = this.deps.getOwnerId();
-                if (!observer) throw new Error('Fotos acquisition requires the local owner identity');
                 mergedEntry.acquisitionObservations = new Set([
                     ...(existingEntry?.acquisitionObservations ?? []),
                     await recordFotosAcquisition({
@@ -1169,7 +1319,7 @@ export class FotosMediaLibrarySync {
                 ]);
                 const entryResult = await this.deps.storeVersionedObject(mergedEntry as object);
                 await appendFotosDeviceBookContent(this.deps, {
-                    deviceId: deviceId ?? 'ios',
+                    deviceId: deviceId ?? platform,
                     role: 'mobile',
                     entries: [entryResult.hash as SHA256Hash<FotosEntry>],
                     sourceIdHashes: [sourceState.sourceIdHash as any],
@@ -1179,21 +1329,26 @@ export class FotosMediaLibrarySync {
                 });
                 await appendMediaBookContent(this.deps, {
                     author: observer as SHA256IdHash<Person>,
-                    deviceId: deviceId ?? 'ios',
+                    deviceId: deviceId ?? platform,
                     sourceIdHashes: [sourceState.sourceIdHash],
                     entryIdHashes: [sourceState.entryIdHash],
                     sourceRefs: sourceState.sourceRef ? [sourceState.sourceRef] : undefined,
                     artifactIdHashes: [
                         String(entryResult.idHash),
                         String(variantResult.idHash),
+                        ...(thumbnailResult ? [String(thumbnailResult.idHash)] : []),
                         String(locatorResult.idHash),
                     ],
                 });
 
                 await this.addEntriesToManifest([entryResult.hash as SHA256Hash<FotosEntry>]);
+                ownedEntriesByHash.set(contentHash, mergedEntry);
                 syncedEntries.push({
                     locator: item.fileUri,
                     contentHash,
+                    originalName: mergedEntry.originalFilename ?? item.originalName,
+                    mimeType: mergedEntry.mime ?? mime,
+                    matchedExisting: false,
                 });
             } catch (error) {
                 issues.push({
@@ -1201,6 +1356,10 @@ export class FotosMediaLibrarySync {
                     filename: item.originalName,
                     reason: error instanceof Error ? error.message : String(error),
                 });
+            } finally {
+                if (unconsumedThumbnailUri) {
+                    deleteTemporaryFile(unconsumedThumbnailUri);
+                }
             }
         }
 
@@ -1661,17 +1820,38 @@ export class FotosMediaLibrarySync {
     }
 
     async addPhotoToCollection(contentHash: string, target: {id: string} | {name: string}): Promise<void> {
+        await this.addPhotosToCollection([contentHash], target);
+    }
+
+    async addPhotosToCollection(
+        contentHashes: readonly string[],
+        target: {id: string} | {name: string},
+    ): Promise<{collection: FotosCollection; addedCount: number; alreadyPresentCount: number}> {
+        const uniqueHashes = [...new Set(contentHashes.filter(hash => typeof hash === 'string' && hash.length > 0))];
+        if (uniqueHashes.length === 0) {
+            throw new Error('Select at least one photo to add to a Fotos collection.');
+        }
+
         return this.enqueue(async () => {
             const owner = this.requireOwner();
             const {manifest, manifestId} = await this.requireOwnedManifest(owner);
-            let ownsPhoto = false;
+            const ownedHashes = new Set<string>();
             for (const ref of manifest.entries) {
-                if ((await getObject(ref)).contentHash === contentHash) {
-                    ownsPhoto = true;
-                    break;
+                try {
+                    const entry = await getObject(ref) as FotosEntry | undefined;
+                    if (entry?.contentHash) ownedHashes.add(entry.contentHash);
+                } catch {
+                    // Ignore missing/unresolvable manifest refs when checking ownership.
                 }
             }
-            if (!ownsPhoto) throw new Error('Add a photo from your library to a Fotos collection.');
+            const missing = uniqueHashes.filter(hash => !ownedHashes.has(hash));
+            if (missing.length > 0) {
+                throw new Error(
+                    uniqueHashes.length === 1
+                        ? 'Add a photo from your library to a Fotos collection.'
+                        : 'Some selected items are not in your Fotos library yet.',
+                );
+            }
 
             const refs = new Set(manifest.collections ?? []);
             let collection: FotosCollection | undefined;
@@ -1685,20 +1865,31 @@ export class FotosMediaLibrarySync {
                     break;
                 }
                 if (!collection) throw new Error('This Fotos collection is unavailable.');
-                if (collection.photoHashes.has(contentHash)) return;
-                if (collection.photoHashes.size >= MAX_FOTOS_COLLECTION_MEMBERS) throw new Error('This collection is full.');
             } else {
                 const name = target.name.trim();
                 if (!name) throw new Error('Enter a collection name.');
                 collection = createFotosManualCollection({owner, uuid: Crypto.randomUUID(), name, photoHashes: []});
             }
+
+            const toAdd = uniqueHashes.filter(hash => !collection!.photoHashes.has(hash));
+            const alreadyPresentCount = uniqueHashes.length - toAdd.length;
+            if (toAdd.length === 0 && 'id' in target) {
+                return {collection, addedCount: 0, alreadyPresentCount};
+            }
+            if (collection.photoHashes.size + toAdd.length > MAX_FOTOS_COLLECTION_MEMBERS) {
+                throw new Error('This collection is full.');
+            }
+
             const next: FotosCollection = {
-                $type$: 'FotosCollection', id: collection.id, name: collection.name,
-                photoHashes: new Set([...collection.photoHashes, contentHash]),
+                $type$: 'FotosCollection',
+                id: collection.id,
+                name: collection.name,
+                photoHashes: new Set([...collection.photoHashes, ...toAdd]),
             };
             const stored = await this.deps.storeVersionedObject(next);
             refs.add(stored.hash as SHA256Hash<FotosCollection>);
             await this.storeOwnedManifest(owner, manifestId, {...manifest, collections: refs});
+            return {collection: next, addedCount: toAdd.length, alreadyPresentCount};
         });
     }
 

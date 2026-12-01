@@ -309,8 +309,8 @@ export function FotosSyncControls() {
             Photo Library
           </Text>
           <Text style={{ color: mutedTextColor(isDark), fontSize: 14, lineHeight: 20 }}>
-            Sync previews and albums from {usesApplePhotos ? 'Apple Photos' : 'your device gallery'}.
-            Reference mode keeps originals in the gallery.
+            Sync metadata, previews, and albums from {usesApplePhotos ? 'Apple Photos' : 'your device gallery'}.
+            Originals stay referenced in the gallery.
           </Text>
         </View>
 
@@ -437,8 +437,9 @@ export function FotosSyncControls() {
             Share Inbox
           </Text>
           <Text style={{ color: mutedTextColor(isDark), fontSize: 14, lineHeight: 20 }}>
-            The share extension deposits files into an App Group inbox. Importing them here feeds
-            the same fotos sync service and media model used by photo-library ingest.
+            {usesApplePhotos
+              ? 'Media shared from Apple Photos lands in the App Group inbox and opens directly in fotos.one.'
+              : 'Media shared from your Android gallery stages into the app inbox and opens directly in fotos.one.'}
           </Text>
         </View>
 
@@ -451,8 +452,7 @@ export function FotosSyncControls() {
             }}
           >
             <Text style={{ color: mutedTextColor(isDark), fontSize: 13, lineHeight: 18 }}>
-              Share-to-app import is currently iOS-only. Android intent ingestion will need its own
-              inbox and import path before this section becomes active.
+              Share-to-app import requires iOS or Android.
             </Text>
           </View>
         ) : null}

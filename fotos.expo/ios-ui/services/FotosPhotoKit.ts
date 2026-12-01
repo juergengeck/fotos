@@ -4,4 +4,5 @@ export {
     type MediaGalleryAsset as FotosPhotoKitAsset,
     type MediaGalleryChange as FotosPhotoKitChange,
     type MediaGalleryOriginal as FotosPhotoKitOriginal,
+    type MediaLocalFileInspection as FotosLocalFileInspection,
 } from '@refinio/media.expo';

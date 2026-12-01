@@ -1,11 +1,12 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
-const CURRENT_PLATFORM = Platform.OS;
 export const FOTOS_SHARE_APP_GROUP_ID = 'group.fotos.ios';
+export const FOTOS_ANDROID_SHARE_INBOX_ID = 'android-intent-inbox';
 const FOTOS_SHARE_INBOX_ROOT = 'fotos-share-inbox';
 const FOTOS_SHARE_INBOX_QUEUE = 'queue';
 const FOTOS_SHARE_BATCH_MANIFEST = 'manifest.json';
+const FOTOS_SHARE_BATCH_STAGING_MARKER = '.staging';
 
 export interface FotosShareInboxManifestItem {
   id: string;
@@ -104,12 +105,24 @@ function normalizeManifest(batchDirectory: Directory, raw: unknown): FotosShareI
   };
 }
 
-function getShareInboxQueueDirectory(): Directory | null {
-  if (CURRENT_PLATFORM !== 'ios') {
-    return null;
+function getShareInboxContainerId(): string {
+  return Platform.OS === 'android' ? FOTOS_ANDROID_SHARE_INBOX_ID : FOTOS_SHARE_APP_GROUP_ID;
+}
+
+function getShareInboxBaseDirectory(): Directory | null {
+  if (Platform.OS === 'ios') {
+    return Paths.appleSharedContainers[FOTOS_SHARE_APP_GROUP_ID] ?? null;
   }
 
-  const container = Paths.appleSharedContainers[FOTOS_SHARE_APP_GROUP_ID];
+  if (Platform.OS === 'android') {
+    return Paths.document ?? null;
+  }
+
+  return null;
+}
+
+function getShareInboxQueueDirectory(): Directory | null {
+  const container = getShareInboxBaseDirectory();
   if (!container) {
     return null;
   }
@@ -121,14 +134,64 @@ function getShareInboxQueueDirectory(): Directory | null {
   return queue;
 }
 
+function isSafeBatchId(batchId: string): boolean {
+  return /^[a-z0-9-]+$/i.test(batchId);
+}
+
+export function isFotosShareInboxBatchStaging(batchId: string): boolean {
+  if (!isSafeBatchId(batchId)) {
+    return false;
+  }
+  const queue = getShareInboxQueueDirectory();
+  if (!queue || !queue.exists) {
+    return false;
+  }
+  const batchDirectory = new Directory(queue, batchId);
+  if (!batchDirectory.exists) {
+    return false;
+  }
+  return new File(batchDirectory, FOTOS_SHARE_BATCH_STAGING_MARKER).exists;
+}
+
+export async function waitForFotosShareInboxBatch(
+  batchId: string,
+  options: { timeoutMs?: number; pollIntervalMs?: number } = {},
+): Promise<'ready' | 'missing' | 'timeout'> {
+  if (!isSafeBatchId(batchId)) {
+    return 'missing';
+  }
+  const queue = getShareInboxQueueDirectory();
+  if (!queue || !queue.exists) {
+    return 'missing';
+  }
+
+  const timeoutMs = options.timeoutMs ?? 30_000;
+  const pollIntervalMs = options.pollIntervalMs ?? 120;
+  const deadline = Date.now() + timeoutMs;
+  const batchDirectory = new Directory(queue, batchId);
+  const stagingFile = new File(batchDirectory, FOTOS_SHARE_BATCH_STAGING_MARKER);
+  const manifestFile = new File(batchDirectory, FOTOS_SHARE_BATCH_MANIFEST);
+
+  while (true) {
+    if (!stagingFile.exists) {
+      return manifestFile.exists ? 'ready' : 'missing';
+    }
+    if (Date.now() >= deadline) {
+      return 'timeout';
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+  }
+}
+
 export async function getFotosShareInboxStatus(): Promise<FotosShareInboxStatus> {
+  const appGroupId = getShareInboxContainerId();
   const queue = getShareInboxQueueDirectory();
   if (!queue || !queue.exists) {
     return {
       available: false,
       batchCount: 0,
       itemCount: 0,
-      appGroupId: FOTOS_SHARE_APP_GROUP_ID,
+      appGroupId,
     };
   }
 
@@ -137,7 +200,7 @@ export async function getFotosShareInboxStatus(): Promise<FotosShareInboxStatus>
     available: true,
     batchCount: batches.length,
     itemCount: batches.reduce((sum, batch) => sum + batch.items.length, 0),
-    appGroupId: FOTOS_SHARE_APP_GROUP_ID,
+    appGroupId,
   };
 }
 
@@ -151,6 +214,11 @@ export async function readFotosShareInboxBatches(): Promise<FotosShareInboxBatch
   const batches: FotosShareInboxBatch[] = [];
 
   for (const batchDirectory of records) {
+    const stagingFile = new File(batchDirectory, FOTOS_SHARE_BATCH_STAGING_MARKER);
+    if (stagingFile.exists) {
+      continue;
+    }
+
     const manifestFile = new File(batchDirectory, FOTOS_SHARE_BATCH_MANIFEST);
     if (!manifestFile.exists) {
       continue;
@@ -167,11 +235,56 @@ export async function readFotosShareInboxBatches(): Promise<FotosShareInboxBatch
     }
   }
 
+  batches.sort((a, b) => a.manifest.createdAt.localeCompare(b.manifest.createdAt));
   return batches;
 }
 
 export function deleteFotosShareInboxBatch(batch: FotosShareInboxBatch): void {
   if (batch.directory.exists) {
     batch.directory.delete();
+  }
+}
+
+export function retainFailedFotosShareInboxItems(
+  batch: FotosShareInboxBatch,
+  failedLocators: ReadonlySet<string>,
+): void {
+  const remaining = batch.items.filter((item) => failedLocators.has(item.fileUri));
+  if (remaining.length === 0) {
+    deleteFotosShareInboxBatch(batch);
+    return;
+  }
+  if (remaining.length === batch.items.length) {
+    return;
+  }
+
+  for (const item of batch.items) {
+    if (!failedLocators.has(item.fileUri)) {
+      try {
+        const importedFile = new File(batch.directory, item.relativePath);
+        if (importedFile.exists) {
+          importedFile.delete();
+        }
+      } catch {
+        // Ignore best-effort cleanup for already-imported files.
+      }
+    }
+  }
+
+  try {
+    const nextManifest: FotosShareInboxManifest = {
+      ...batch.manifest,
+      items: remaining.map((item) => ({
+        id: item.id,
+        relativePath: item.relativePath,
+        originalName: item.originalName,
+        ...(item.mimeType ? { mimeType: item.mimeType } : {}),
+        ...(item.createdAt ? { createdAt: item.createdAt } : {}),
+        ...(item.sourceApp ? { sourceApp: item.sourceApp } : {}),
+      })),
+    };
+    batch.manifestFile.write(JSON.stringify(nextManifest, null, 2));
+  } catch (error) {
+    console.warn('[FotosShareInbox] Failed to prune imported items from partial batch:', error);
   }
 }

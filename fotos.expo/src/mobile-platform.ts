@@ -70,7 +70,7 @@ export function getFotosPlatformCapabilities(): FotosPlatformCapabilities {
       supportsPeerPairing: true,
       supportsUdpHandshake: true,
       supportsPhotoLibrarySync: true,
-      supportsShareInbox: false,
+      supportsShareInbox: true,
       supportsLocalModels: false,
       supportsLocalMLX: false,
     };

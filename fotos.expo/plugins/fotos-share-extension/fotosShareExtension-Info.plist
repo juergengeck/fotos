@@ -27,12 +27,16 @@
       <key>NSExtensionAttributes</key>
       <dict>
         <key>NSExtensionActivationRule</key>
-        <dict>
-          <key>NSExtensionActivationSupportsFileWithMaxCount</key>
-          <integer>12</integer>
-          <key>NSExtensionActivationSupportsImageWithMaxCount</key>
-          <integer>12</integer>
-        </dict>
+        <string>SUBQUERY (
+    extensionItems,
+    $extensionItem,
+    SUBQUERY (
+        $extensionItem.attachments,
+        $attachment,
+        ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image"
+        || ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.movie"
+    ).@count &gt; 0
+).@count &gt; 0</string>
       </dict>
       <key>NSExtensionPointIdentifier</key>
       <string>com.apple.share-services</string>

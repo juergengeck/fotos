@@ -8,13 +8,17 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Model, ModelProvider, getModel, setGlobalModel } from '../ios-ui';
 import { installCommServerGuard } from '../src/install-commserver-guard';
 import { palette } from '../src/theme';
 import {useFotosLibraryAutoSync} from '../ios-ui/hooks/useFotosLibraryAutoSync';
-import {useFotosShareInboxAutoDrain} from '../ios-ui/hooks/useFotosShareInboxAutoDrain';
+import {
+  useFotosShareInboxAutoDrain,
+  useFotosShareInboxAutoDrainStatus,
+} from '../ios-ui/hooks/useFotosShareInboxAutoDrain';
+import {getFotosShareInboxAutoDrain} from '../ios-ui/services/FotosShareInboxAutoDrain';
 import {isMissingLocalUserError} from '@glueone/auth.core/mobile';
 import {useGlueLogin} from '../ios-ui/hooks/useGlueLogin';
 import {GlueLoginField} from '../ios-ui/components/GlueLoginField';
@@ -339,6 +343,31 @@ function useAppInit() {
   };
 }
 
+function ShareSelectionAutoOpener({ model }: { model: Model }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { batchId: activeBatchId } = useGlobalSearchParams<{ batchId?: string }>();
+  const inbox = useFotosShareInboxAutoDrainStatus(model);
+
+  useEffect(() => {
+    const batchId = inbox.unviewedBatchId;
+    if (!batchId) {
+      return;
+    }
+    if (pathname === '/share-selection' && activeBatchId === batchId) {
+      return;
+    }
+    getFotosShareInboxAutoDrain(model).markBatchPresented(batchId);
+    if (pathname === '/share-selection') {
+      router.replace({ pathname: '/share-selection', params: { batchId } });
+    } else {
+      router.push({ pathname: '/share-selection', params: { batchId } });
+    }
+  }, [activeBatchId, inbox.unviewedBatchId, model, pathname, router]);
+
+  return null;
+}
+
 export default function RootLayout() {
   const {
     model,
@@ -429,8 +458,10 @@ export default function RootLayout() {
   return (
     <ModelProvider model={model}>
       <StatusBar style="auto" />
+      <ShareSelectionAutoOpener model={model} />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="share-selection" options={{ headerShown: false }} />
       </Stack>
     </ModelProvider>
   );
