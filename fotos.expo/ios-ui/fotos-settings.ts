@@ -11,7 +11,6 @@ export interface FotosSettingsSectionValues extends SectionValues {
   acceptSharing: boolean;
   faceAnalyticsEnabled: boolean;
   semanticSearchEnabled: boolean;
-  defaultMode: 'reference' | 'metadata' | 'ingest';
   preferredSource: 'photo-library' | 'shared-files' | 'remote-manifest';
   runMode: 'foreground' | 'background';
 }
@@ -20,7 +19,6 @@ export const DEFAULT_FOTOS_SECTION_VALUES: FotosSettingsSectionValues = {
   acceptSharing: false,
   faceAnalyticsEnabled: false,
   semanticSearchEnabled: false,
-  defaultMode: 'reference',
   preferredSource: 'photo-library',
   runMode: 'foreground',
 };
@@ -51,17 +49,6 @@ export const FotosSettingsSection = defineSection({
       label: 'Semantic Search',
       description: 'Enable semantic indexing for local library search when the native pipeline is available.',
       default: DEFAULT_FOTOS_SECTION_VALUES.semanticSearchEnabled,
-    }),
-    defineField({
-      key: 'defaultMode',
-      type: 'select',
-      label: 'Default Intake Mode',
-      default: DEFAULT_FOTOS_SECTION_VALUES.defaultMode,
-      options: [
-        { value: 'reference', label: 'Reference' },
-        { value: 'metadata', label: 'Metadata' },
-        { value: 'ingest', label: 'Ingest' },
-      ],
     }),
     defineField({
       key: 'preferredSource',
@@ -97,7 +84,10 @@ export function normalizeFotosSettingsSection(
   value: Partial<FotosSettingsSectionValues> | null | undefined,
 ): FotosSettingsSectionValues {
   return {
-    ...DEFAULT_FOTOS_SECTION_VALUES,
-    ...(value ?? {}),
+    acceptSharing: value?.acceptSharing ?? DEFAULT_FOTOS_SECTION_VALUES.acceptSharing,
+    faceAnalyticsEnabled: value?.faceAnalyticsEnabled ?? DEFAULT_FOTOS_SECTION_VALUES.faceAnalyticsEnabled,
+    semanticSearchEnabled: value?.semanticSearchEnabled ?? DEFAULT_FOTOS_SECTION_VALUES.semanticSearchEnabled,
+    preferredSource: value?.preferredSource ?? DEFAULT_FOTOS_SECTION_VALUES.preferredSource,
+    runMode: value?.runMode ?? DEFAULT_FOTOS_SECTION_VALUES.runMode,
   };
 }

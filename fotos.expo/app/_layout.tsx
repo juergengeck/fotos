@@ -15,6 +15,7 @@ import { installCommServerGuard } from '../src/install-commserver-guard';
 import { palette } from '../src/theme';
 import {useFotosLibraryAutoSync} from '../ios-ui/hooks/useFotosLibraryAutoSync';
 import {useFotosShareInboxAutoDrain} from '../ios-ui/hooks/useFotosShareInboxAutoDrain';
+import {isMissingLocalUserError} from '@glueone/auth.core/mobile';
 import {useGlueLogin} from '../ios-ui/hooks/useGlueLogin';
 import {GlueLoginField} from '../ios-ui/components/GlueLoginField';
 import {
@@ -194,11 +195,6 @@ function LoginScreen({ busy: localBusy, notice, onLogin, onGlueAuth, hasLocalIns
       </View>
     </KeyboardAvoidingView>
   );
-}
-
-function isMissingLocalUserError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err ?? '');
-  return /user does not exist/i.test(message);
 }
 
 function useAppInit() {

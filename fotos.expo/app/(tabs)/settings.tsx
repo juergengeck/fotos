@@ -24,24 +24,6 @@ import {
   textColor,
 } from '../../src/theme';
 
-const INTAKE_MODES = [
-  {
-    key: 'reference' as const,
-    label: 'Reference',
-    description: 'Keeps originals in Apple Photos and syncs thumbnails and metadata.',
-  },
-  {
-    key: 'metadata' as const,
-    label: 'Metadata',
-    description: 'Indexes photo metadata and albums without storing copies locally.',
-  },
-  {
-    key: 'ingest' as const,
-    label: 'Ingest',
-    description: 'Stores full photo copies inside your ONE gallery storage.',
-  },
-];
-
 function truncateId(value: string | null | undefined, edge = 10): string {
   if (!value) return 'Not configured';
   if (value.length <= edge * 2 + 3) return value;
@@ -90,8 +72,6 @@ export default function SettingsScreen() {
       : null;
   const glueSyncEnabled = snapshot.glueSection.syncEnabled === true;
   const glueEntries = Object.entries(snapshot.glueSection);
-  const selectedMode =
-    INTAKE_MODES.find((mode) => mode.key === snapshot.fotosSettings.defaultMode) ?? INTAKE_MODES[0];
 
   const handleLogout = () => {
     Alert.alert('Log out', 'Shut down the local ONE runtime and return to the sign-in screen?', [
@@ -241,45 +221,6 @@ export default function SettingsScreen() {
 
         <View style={[styles.divider, dividerStyle]} />
 
-        <View style={{ gap: 8 }}>
-          <Text style={[styles.toggleTitle, { color: textColor(isDark) }]}>Intake mode</Text>
-          <View style={styles.segmentedRow}>
-            {INTAKE_MODES.map((mode) => {
-              const selected = snapshot.fotosSettings.defaultMode === mode.key;
-              return (
-                <Pressable
-                  key={mode.key}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  onPress={() => void updateFotosSettings({ defaultMode: mode.key })}
-                  style={[
-                    styles.segmentPill,
-                    {
-                      borderColor: selected ? palette.accent : borderColor(isDark),
-                      backgroundColor: selected ? palette.accentSoft : mutedCardBackground(isDark),
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: selected ? palette.accentStrong : textColor(isDark),
-                      fontSize: 13,
-                      fontWeight: '700',
-                    }}
-                  >
-                    {mode.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text style={{ color: mutedTextColor(isDark), fontSize: 13, lineHeight: 18 }}>
-            {selectedMode.description}
-          </Text>
-        </View>
-
-        <View style={[styles.divider, dividerStyle]} />
-
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push('/runtime')}
@@ -376,18 +317,6 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-  },
-  segmentedRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  segmentPill: {
-    flex: 1,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingVertical: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   linkRow: {
     flexDirection: 'row',

@@ -41,7 +41,7 @@ inference packages.
 
 The shared `@refinio/media.expo` package provides intake from Apple Photos and
 Android MediaStore. Native code reads and hashes originals and supplies bounded
-JPEG previews. Reference intake transfers the preview to ONE and keeps a
+JPEG previews. Gallery sync ingests metadata and bounded previews into ONE and keeps a
 device-local locator for original access. The library screen offers a separate
 download action for iCloud-only assets on iOS.
 

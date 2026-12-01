@@ -60,7 +60,6 @@ function publishSerially<T>(work: () => Promise<T>): Promise<T> {
     publications = next.then(() => undefined, () => undefined);
     return next;
 }
-export type FotosIntakeMode = 'reference' | 'metadata' | 'ingest';
 const GALLERY_LOCATORS = {
     ios: {platform: 'ios', kind: 'phasset'},
     android: {platform: 'android', kind: 'media-store'},
@@ -98,7 +97,6 @@ interface FotosMediaLibrarySyncDeps {
     storeVersionedObject: (obj: object) => Promise<StoredVersionedObject>;
     getInstanceId: () => string | undefined;
     getOwnerId: () => string | undefined;
-    getIntakeMode?: () => FotosIntakeMode | Promise<FotosIntakeMode>;
 }
 
 export interface FotosPhotoLibrarySyncIssue {
@@ -962,10 +960,6 @@ export class FotosMediaLibrarySync {
             const existingEntry = await this.readVersionedObject<FotosEntry>(entryIdHash);
 
             const observer = this.requireOwner();
-            const mode = await this.deps.getIntakeMode?.() ?? 'reference';
-            const originalBlob = mode === 'ingest'
-                ? await storeArrayBufferAsBlob(await this.readVerifiedOriginal(native, asset.id, entry, allowNetworkAccess))
-                : undefined;
             const originalVariant = createFotosMediaVariant({
                 contentHash,
                 family: entryIdHash,

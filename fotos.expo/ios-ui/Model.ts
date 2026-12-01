@@ -31,13 +31,8 @@ import { ModuleRegistry, initializeModuleGraph } from '@refinio/api/plan-system'
 import { ExportPlan } from '@vger/vger.core/plans/ExportPlan.js';
 import { registerDeviceSettings } from '@refinio/settings.devices';
 import {
-    DEFAULT_GLUE_CONNECTION_BINDING_ID,
-    updateGlueIdentityBinding,
-    updateGlueIdentityProfile,
-} from '@glueone/glue.core';
-import {
     glueEnrollmentInstanceKeyPairs,
-    installNativeGlueEnrollment,
+    installMobileGlueEnrollment,
     type GlueEnrollmentReceipt,
 } from '@glueone/auth.core/mobile';
 import appConfig from '../app.json';
@@ -57,7 +52,7 @@ import {
     InstanceSettingsStorage,
     registerBuiltInSettings,
 } from '@refinio/settings.core';
-import { normalizeFotosSettingsSection, registerFotosSettings } from './fotos-settings';
+import { registerFotosSettings } from './fotos-settings';
 
 // Module system
 import { getGlobalOperationRegistry, operationRegistry } from '@refinio/api/registry';
@@ -345,23 +340,8 @@ export default class Model {
         });
         const settingsPlan = new SettingsPlan(storage);
         if (this.pendingGlueEnrollment) {
-            const receipt = this.pendingGlueEnrollment;
-            await installNativeGlueEnrollment(receipt, {
+            await installMobileGlueEnrollment(this.pendingGlueEnrollment, settingsPlan, {
                 trustedAuthorityRootPublicKeys: appConfig.expo.extra.glueAuthorityRootPublicKeys,
-            });
-            const { values } = await settingsPlan.getSection({ moduleId: 'glue' });
-            const withProfile = {
-                ...values,
-                ...updateGlueIdentityProfile(values, receipt.personId, { displayName: receipt.identity }),
-            };
-            await settingsPlan.updateSection({
-                moduleId: 'glue',
-                values: {
-                    ...withProfile,
-                    ...updateGlueIdentityBinding(withProfile, receipt.personId, DEFAULT_GLUE_CONNECTION_BINDING_ID),
-                    syncEnabled: true,
-                    sameOwnerIoMEnabled: true,
-                },
             });
         }
         const secretsPlan = new SecretsPlan();
@@ -723,9 +703,6 @@ export default class Model {
                 storeVersionedObject: async (obj) => await storeVersionedObject(obj as any) as any,
                 getInstanceId: () => this.instanceId,
                 getOwnerId: () => this.ownerId,
-                getIntakeMode: async () => normalizeFotosSettingsSection(
-                    (await this._settingsPlan?.getSection({ moduleId: 'fotos' }))?.values,
-                ).defaultMode,
             });
         }
 

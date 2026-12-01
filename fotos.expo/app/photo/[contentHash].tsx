@@ -32,7 +32,6 @@ export default function PhotoLightbox() {
     const [details, setDetails] = useState(false);
     const [local, setLocal] = useState<FotosPhotoKitOriginal>();
     const [networkAccess, setNetworkAccess] = useState(false);
-    const [viewport, setViewport] = useState({width: 1, height: 1});
     const [original, setOriginal] = useState<{entry: FotosEntry; uri: string}>();
     const [traces, setTraces] = useState<Awaited<ReturnType<typeof traceFotosAcquisitions>>>();
     const [busy, setBusy] = useState(false);
@@ -215,14 +214,13 @@ export default function PhotoLightbox() {
                     <Info size={24} color="white" />
                 </Pressable>
             </View>
-            <View style={styles.viewer} onLayout={({nativeEvent}) => setViewport(nativeEvent.layout)}>
-                <ScrollView minimumZoomScale={1} maximumZoomScale={4} centerContent bouncesZoom showsVerticalScrollIndicator={false}
-                    showsHorizontalScrollIndicator={false} contentContainerStyle={{width: viewport.width, height: viewport.height}}>
-                    {preview ? <Image style={StyleSheet.absoluteFill} source={{uri: preview}} resizeMode="contain" /> : (
-                        <FotosGalleryImage item={{asset: assetId ? {id: assetId} : undefined, entry}} resizeMode="contain" allowNetworkAccess={networkAccess} />
-                    )}
-                </ScrollView>
-            </View>
+            <ScrollView style={styles.viewer} contentContainerStyle={styles.viewerContent}
+                minimumZoomScale={1} maximumZoomScale={4} centerContent bouncesZoom
+                showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+                {preview ? <Image style={StyleSheet.absoluteFill} source={{uri: preview}} resizeMode="contain" /> : (
+                    <FotosGalleryImage item={{asset: assetId ? {id: assetId} : undefined, entry}} resizeMode="contain" allowNetworkAccess={networkAccess} />
+                )}
+            </ScrollView>
             <View style={styles.footer}>
                 {model.platformCapabilities.currentPlatform === 'ios' && assetId && !networkAccess && local?.status !== 'available' ? (
                     <Pressable accessibilityRole="button" onPress={() => setNetworkAccess(true)}><Text style={styles.footerText}>Load from iCloud</Text></Pressable>
@@ -312,6 +310,7 @@ const styles = StyleSheet.create({
     bar: {flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18, minHeight: 48},
     title: {flex: 1, textAlign: 'center', color: 'white', fontSize: 16, fontWeight: '600'},
     viewer: {flex: 1},
+    viewerContent: {flexGrow: 1},
     footer: {alignItems: 'center', padding: 12, gap: 8},
     footerText: {color: '#f0f0f0', textAlign: 'center'},
     details: {padding: 20, gap: 15},
