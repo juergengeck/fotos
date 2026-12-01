@@ -11,9 +11,9 @@ import { PersonalTrustModule } from '@refinio/trust.me/modules/PersonalTrustModu
 
 export function createFotosRuntimeModules(commServerUrl: string, webUrl: string) {
     const connection = new ConnectionModule(commServerUrl, webUrl);
-    // Start CommServer/incoming routes in the background so the photo library opens
-    // immediately instead of blocking startup on network handshakes.
-    connection.setDeferredIncomingRouteStart(true);
+    // Hold ConnectionsModel.init() until after onOneModelsReady opens the Library
+    // shell so local boot and first photo grid paint never contend with networking.
+    connection.setDeferredIncomingRouteStart(true, { manualStart: true });
     // Pairing and group sync require chat protocol plans and signed Assemblies.
     const modules = [new CoreModule(commServerUrl), new TrustModule(),
         new IssuerKeyLifecycleModule(), new InstanceAuthorityModule(), new PersonalTrustModule(),

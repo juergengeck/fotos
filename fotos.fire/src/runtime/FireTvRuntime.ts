@@ -47,6 +47,8 @@ class NativeFireTvBackend implements FireTvBackend {
   private loggedIn = false;
   private initialized = false;
   private registry?: ModuleRegistry;
+  private connectionModule?: ConnectionModule;
+  private networkingStarted = false;
   private deviceModule?: DeviceModule;
   private settingsPlan?: SettingsPlan;
   private secretsPlan?: SecretsPlan;
@@ -156,9 +158,12 @@ class NativeFireTvBackend implements FireTvBackend {
     const connection = new ConnectionModule('wss://api.glue.one/comm', 'https://fotos.one');
     connection.setGlueContentSyncEnabled(false);
     connection.setManagedOutgoingConnections(true);
-    // Start commserver/incoming routes in the background so cached gallery photos
-    // appear immediately instead of blocking startup on network handshakes.
-    connection.setDeferredIncomingRouteStart(true);
+    // Hold ConnectionsModel.init() until after initial cached gallery projection
+    // completes so Fire TV's single JS thread renders cached photos immediately
+    // without fighting background route startup or CommServer WebSocket handshakes.
+    connection.setDeferredIncomingRouteStart(true, {manualStart: true});
+    this.connectionModule = connection;
+    this.networkingStarted = false;
     // Defer the expensive PersonalTrust write (~12s on Fire TV Stick ARMv7) out of
     // onPairingSuccess so the peer receives `success` well before its 30s protocol
     // read timeout. We still establish 'trusted' inside onPairingAcknowledged,
@@ -226,8 +231,18 @@ class NativeFireTvBackend implements FireTvBackend {
     if (profileUpdated) {
       await this.core.leuteModel.trust.refreshCaches();
     }
-    this.wirePairedPeerConnections(connection, trust);
+    console.log(`[FotosFlow][perf] T2.fire-tv-open: ${Date.now() - openStartedAt}ms`);
     console.log(`[FireTvRuntime][perf] open total: ${Date.now() - openStartedAt}ms`);
+  }
+
+  startNetworking(): void {
+    if (!this.initialized || this.networkingStarted) return;
+    const connection = this.connectionModule;
+    if (!connection) return;
+    this.networkingStarted = true;
+    const trust = this.registry?.getModule<TrustModule>('TrustModule');
+    this.wirePairedPeerConnections(connection, trust);
+    void connection.startDeferredNetworking();
   }
 
   private wirePairedPeerConnections(connection: ConnectionModule, trust: TrustModule | undefined): void {
@@ -387,9 +402,24 @@ class NativeFireTvBackend implements FireTvBackend {
     const startedAt = Date.now();
     const subject = getInstanceOwnerIdHash();
     if (!subject) throw new Error('The Fire TV photo recipient is unavailable');
+    const trustWaitStartedAt = Date.now();
     await this.core.leuteModel.trust.waitForPendingTrustUpdates();
-    const scopes = await projectReceivedFotosShares(String(subject), (signature, signatureHash) =>
-      this.verifyShareSignature(signature as Signature, signatureHash));
+    const waitTrustMs = Date.now() - trustWaitStartedAt;
+    const scopesStartedAt = Date.now();
+    let verifyCalls = 0;
+    let verifyMs = 0;
+    const scopes = await projectReceivedFotosShares(String(subject), async (signature, signatureHash) => {
+      verifyCalls += 1;
+      const t0 = Date.now();
+      try {
+        return await this.verifyShareSignature(signature as Signature, signatureHash);
+      } finally {
+        verifyMs += Date.now() - t0;
+      }
+    });
+    const scopesMs = Date.now() - scopesStartedAt;
+    const trustDiag = (this.core.leuteModel.trust as {getDiagnostics?: () => unknown}).getDiagnostics?.();
+    console.log(`[FotosFlow][perf] T6.verify-scopes: scopes=${scopes.length} total=${scopesMs}ms verifyCalls=${verifyCalls} verifyMs=${verifyMs}ms`, trustDiag ? JSON.stringify(trustDiag) : '');
     console.log(`[FireTvRuntime][perf] projectPhotos scopes (${Date.now() - startedAt}ms):`, scopes.map(scope => ({
       status: scope.status,
       verified: scope.verified,
@@ -398,11 +428,12 @@ class NativeFireTvBackend implements FireTvBackend {
       issuer: scope.issuer.slice(0, 8),
       ...(scope.invalidReason ? {invalidReason: scope.invalidReason} : {}),
     })));
+    const materializeStartedAt = Date.now();
     const budgetBytes = computeEffectiveBudget(
       await this.cache.freeSpaceBytes(), await this.cache.totalDiskBytes());
     this.cache.setBudgetBytes(budgetBytes);
     this.photoBlobs.clear();
-    return projectVerifiedPhotos(scopes, {
+    const photos = await projectVerifiedPhotos(scopes, {
       entryId: async entry => String(await calculateIdHashOfObj({$type$: 'FotosEntry', contentHash: entry.contentHash})),
       getVariant: hash => getObjectWithType(hash as SHA256Hash<FotosMediaVariant>, 'FotosMediaVariant'),
       mediaUri: (hash, mime) => this.cache.resolve(hash, mime),
@@ -418,6 +449,10 @@ class NativeFireTvBackend implements FireTvBackend {
         hashes.add(blobHash);
       },
     });
+    const materializeMs = Date.now() - materializeStartedAt;
+    const totalMs = Date.now() - startedAt;
+    console.log(`[FotosFlow][perf] T7.fire-tv-projectPhotos: waitTrust=${waitTrustMs}ms scopes=${scopesMs}ms materialize=${materializeMs}ms total=${totalMs}ms photos=${photos.length}`);
+    return photos;
   }
 
   async projectPeers(): Promise<FireTvPeerStatus[]> {
@@ -542,6 +577,12 @@ class NativeFireTvBackend implements FireTvBackend {
     return () => { for (const cleanup of cleanups) cleanup(); };
   }
 
+  subscribeChumEnd(listener: () => void): () => void {
+    return onChumEnd.addListener(() => {
+      listener();
+    });
+  }
+
   subscribeSyncActivity(listener: (count: number) => void): () => void {
     const cleanups = [
       onChumImportBatch.addListener(event => {
@@ -655,6 +696,8 @@ class NativeFireTvBackend implements FireTvBackend {
 
   async close(): Promise<void> {
     this.initialized = false;
+    this.networkingStarted = false;
+    this.connectionModule = undefined;
     this.invalidateSignatureCache();
     this.keyMismatchHandler = undefined;
     this.pairingTrustCleanup?.();
@@ -676,7 +719,12 @@ class NativeFireTvBackend implements FireTvBackend {
 }
 
 export class FireTvRuntime extends RuntimeController {
-  constructor() { super(new NativeFireTvBackend()); }
+  constructor() {
+    super(new NativeFireTvBackend(), {
+      mediaCoalesceMs: 350,
+      authorizationCoalesceMs: 120,
+    });
+  }
 }
 
 export type {FireTvSnapshot} from './RuntimeController';

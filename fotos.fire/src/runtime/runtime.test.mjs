@@ -977,3 +977,102 @@ test('RuntimeController tracks metadata sync pulses (0) separately from received
 
   await controller.dispose();
 });
+
+test('RuntimeController starts networking only after initial cached gallery projection completes', async () => {
+  const order = [];
+  const controller = new RuntimeController({
+    open: async () => { order.push('open'); },
+    startNetworking: () => { order.push('startNetworking'); },
+    close: async () => {},
+    projectPhotos: async () => {
+      order.push('projectPhotos');
+      return [{id: 'cached-1', name: 'Cached'}];
+    },
+    subscribeChanges: () => () => {},
+    createPairingInvitation: async () => 'https://fotos.one/invite#{}',
+  });
+  await controller.start();
+
+  assert.deepEqual(order, ['open', 'projectPhotos', 'startNetworking']);
+  assert.equal(controller.getSnapshot().status, 'ready');
+  assert.equal(controller.getSnapshot().photos.length, 1);
+  await controller.dispose();
+});
+
+test('RuntimeController coalesces CHUM media bursts and flushes immediately on CHUM end', async () => {
+  let emitChange;
+  let emitChumEnd;
+  let projectCalls = 0;
+  const controller = new RuntimeController({
+    open: async () => {},
+    close: async () => {},
+    projectPhotos: async () => {
+      projectCalls += 1;
+      return [{id: `p-${projectCalls}`, name: 'Photo', mediaUri: 'file:///hd.jpg'}];
+    },
+    subscribeChanges: listener => {
+      emitChange = listener;
+      return () => {};
+    },
+    subscribeChumEnd: listener => {
+      emitChumEnd = listener;
+      return () => {};
+    },
+    createPairingInvitation: async () => 'https://fotos.one/invite#{}',
+  }, {mediaCoalesceMs: 200, authorizationCoalesceMs: 50});
+
+  await controller.start();
+  assert.equal(projectCalls, 1);
+
+  // 15 rapid BLOB/variant arrivals during CHUM must not fire 15 projections.
+  for (let i = 0; i < 15; i += 1) emitChange('media');
+  await flush();
+  assert.equal(projectCalls, 1);
+
+  // CHUM session end flushes the coalesced media refresh immediately into 1 pass.
+  emitChumEnd();
+  await flush();
+  assert.equal(projectCalls, 2);
+
+  // Authorization arrival still clears displayed photos synchronously.
+  emitChange('authorization');
+  assert.deepEqual(controller.getSnapshot().photos, []);
+  assert.equal(controller.getSnapshot().status, 'starting');
+
+  await controller.dispose();
+});
+
+test('RuntimeController touchPhoto updates LRU stats without re-projecting cached HD photos', async () => {
+  let projectCalls = 0;
+  let touched = [];
+  const controller = new RuntimeController({
+    open: async () => {},
+    close: async () => {},
+    projectPhotos: async () => {
+      projectCalls += 1;
+      return [
+        {id: 'hd', name: 'HD', thumbnailUri: 'file:///t.jpg', mediaUri: 'file:///hd.jpg'},
+        {id: 'overflow', name: 'Overflow', thumbnailUri: 'file:///t2.jpg'},
+      ];
+    },
+    touchPhoto: async id => { touched.push(id); },
+    getCacheStats: () => ({files: 2, bytes: 2048, budgetBytes: 100000}),
+    subscribeChanges: () => () => {},
+    createPairingInvitation: async () => 'https://fotos.one/invite#{}',
+  });
+
+  await controller.start();
+  assert.equal(projectCalls, 1);
+
+  // Opening an already-cached HD photo must NOT trigger projectPhotos().
+  await controller.touchPhoto('hd');
+  assert.deepEqual(touched, ['hd']);
+  assert.equal(projectCalls, 1);
+
+  // Opening a thumbnail-only overflow photo DOES trigger projection for HD promotion.
+  await controller.touchPhoto('overflow');
+  assert.deepEqual(touched, ['hd', 'overflow']);
+  assert.equal(projectCalls, 2);
+
+  await controller.dispose();
+});

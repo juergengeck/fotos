@@ -179,7 +179,6 @@ export default function PairDeviceScreen() {
     if (result.peerId) {
       initializedPeerRef.current = null;
       userEditedSelectionRef.current = false;
-      refresh();
       setStage({
         kind: 'select-collections',
         peerId: result.peerId,
@@ -195,7 +194,6 @@ export default function PairDeviceScreen() {
       if (peers.length === 1) {
         initializedPeerRef.current = null;
         userEditedSelectionRef.current = false;
-        refresh();
         setStage({
           kind: 'select-collections',
           peerId: peers[0].id,
@@ -268,11 +266,15 @@ export default function PairDeviceScreen() {
   useEffect(() => {
     if (stage.kind !== 'select-collections') return;
     let cancelled = false;
+    const startedAt = Date.now();
     setLoadingNativeAlbums(true);
     void model
       .getNativeFotosAlbumSummaries()
       .then(summaries => {
-        if (!cancelled) setNativeAlbums(summaries);
+        if (!cancelled) {
+          console.log(`[FotosFlow][perf] F4.native-albums: ${Date.now() - startedAt}ms (${summaries.size} albums)`);
+          setNativeAlbums(summaries);
+        }
       })
       .catch(() => {
         if (!cancelled) setNativeAlbums(new Map());
@@ -283,7 +285,7 @@ export default function PairDeviceScreen() {
     return () => {
       cancelled = true;
     };
-  }, [collectionIdsKey, model, stage.kind]);
+  }, [model, stage.kind]);
 
   const selectableCollections = useMemo(
     () => buildSelectableFotosCollections(library, initialSharedIds, nativeAlbums, {

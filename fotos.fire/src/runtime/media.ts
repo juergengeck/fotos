@@ -305,20 +305,31 @@ export async function projectVerifiedPhotos(
     scopeKind: string;
     variants: FotosMediaVariant[];
   }
+  const entryValues = [...entries.values()];
   const collected: CollectedPhoto[] = [];
-  for (const {entry, favorite, scopeKind} of entries.values()) {
-    const id = await deps.entryId(entry);
-    const variants: FotosMediaVariant[] = [];
-    for (const hash of entry.variants ?? []) {
-      try {
-        const variant = await deps.getVariant(String(hash));
-        if (variant.$type$ === 'FotosMediaVariant' && String(variant.family) === id
-          && variant.mime.startsWith('image/')) variants.push(variant);
-      } catch (error) {
-        if (!isMissingObject(error)) throw error;
-      }
-    }
-    collected.push({id, entry, favorite, scopeKind, variants});
+  // Resolve immutable entry IDs and small FotosMediaVariant metadata in bounded
+  // parallel batches (BLOB byte materialization below stays strictly 1-at-a-time).
+  for (let offset = 0; offset < entryValues.length; offset += 8) {
+    const chunk = entryValues.slice(offset, offset + 8);
+    const batch = await Promise.all(chunk.map(async ({entry, favorite, scopeKind}) => {
+      const id = await deps.entryId(entry);
+      const variantHashes = [...entry.variants ?? []];
+      const loadedVariants = await Promise.all(variantHashes.map(async hash => {
+        try {
+          const variant = await deps.getVariant(String(hash));
+          if (variant.$type$ === 'FotosMediaVariant' && String(variant.family) === id
+            && variant.mime.startsWith('image/')) {
+            return variant;
+          }
+        } catch (error) {
+          if (!isMissingObject(error)) throw error;
+        }
+        return undefined;
+      }));
+      const variants = loadedVariants.filter((variant): variant is FotosMediaVariant => variant !== undefined);
+      return {id, entry, favorite, scopeKind, variants};
+    }));
+    collected.push(...batch);
   }
 
   const photoName = (entry: FotosEntry): string =>

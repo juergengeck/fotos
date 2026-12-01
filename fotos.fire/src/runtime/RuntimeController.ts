@@ -19,10 +19,13 @@ export type FireTvSnapshot = Omit<
 /** The backend owns native ONE resources; this controller owns their UI lifecycle. */
 export interface FireTvBackend {
   open(onProgress?: (stage: string, progress: number) => void): Promise<void>;
+  /** Start background networking / CHUM routes after initial cached gallery hydration. */
+  startNetworking?(): void;
   close(): Promise<void>;
   projectPhotos(): Promise<FirePhoto[]>;
   projectPeers?(): Promise<FireTvPeerStatus[]>;
   subscribeChanges(listener: (change: FireTvChange) => void): () => void;
+  subscribeChumEnd?(listener: () => void): () => void;
   subscribePeers?(listener: () => void): () => void;
   subscribeSyncActivity?(listener: (count: number) => void): () => void;
   subscribePairingSuccess?(listener: (token: string) => void): () => void;
@@ -31,6 +34,13 @@ export interface FireTvBackend {
   createPairingInvitation(): Promise<string>;
   touchPhoto?(id: string): Promise<void>;
   getCacheStats?(): BlobMediaCacheStats | undefined | Promise<BlobMediaCacheStats | undefined>;
+}
+
+export interface RuntimeControllerOptions {
+  /** Trailing coalesce window (ms) for media/BLOB arrivals during active CHUM bursts. */
+  mediaCoalesceMs?: number;
+  /** Short trailing coalesce window (ms) for authorization bursts (cert + sig + chain + manifest). */
+  authorizationCoalesceMs?: number;
 }
 
 function extractPairingToken(url: string): string | undefined {
@@ -59,11 +69,14 @@ export class RuntimeController {
   private projection?: Promise<void>;
   private peerProjection?: Promise<void>;
   private unsubscribe?: () => void;
+  private unsubscribeChumEnd?: () => void;
   private unsubscribePeers?: () => void;
   private unsubscribeSyncActivity?: () => void;
   private unsubscribePairing?: () => void;
   private unsubscribePairingProgress?: () => void;
   private syncIdleTimer?: ReturnType<typeof setTimeout>;
+  private refreshCoalesceTimer?: ReturnType<typeof setTimeout>;
+  private refreshCoalesceKind?: FireTvChange;
   private receivedSyncItems = 0;
   private dirty = false;
   private peersDirty = false;
@@ -74,8 +87,13 @@ export class RuntimeController {
   private deferredRefresh = false;
   private deferredPeerRefresh = false;
   private pendingKeyMismatch?: {resolve: (trust: boolean) => void};
+  private readonly mediaCoalesceMs: number;
+  private readonly authorizationCoalesceMs: number;
 
-  constructor(private readonly backend: FireTvBackend) {}
+  constructor(private readonly backend: FireTvBackend, options?: RuntimeControllerOptions) {
+    this.mediaCoalesceMs = Math.max(0, options?.mediaCoalesceMs ?? 0);
+    this.authorizationCoalesceMs = Math.max(0, options?.authorizationCoalesceMs ?? 0);
+  }
 
   getSnapshot = (): FireTvSnapshot => this.snapshot;
 
@@ -123,7 +141,13 @@ export class RuntimeController {
           this.deferredRefresh = true;
           return;
         }
-        void this.refresh();
+        this.scheduleRefresh(change);
+      });
+      this.unsubscribeChumEnd = this.backend.subscribeChumEnd?.(() => {
+        if (this.disposed || this.activePairingCount > 0) return;
+        if (this.refreshCoalesceTimer) {
+          this.flushCoalescedRefresh();
+        }
       });
       this.unsubscribePeers = this.backend.subscribePeers?.(() => {
         if (this.activePairingCount > 0) {
@@ -185,10 +209,59 @@ export class RuntimeController {
         void this.refreshPeers();
       });
       this.backend.setKeyMismatchHandler?.(request => this.handleKeyMismatch(request));
+      // Hydrate cached verified photos and paired peers FIRST so the Fire TV JS thread
+      // renders the gallery before background ConnectionsModel/CHUM networking starts.
       await Promise.all([this.refresh(), this.refreshPeers()]);
+      if (!this.disposed) {
+        this.backend.startNetworking?.();
+      }
     } catch (error) {
       this.publish({status: 'error', error: errorMessage(error), photos: []});
     }
+  }
+
+  private clearRefreshCoalesceTimer(): void {
+    if (this.refreshCoalesceTimer) {
+      clearTimeout(this.refreshCoalesceTimer);
+      this.refreshCoalesceTimer = undefined;
+    }
+    this.refreshCoalesceKind = undefined;
+  }
+
+  private flushCoalescedRefresh(): void {
+    this.clearRefreshCoalesceTimer();
+    void this.refresh();
+  }
+
+  /**
+   * Coalesce rapid CHUM import bursts so Fire TV does not run 30+ full storage
+   * projections while BLOBs and variants are actively streaming over WebSocket.
+   */
+  private scheduleRefresh(change: FireTvChange): void {
+    const delayMs = change === 'authorization'
+      ? this.authorizationCoalesceMs
+      : this.mediaCoalesceMs;
+    if (delayMs <= 0) {
+      this.clearRefreshCoalesceTimer();
+      void this.refresh();
+      return;
+    }
+    // Authorization arrivals take precedence over pending media timers so
+    // revocations/manifest commits are never delayed behind a longer media window.
+    if (this.refreshCoalesceKind === 'authorization' && change === 'media') {
+      return;
+    }
+    if (this.refreshCoalesceTimer) {
+      clearTimeout(this.refreshCoalesceTimer);
+    }
+    this.refreshCoalesceKind = change;
+    this.refreshCoalesceTimer = setTimeout(() => {
+      this.refreshCoalesceTimer = undefined;
+      this.refreshCoalesceKind = undefined;
+      if (!this.disposed && this.activePairingCount === 0) {
+        void this.refresh();
+      }
+    }, delayMs);
   }
 
   private refreshPeers(): Promise<void> {
@@ -227,7 +300,18 @@ export class RuntimeController {
   touchPhoto = async (id: string): Promise<void> => {
     if (this.disposed) return;
     await this.backend.touchPhoto?.(id);
-    await this.refresh();
+    if (this.disposed) return;
+    const photo = this.snapshot.photos.find(item => item.id === id);
+    // Only re-project when an overflow photo lacks HD media and needs cache promotion.
+    // Opening an already-cached photo or advancing a slideshow updates LRU in O(1).
+    if (photo && !photo.mediaUri) {
+      await this.refresh();
+      return;
+    }
+    const cacheStats = await this.backend.getCacheStats?.() ?? undefined;
+    if (!this.disposed && cacheStats) {
+      this.publish({cacheStats});
+    }
   };
 
   private async reconcile(): Promise<void> {
@@ -359,6 +443,9 @@ export class RuntimeController {
     await this.opening;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    this.unsubscribeChumEnd?.();
+    this.unsubscribeChumEnd = undefined;
+    this.clearRefreshCoalesceTimer();
     this.unsubscribePeers?.();
     this.unsubscribePeers = undefined;
     this.unsubscribeSyncActivity?.();
@@ -394,6 +481,9 @@ export class RuntimeController {
     this.activePairingToken = undefined;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    this.unsubscribeChumEnd?.();
+    this.unsubscribeChumEnd = undefined;
+    this.clearRefreshCoalesceTimer();
     this.unsubscribePeers?.();
     this.unsubscribePeers = undefined;
     this.unsubscribeSyncActivity?.();

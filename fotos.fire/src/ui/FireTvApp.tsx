@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   BackHandler,
@@ -14,11 +14,11 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import {PairingCode} from './PairingCode';
+import {TV_COLUMNS, computeFireTvViewportMetrics, formatFireTvPhotoLabel} from './layout';
 import {adjacentPhotoId, canShowPhoto, hasHdMedia} from './navigation';
 import type {FirePhoto, FireTvAppProps} from './types';
 
 const SLIDE_DURATION_MS = 8000;
-const COLUMNS = 4;
 
 function TvButton({label, onPress, preferred = false, disabled = false, compact = false, active = false, scale = 1}: {
   label: string;
@@ -44,53 +44,91 @@ function TvButton({label, onPress, preferred = false, disabled = false, compact 
     onBlur={() => setFocused(false)}
     onPress={onPress}
     style={{
-      minHeight: (compact ? 42 : 50) * scale,
-      paddingHorizontal: 22 * scale,
+      minHeight: (compact ? 38 : 48) * scale,
+      paddingHorizontal: (compact ? 16 : 22) * scale,
       justifyContent: 'center',
       borderRadius: 10 * scale,
       borderWidth: 2 * scale,
       borderColor,
       backgroundColor,
       opacity: disabled ? 0.4 : 1,
-      transform: [{scale: focused ? 1.035 : 1}],
+      transform: [{scale: focused ? 1.03 : 1}],
     }}>
-    <Text style={{color: textColor, fontSize: 17 * scale, fontWeight: '600'}}>{label}</Text>
+    <Text numberOfLines={1} style={{color: textColor, fontSize: (compact ? 14 : 17) * scale, fontWeight: '600'}}>{label}</Text>
   </Pressable>;
 }
 
-function PhotoTile({photo, width, scale, preferred, onPress}: {
+const PhotoTile = memo(function PhotoTile({
+  photo,
+  rowIndex,
+  width,
+  imageHeight,
+  captionHeight,
+  scale,
+  preferred,
+  onPressPhoto,
+  onFocusRow,
+}: {
   photo: FirePhoto;
+  rowIndex: number;
   width: number;
+  imageHeight: number;
+  captionHeight: number;
   scale: number;
   preferred: boolean;
-  onPress: () => void;
+  onPressPhoto: (id: string) => void;
+  onFocusRow: (rowIndex: number) => void;
 }) {
   const [focused, setFocused] = useState(false);
   const [failedUri, setFailedUri] = useState<string>();
   const uri = photo.thumbnailUri || (canShowPhoto(photo) ? photo.mediaUri : undefined);
   const video = photo.mimeType?.startsWith('video/');
+  const label = useMemo(() => formatFireTvPhotoLabel(photo.name, photo.takenAt), [photo.name, photo.takenAt]);
+
+  const handleFocus = useCallback(() => {
+    setFocused(true);
+    onFocusRow(rowIndex);
+  }, [onFocusRow, rowIndex]);
+
+  const handleBlur = useCallback(() => {
+    setFocused(false);
+  }, []);
+
+  const handlePress = useCallback(() => {
+    onPressPhoto(photo.id);
+  }, [onPressPhoto, photo.id]);
+
   return <Pressable
     accessibilityRole="button"
-    accessibilityLabel={`${photo.name}${photo.favorite ? ', favorite' : ''}${video ? ', video, playback unavailable' : ''}`}
+    accessibilityLabel={`${label}${photo.favorite ? ', favorite' : ''}${video ? ', video, playback unavailable' : ''}`}
     hasTVPreferredFocus={preferred}
-    onFocus={() => setFocused(true)}
-    onBlur={() => setFocused(false)}
-    onPress={onPress}
-    style={{width, borderRadius: 11 * scale, padding: 3 * scale, borderWidth: 2 * scale, borderColor: focused ? '#c5f5ae' : 'transparent', backgroundColor: focused ? '#1e352a' : '#111b24'}}>
-    <View style={{height: (width - 10 * scale) * 0.61, borderRadius: 6 * scale, overflow: 'hidden', backgroundColor: '#1d2a34', justifyContent: 'center', alignItems: 'center'}}>
+    onFocus={handleFocus}
+    onBlur={handleBlur}
+    onPress={handlePress}
+    style={{
+      width,
+      borderRadius: 10 * scale,
+      padding: 3 * scale,
+      borderWidth: 2 * scale,
+      borderColor: focused ? '#c5f5ae' : '#1b2833',
+      backgroundColor: focused ? '#1e352a' : '#111b24',
+    }}>
+    <View style={{height: imageHeight, borderRadius: 6 * scale, overflow: 'hidden', backgroundColor: '#17232d', justifyContent: 'center', alignItems: 'center'}}>
       {uri && failedUri !== uri
         ? <Image source={{uri}} resizeMode="cover" onError={() => setFailedUri(uri)} style={StyleSheet.absoluteFill} />
-        : <Text style={{fontSize: 14 * scale, color: '#b4c1c9'}}>{video ? 'Video' : 'Preview unavailable'}</Text>}
-      {photo.favorite && <View style={{position: 'absolute', top: 8 * scale, left: 8 * scale, width: 24 * scale, height: 24 * scale, borderRadius: 12 * scale, backgroundColor: '#0c141de6', justifyContent: 'center', alignItems: 'center'}}>
-        <Text style={{fontSize: 13 * scale, color: '#ffd76a', fontWeight: '700'}}>★</Text>
+        : <Text style={{fontSize: 13 * scale, color: '#b4c1c9'}}>{video ? 'Video' : 'Preview unavailable'}</Text>}
+      {photo.favorite && <View style={{position: 'absolute', top: 6 * scale, left: 6 * scale, width: 22 * scale, height: 22 * scale, borderRadius: 11 * scale, backgroundColor: '#0c141de6', justifyContent: 'center', alignItems: 'center'}}>
+        <Text style={{fontSize: 12 * scale, color: '#ffd76a', fontWeight: '700'}}>★</Text>
       </View>}
-      {video && <View style={{position: 'absolute', bottom: 8 * scale, right: 8 * scale, paddingHorizontal: 7 * scale, paddingVertical: 3 * scale, borderRadius: 4 * scale, backgroundColor: '#0c141de6'}}>
+      {video && <View style={{position: 'absolute', bottom: 6 * scale, right: 6 * scale, paddingHorizontal: 6 * scale, paddingVertical: 2 * scale, borderRadius: 4 * scale, backgroundColor: '#0c141de6'}}>
         <Text style={{fontSize: 10 * scale, color: '#ffffff', fontWeight: '700'}}>VIDEO</Text>
       </View>}
     </View>
-    <Text numberOfLines={1} style={{fontSize: 14 * scale, lineHeight: 18 * scale, color: focused ? '#e0ffd1' : '#dce4e7', marginHorizontal: 7 * scale, marginTop: 9 * scale, marginBottom: 8 * scale}}>{photo.name || 'Untitled photo'}</Text>
+    <View style={{height: captionHeight, justifyContent: 'center', paddingHorizontal: 6 * scale}}>
+      <Text numberOfLines={1} style={{fontSize: 13 * scale, lineHeight: 16 * scale, color: focused ? '#e0ffd1' : '#cfd9de', fontWeight: focused ? '600' : '400'}}>{label}</Text>
+    </View>
   </Pressable>;
-}
+});
 
 function formatDate(value?: string): string | undefined {
   if (!value) return undefined;
@@ -98,12 +136,15 @@ function formatDate(value?: string): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date.toLocaleDateString(undefined, {year: 'numeric', month: 'long', day: 'numeric'});
 }
 
-function PhotoViewer({photo, index, count, playing, scale, onToggle}: {
+function PhotoViewer({photo, index, count, playing, scale, safeX, safeTop, safeBottom, onToggle}: {
   photo: FirePhoto;
   index: number;
   count: number;
   playing: boolean;
   scale: number;
+  safeX: number;
+  safeTop: number;
+  safeBottom: number;
   onToggle: () => void;
 }) {
   const [loaded, setLoaded] = useState(false);
@@ -115,11 +156,12 @@ function PhotoViewer({photo, index, count, playing, scale, onToggle}: {
   // behind a PREVIEW pill — never a dead-end screen while HD syncs or is over budget.
   const uri = showHd ? photo.mediaUri : photo.thumbnailUri;
   const date = formatDate(photo.takenAt);
+  const label = formatFireTvPhotoLabel(photo.name, photo.takenAt);
   return <Pressable
     style={styles.viewer}
     hasTVPreferredFocus
     accessibilityRole="button"
-    accessibilityLabel={`${photo.name}. ${index + 1} of ${count}. ${playing ? 'Pause' : 'Start'} slideshow. Use left and right to browse, Back for gallery.`}
+    accessibilityLabel={`${label}. ${index + 1} of ${count}. ${playing ? 'Pause' : 'Start'} slideshow. Use left and right to browse, Back for gallery.`}
     onPress={onToggle}>
     {openable && !failed && <Image
       source={{uri}}
@@ -132,22 +174,22 @@ function PhotoViewer({photo, index, count, playing, scale, onToggle}: {
       }}
     />}
     {openable && !loaded && !failed && <View style={styles.viewerMessage}><ActivityIndicator color="#c5f5ae" size="large" /><Text style={[styles.muted, {fontSize: 17 * scale, marginTop: 16 * scale}]}>Loading photo…</Text></View>}
-    {openable && !showHd && !failed && <View pointerEvents="none" style={{position: 'absolute', top: 30 * scale, right: 48 * scale, paddingHorizontal: 12 * scale, paddingVertical: 6 * scale, borderRadius: 6 * scale, backgroundColor: '#09111be6'}}>
+    {openable && !showHd && !failed && <View pointerEvents="none" style={{position: 'absolute', top: safeTop, right: safeX, paddingHorizontal: 12 * scale, paddingVertical: 6 * scale, borderRadius: 6 * scale, backgroundColor: '#09111be6'}}>
       <Text style={{fontSize: 12 * scale, color: '#ffd76a', fontWeight: '700', letterSpacing: 1 * scale}}>PREVIEW · WAITING FOR HD</Text>
     </View>}
     {(!openable || failed) && <View style={styles.viewerMessage}>
       <Text style={{color: '#f2f5f3', fontSize: 30 * scale, fontWeight: '600'}}>{photo.mimeType?.startsWith('video/') ? 'Video playback unavailable' : 'Photo unavailable'}</Text>
       <Text style={{color: '#b4c1c9', fontSize: 17 * scale, marginTop: 12 * scale, textAlign: 'center'}}>{photo.mimeType?.startsWith('video/') ? 'Open this video on your connected Fotos device.' : failed ? 'This image could not be opened. Try another photo.' : 'The original image is not available on this TV yet.'}</Text>
     </View>}
-    <View pointerEvents="none" style={{position: 'absolute', left: 48 * scale, right: 48 * scale, bottom: 30 * scale, gap: 14 * scale}}>
-      <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 24 * scale, backgroundColor: '#09111be8', padding: 16 * scale, borderRadius: 10 * scale}}>
-        <View style={{flex: 1, gap: 5 * scale}}>
-          <Text numberOfLines={1} style={{color: '#f5f7f4', fontSize: 20 * scale, fontWeight: '600'}}>{photo.name || 'Untitled photo'}</Text>
-          {date && <Text style={{color: '#b4c1c9', fontSize: 13 * scale}}>{date}</Text>}
+    <View pointerEvents="none" style={{position: 'absolute', left: safeX, right: safeX, bottom: safeBottom, gap: 10 * scale}}>
+      <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 24 * scale, backgroundColor: '#09111be8', paddingHorizontal: 16 * scale, paddingVertical: 12 * scale, borderRadius: 10 * scale}}>
+        <View style={{flex: 1, gap: 4 * scale}}>
+          <Text numberOfLines={1} style={{color: '#f5f7f4', fontSize: 19 * scale, fontWeight: '600'}}>{label}</Text>
+          {date && date !== label && <Text style={{color: '#b4c1c9', fontSize: 13 * scale}}>{date}</Text>}
         </View>
         <Text style={{fontSize: 14 * scale, color: playing ? '#c5f5ae' : '#b4c1c9'}}>{playing ? 'SLIDESHOW  •  8 SEC' : 'PAUSED'}   {index + 1} / {count}</Text>
       </View>
-      <Text style={{color: '#c5ced3', fontSize: 13 * scale, textAlign: 'center'}}>← →  Browse     ·     Select / Play  {playing ? 'Pause' : 'Slideshow'}     ·     Back  Gallery</Text>
+      <Text style={{color: '#c5ced3', fontSize: 12 * scale, textAlign: 'center'}}>← →  Browse     ·     Select / Play  {playing ? 'Pause' : 'Slideshow'}     ·     Back  Gallery</Text>
     </View>
   </Pressable>;
 }
@@ -166,11 +208,11 @@ function formatKeyFingerprint(hex: string): string {
 
 export function FireTvApp({status, startupStage, startupProgress, error, photos, peers = [], deviceName, pairingUrl, pairingBusy, pairingFinishing, pairingConnected, pairingError, pairingKeyMismatch, syncActivity, cacheStats, onPair, onClosePairing, onRespondKeyMismatch, onRetry, onTouchPhoto}: FireTvAppProps) {
   const {width, height} = useWindowDimensions();
-  const scale = Math.min(width / 960, height / 540);
-  const safe = 48 * scale;
-  const gap = 14 * scale;
-  const tileWidth = (width - 2 * safe - gap * (COLUMNS - 1)) / COLUMNS;
-  const tileHeight = (tileWidth - 10 * scale) * 0.61 + 45 * scale;
+  const metrics = useMemo(() => computeFireTvViewportMetrics(width, height), [width, height]);
+  const {scale, safeX, safeTop, safeBottom, headerHeight, headerMarginBottom, footerHeight, footerMarginTop, gap, gridPadY, tileWidth, imageHeight, captionHeight, tileHeight, rowStep, gridViewportHeight} = metrics;
+
+  const listRef = useRef<FlatList<FirePhoto>>(null);
+  const lastFocusedRowRef = useRef<number>(-1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -183,6 +225,7 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
     if (filter === 'favorites' && favorites.length === 0) setFilter('all');
   }, [filter, favorites.length]);
   const visible = filter === 'favorites' ? favorites : photos;
+  const totalRows = Math.ceil(visible.length / TV_COLUMNS);
   const selectedIndex = visible.findIndex(photo => photo.id === selectedId);
   const selected = selectedIndex >= 0 ? visible[selectedIndex] : undefined;
   const restoredIndex = Math.max(0, visible.findIndex(photo => photo.id === lastSelectedId));
@@ -203,6 +246,58 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
     if (!selected || !canShowPhoto(selected)) setSelectedId(playable[0].id);
     setPlaying(true);
   }, [playable, playing, selected]);
+
+  const handleFocusRow = useCallback((rowIndex: number) => {
+    if (rowIndex === lastFocusedRowRef.current || totalRows <= 2) {
+      lastFocusedRowRef.current = rowIndex;
+      return;
+    }
+    lastFocusedRowRef.current = rowIndex;
+    const contentHeight = gridPadY * 2 + totalRows * tileHeight + Math.max(0, totalRows - 1) * gap;
+    const maxOffset = Math.max(0, contentHeight - gridViewportHeight);
+    let targetOffset: number;
+    if (rowIndex <= 0) {
+      targetOffset = 0;
+    } else if (rowIndex >= totalRows - 1) {
+      targetOffset = maxOffset;
+    } else {
+      const rowTop = gridPadY + rowIndex * rowStep;
+      const centeredOffset = rowTop - Math.floor((gridViewportHeight - tileHeight) / 2);
+      targetOffset = Math.max(0, Math.min(maxOffset, centeredOffset));
+    }
+    // Defer one animation frame so our centered offset runs cleanly after Android TV's
+    // native focus requestChildRectangleOnScreen instead of fighting it on the same frame.
+    requestAnimationFrame(() => {
+      listRef.current?.scrollToOffset({offset: targetOffset, animated: true});
+    });
+  }, [gap, gridPadY, gridViewportHeight, rowStep, tileHeight, totalRows]);
+
+  const handleScrollToIndexFailed = useCallback((info: {index: number}) => {
+    const offset = Math.max(0, gridPadY + info.index * rowStep);
+    listRef.current?.scrollToOffset({offset, animated: true});
+  }, [gridPadY, rowStep]);
+
+  const rowSeparator = useCallback(() => <View style={{height: gap}} />, [gap]);
+
+  const getItemLayout = useCallback((_: ArrayLike<FirePhoto> | null | undefined, row: number) => ({
+    length: tileHeight,
+    offset: gridPadY + row * rowStep,
+    index: row,
+  }), [gridPadY, rowStep, tileHeight]);
+
+  const renderTile = useCallback(({item, index}: {item: FirePhoto; index: number}) => (
+    <PhotoTile
+      photo={item}
+      rowIndex={Math.floor(index / TV_COLUMNS)}
+      width={tileWidth}
+      imageHeight={imageHeight}
+      captionHeight={captionHeight}
+      scale={scale}
+      preferred={index === restoredIndex}
+      onPressPhoto={openPhoto}
+      onFocusRow={handleFocusRow}
+    />
+  ), [captionHeight, handleFocusRow, imageHeight, openPhoto, restoredIndex, scale, tileWidth]);
 
   useEffect(() => {
     if (pairingConnected && photos.length > 0) {
@@ -249,66 +344,78 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
     }
   });
 
-  return <View style={styles.root}>
+  const peerStatusLabel = connectedPeers.length > 0
+    ? (connectedPeers.length === 1 ? `Connected · ${connectedPeers[0].name}` : `Connected · ${connectedPeers.length} devices`)
+    : (peers.length === 1 ? `Paired · ${peers[0].name}` : `Paired · ${peers.length} devices`);
+
+  return <View style={[styles.root, {width, height}]}>
     <StatusBar hidden />
-    {selected ? <PhotoViewer key={`${selected.id}:${selected.mediaUri || ''}:${selected.thumbnailUri || ''}`} photo={selected} index={selectedIndex} count={visible.length} playing={playing} scale={scale} onToggle={toggleSlideshow} /> : <View style={{flex: 1, paddingHorizontal: safe, paddingTop: 30 * scale, paddingBottom: 22 * scale}}>
-      <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 24 * scale, marginBottom: 26 * scale}}>
-        <View style={{flex: 1}}>
-          <Text style={{color: '#c5f5ae', fontSize: 12 * scale, fontWeight: '700', letterSpacing: 3 * scale}}>FOTOS / TV</Text>
-          <Text style={{color: '#f1f5f1', fontSize: 32 * scale, fontWeight: '600', marginTop: 5 * scale}}>Your photos. A bigger view.</Text>
-        </View>
-        <View style={{flexDirection: 'row', alignItems: 'center', gap: 14 * scale}}>
-          {peers.length > 0 && <View style={{flexDirection: 'row', alignItems: 'center', gap: 8 * scale, paddingHorizontal: 14 * scale, paddingVertical: 8 * scale, borderRadius: 999, backgroundColor: connectedPeers.length > 0 ? '#183426' : '#1b2933', borderWidth: scale, borderColor: connectedPeers.length > 0 ? '#4d8a64' : '#34414b'}}>
-            <View style={{width: 8 * scale, height: 8 * scale, borderRadius: 4 * scale, backgroundColor: connectedPeers.length > 0 ? '#c5f5ae' : '#8c9ca7'}} />
-            <Text numberOfLines={1} style={{color: connectedPeers.length > 0 ? '#d7f5e3' : '#b4c1c9', fontSize: 13 * scale, fontWeight: '600', maxWidth: 260 * scale}}>
-              {connectedPeers.length > 0
-                ? (connectedPeers.length === 1 ? `Connected · ${connectedPeers[0].name}` : `Connected · ${connectedPeers.length} devices`)
-                : (peers.length === 1 ? `Paired · ${peers[0].name}` : `Paired · ${peers.length} devices`)}
+    {selected ? <PhotoViewer
+      key={`${selected.id}:${selected.mediaUri || ''}:${selected.thumbnailUri || ''}`}
+      photo={selected}
+      index={selectedIndex}
+      count={visible.length}
+      playing={playing}
+      scale={scale}
+      safeX={safeX}
+      safeTop={safeTop}
+      safeBottom={safeBottom}
+      onToggle={toggleSlideshow}
+    /> : <View style={{width, height, paddingHorizontal: safeX, paddingTop: safeTop, paddingBottom: safeBottom}}>
+      <View style={{height: headerHeight, marginBottom: headerMarginBottom, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 * scale}}>
+        <View style={{flexDirection: 'row', alignItems: 'center', gap: 14 * scale, flex: 1, minWidth: 0}}>
+          <View>
+            <Text style={{color: '#c5f5ae', fontSize: 11 * scale, fontWeight: '700', letterSpacing: 2.6 * scale}}>FOTOS / TV</Text>
+            <Text numberOfLines={1} style={{color: '#f1f5f1', fontSize: 22 * scale, fontWeight: '600', marginTop: 2 * scale}}>
+              {photos.length > 0
+                ? <>{filter === 'favorites' ? 'Favorites' : 'Your gallery'}<Text style={{color: '#8c9ca7', fontWeight: '400'}}> · {visible.length}</Text></>
+                : 'Your photos on the big screen'}
+            </Text>
+          </View>
+          {syncActivity?.active && <View style={{flexDirection: 'row', alignItems: 'center', gap: 6 * scale, paddingHorizontal: 10 * scale, paddingVertical: 5 * scale, borderRadius: 999, backgroundColor: '#183426', borderWidth: scale, borderColor: '#4d8a64'}}>
+            <ActivityIndicator size="small" color="#c5f5ae" />
+            <Text style={{color: '#d7f5e3', fontSize: 12 * scale, fontWeight: '600'}}>
+              {syncActivity.receivedCount > 0 ? `Syncing · ${syncActivity.receivedCount}` : 'Syncing…'}
             </Text>
           </View>}
-          <TvButton label={peers.length > 0 ? 'Pair another device' : 'Pair a device'} onPress={openPairing} disabled={status !== 'ready'} preferred={status === 'ready' && photos.length === 0} compact scale={scale} />
+        </View>
+        <View style={{flexDirection: 'row', alignItems: 'center', gap: 10 * scale}}>
+          {peers.length > 0 && <View style={{flexDirection: 'row', alignItems: 'center', gap: 7 * scale, paddingHorizontal: 12 * scale, paddingVertical: 7 * scale, borderRadius: 999, backgroundColor: connectedPeers.length > 0 ? '#183426' : '#1b2933', borderWidth: scale, borderColor: connectedPeers.length > 0 ? '#4d8a64' : '#34414b'}}>
+            <View style={{width: 7 * scale, height: 7 * scale, borderRadius: 4 * scale, backgroundColor: connectedPeers.length > 0 ? '#c5f5ae' : '#8c9ca7'}} />
+            <Text numberOfLines={1} style={{color: connectedPeers.length > 0 ? '#d7f5e3' : '#b4c1c9', fontSize: 12 * scale, fontWeight: '600', maxWidth: 190 * scale}}>{peerStatusLabel}</Text>
+          </View>}
+          {photos.length > 0 && favorites.length > 0 && <>
+            <TvButton label="All" onPress={() => setFilter('all')} active={filter === 'all'} compact scale={scale} />
+            <TvButton label={`★ ${favorites.length}`} onPress={() => setFilter('favorites')} active={filter === 'favorites'} compact scale={scale} />
+          </>}
+          {photos.length > 0 && (status === 'error'
+            ? <TvButton label="Reconnect" onPress={onRetry} compact scale={scale} />
+            : <TvButton label="Slideshow" onPress={toggleSlideshow} disabled={playable.length === 0} compact scale={scale} />)}
+          <TvButton label={peers.length > 0 ? 'Pair device' : 'Pair a device'} onPress={openPairing} disabled={status !== 'ready'} preferred={status === 'ready' && photos.length === 0} compact scale={scale} />
         </View>
       </View>
-      {photos.length > 0 ? <>
-        <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 * scale}}>
-          <View style={{gap: 4 * scale, flex: 1}}>
-            <View style={{flexDirection: 'row', alignItems: 'center', gap: 10 * scale}}>
-              <Text style={{color: '#eef3ef', fontSize: 19 * scale, fontWeight: '600'}}>{filter === 'favorites' ? 'Favorites' : 'Your gallery'} <Text style={{color: '#8c9ca7', fontWeight: '400'}}> / {visible.length}</Text></Text>
-              {syncActivity?.active && <View style={{flexDirection: 'row', alignItems: 'center', gap: 6 * scale, paddingHorizontal: 10 * scale, paddingVertical: 4 * scale, borderRadius: 999, backgroundColor: '#183426', borderWidth: scale, borderColor: '#4d8a64'}}>
-                <ActivityIndicator size="small" color="#c5f5ae" />
-                <Text style={{color: '#d7f5e3', fontSize: 12 * scale, fontWeight: '600'}}>
-                  {syncActivity.receivedCount > 0 ? `Syncing · ${syncActivity.receivedCount} ${syncActivity.receivedCount === 1 ? 'photo' : 'photos'}` : 'Syncing…'}
-                </Text>
-              </View>}
-            </View>
-            <Text style={{color: '#8c9ca7', fontSize: 12 * scale}}>{status === 'error' ? error || 'Connection interrupted. Your downloaded photos are still here.' : status === 'starting' ? (startupStage || 'Connecting to your Fotos library…') : syncActivity?.active && hdPhotos.length < visible.length ? `Receiving shared photos · ${hdPhotos.length} of ${visible.length} HD ready` : 'Choose a photo to fill the screen.'}</Text>
-          </View>
-          <View style={{flexDirection: 'row', gap: 10 * scale, alignItems: 'center'}}>
-            {favorites.length > 0 && <>
-              <TvButton label="All" onPress={() => setFilter('all')} active={filter === 'all'} compact scale={scale} />
-              <TvButton label={`Favorites · ${favorites.length}`} onPress={() => setFilter('favorites')} active={filter === 'favorites'} compact scale={scale} />
-            </>}
-            {status === 'error' ? <TvButton label="Reconnect" onPress={onRetry} compact scale={scale} /> : <TvButton label="Play slideshow" onPress={toggleSlideshow} disabled={playable.length === 0} compact scale={scale} />}
-          </View>
-        </View>
+      {photos.length > 0 ? (
         <FlatList
+          ref={listRef}
+          style={{height: gridViewportHeight}}
           data={visible}
           keyExtractor={photo => photo.id}
-          numColumns={COLUMNS}
+          numColumns={TV_COLUMNS}
           extraData={lastSelectedId}
           columnWrapperStyle={{gap}}
-          contentContainerStyle={{gap, paddingBottom: 12 * scale}}
+          ItemSeparatorComponent={rowSeparator}
+          contentContainerStyle={{paddingVertical: gridPadY}}
           showsVerticalScrollIndicator={false}
-          // FlatList virtualizes rows when numColumns is set. Restore the row
-          // containing the preferred tile, including selections far down the list.
-          initialScrollIndex={Math.floor(restoredIndex / COLUMNS)}
-          getItemLayout={(_, row) => ({length: tileHeight, offset: row * (tileHeight + gap), index: row})}
-          initialNumToRender={4}
+          initialScrollIndex={totalRows > 0 ? Math.min(totalRows - 1, Math.floor(restoredIndex / TV_COLUMNS)) : 0}
+          getItemLayout={getItemLayout}
+          onScrollToIndexFailed={handleScrollToIndexFailed}
+          initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={5}
-          renderItem={({item, index}) => <PhotoTile photo={item} width={tileWidth} scale={scale} preferred={index === restoredIndex} onPress={() => openPhoto(item.id)} />}
+          removeClippedSubviews={false}
+          renderItem={renderTile}
         />
-      </> : <View style={styles.empty}>
+      ) : <View style={[styles.empty, {height: gridViewportHeight}]}>
         {status === 'starting' ? <>
           <ActivityIndicator color="#c5f5ae" size="large" />
           <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600', marginTop: 22 * scale}}>Opening your library</Text>
@@ -356,8 +463,12 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
           <Text style={{color: '#708794', fontSize: 13 * scale, marginTop: 20 * scale}}>Choose “Pair a device” above to get started.</Text>
         </>}
       </View>}
-      <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 15 * scale, gap: 24 * scale}}>
-        <Text numberOfLines={1} style={{color: '#718591', fontSize: 12 * scale, flex: 1}}>{deviceName || 'Fotos TV'}{cacheStats ? ` · ${formatBytes(cacheStats.bytes)} / ${formatBytes(cacheStats.budgetBytes)}` : ''}</Text>
+      <View style={{height: footerHeight, marginTop: footerMarginTop, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 24 * scale}}>
+        <Text numberOfLines={1} style={{color: '#718591', fontSize: 12 * scale, flex: 1}}>
+          {deviceName || 'Fotos TV'}
+          {cacheStats ? ` · ${formatBytes(cacheStats.bytes)} / ${formatBytes(cacheStats.budgetBytes)}` : ''}
+          {status === 'error' && error ? ` · ${error}` : status === 'starting' && startupStage ? ` · ${startupStage}` : ''}
+        </Text>
         <Text style={{color: '#718591', fontSize: 12 * scale}}>D-pad  Explore     ·     Select  Open     ·     Play  Slideshow</Text>
       </View>
     </View>}
@@ -400,6 +511,7 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
 
 const styles = StyleSheet.create({
   root: {flex: 1, backgroundColor: '#0b141d'},
+  grid: {flex: 1},
   viewer: {flex: 1, backgroundColor: '#000000'},
   viewerMessage: {flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: '10%', paddingBottom: 70},
   muted: {color: '#b4c1c9'},

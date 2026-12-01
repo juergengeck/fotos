@@ -265,18 +265,20 @@ export default class Model {
             // background network/discovery/journal tasks.
             this.initialized = true;
             console.log(`[Model] Owner ID: ${this.ownerId?.substring(0, 8)}...`);
+            console.log(`[FotosFlow][perf] T1.mobile-runtime-boot: ${Date.now() - initStartedAt}ms`);
             console.log(`[Model][perf] init total: ${Date.now() - initStartedAt}ms`);
 
             // Materialize CHUM routes for trusted paired IoP peers (e.g. Fire TV) once
             // background ConnectionsModel.init completes.
             this.scheduleTrustedFotosPeerConnections();
 
-            // Run non-critical journal/discovery setup in the background.
-            void this.runDeferredPostInit(instanceName);
-
-            // Emit onOneModelsReady event
+            // Emit onOneModelsReady event before kicking off background networking so
+            // the Library shell mounts uncontended first.
             this.onStartupProgress.emit('Ready', 1);
             this.onOneModelsReady.emit();
+
+            // Run background networking, journal assemblies, and discovery after UI opens.
+            void this.runDeferredPostInit(instanceName);
 
             console.log('[Model] ===== Initialization complete =====');
         } catch (error) {
@@ -506,6 +508,13 @@ export default class Model {
     private async runDeferredPostInit(instanceName?: string): Promise<void> {
         if (!this.initialized) return;
         console.log('[Model] Deferred post-init starting in background...');
+        // Yield one macrotask so the Library tab paints before background networking starts.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        if (!this.initialized) return;
+        const connectionModule = this.modules.get('connection');
+        if (typeof connectionModule?.startDeferredNetworking === 'function') {
+            void connectionModule.startDeferredNetworking();
+        }
         await this.createInstanceAssemblies(instanceName);
         if (!this.initialized) return;
         await this.initializeDiscoveryCollection();

@@ -58,6 +58,10 @@
     "./one-core-config": {
       "import": "./dist/one-core-config.js",
       "types": "./dist/one-core-config.d.ts"
+    },
+    "./app-book": {
+      "import": "./dist/app-book/fotos-app-book-catalog.js",
+      "types": "./dist/app-book/fotos-app-book-catalog.d.ts"
     }
   },
   "files": [
