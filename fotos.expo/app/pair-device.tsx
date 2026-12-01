@@ -449,7 +449,7 @@ export default function PairDeviceScreen() {
             Connecting to your Fire TV…
           </Text>
           <Text style={[styles.statusText, { color: mutedTextColor(dark) }]}>
-            Completing encrypted pairing. Next you’ll pick which collections to display on the TV.
+            Completing encrypted pairing. If your TV asks to confirm a new device key, select “Trust new key” with your TV remote.
           </Text>
         </View>
       ) : stage.kind === 'error' ? (
@@ -463,7 +463,9 @@ export default function PairDeviceScreen() {
           <Text style={[styles.statusText, { color: mutedTextColor(dark) }]}>
             {stage.isKeyMismatch
               ? 'This TV presented a different cryptographic key than before (for example after reinstalling the TV app). Only continue if you are looking at the TV screen right now.'
-              : stage.message}
+              : stage.message.includes('user declined to trust changed key')
+                ? 'The TV declined this device’s new key. Tap Try Again, then select “Trust new key” on your TV screen if you reinstalled Fotos or are pairing another device.'
+                : stage.message}
           </Text>
           <View style={styles.buttonStack}>
             {stage.isKeyMismatch && activeInvitationUrl ? (
@@ -804,8 +806,11 @@ export default function PairDeviceScreen() {
         onClose={() => setScannerOpen(false)}
         onScanned={scannedUrl => {
           setScannerOpen(false);
-          setActiveInvitationUrl(scannedUrl);
-          void runPairing(scannedUrl);
+          if (scannedUrl === activeInvitationUrl) {
+            void runPairing(scannedUrl);
+          } else {
+            setActiveInvitationUrl(scannedUrl);
+          }
         }}
       />
     </View>

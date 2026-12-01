@@ -38,7 +38,12 @@ export function useGlueLogin(
           setCanCancel(false);
           const rememberSession = prepareGlueSession();
           await onGlueAuth(outcome);
-          await rememberSession(outcome.credentials);
+          try {
+            await rememberSession(outcome.credentials);
+          } catch (rememberErr) {
+            console.error('[useGlueLogin] Failed to persist Glue session:', rememberErr);
+            throw rememberErr;
+          }
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Glue sign-in failed');

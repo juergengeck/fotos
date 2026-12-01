@@ -1,9 +1,18 @@
-import type {FirePhoto, FireTvAppProps} from '../ui/types';
+import type {FirePhoto, FireTvAppProps, FireTvKeyMismatchPrompt, FireTvPeerStatus} from '../ui/types';
 import {DEVICE_NAME} from './identity';
 import type {FireTvChange} from './changes';
 import type {BlobMediaCacheStats} from './media';
 
-export type FireTvSnapshot = Omit<FireTvAppProps, 'onPair' | 'onClosePairing' | 'onRetry'> & {
+export type FireTvKeyMismatchRequest = FireTvKeyMismatchPrompt & {
+  initiatedLocally?: boolean;
+  pairingToken?: string;
+};
+
+export type FireTvSnapshot = Omit<
+  FireTvAppProps,
+  'onPair' | 'onClosePairing' | 'onRespondKeyMismatch' | 'onRetry' | 'onTouchPhoto'
+> & {
+  peers: FireTvPeerStatus[];
   cacheStats?: BlobMediaCacheStats;
 };
 
@@ -12,8 +21,12 @@ export interface FireTvBackend {
   open(): Promise<void>;
   close(): Promise<void>;
   projectPhotos(): Promise<FirePhoto[]>;
+  projectPeers?(): Promise<FireTvPeerStatus[]>;
   subscribeChanges(listener: (change: FireTvChange) => void): () => void;
+  subscribePeers?(listener: () => void): () => void;
   subscribePairingSuccess?(listener: (token: string) => void): () => void;
+  subscribePairingProgress?(listener: (event: {token: string; active: boolean}) => void): () => void;
+  setKeyMismatchHandler?(handler: ((request: FireTvKeyMismatchRequest) => Promise<boolean>) | undefined): void;
   createPairingInvitation(): Promise<string>;
   touchPhoto?(id: string): Promise<void>;
   getCacheStats?(): BlobMediaCacheStats | undefined | Promise<BlobMediaCacheStats | undefined>;
@@ -36,19 +49,27 @@ function errorMessage(error: unknown): string {
 
 export class RuntimeController {
   private snapshot: FireTvSnapshot = {
-    status: 'starting', photos: [], deviceName: DEVICE_NAME, pairingBusy: false, pairingConnected: false,
+    status: 'starting', photos: [], peers: [], deviceName: DEVICE_NAME, pairingBusy: false, pairingFinishing: false, pairingConnected: false,
   };
   private readonly listeners = new Set<(snapshot: FireTvSnapshot) => void>();
   private opening?: Promise<void>;
   private retrying?: Promise<void>;
   private disposing?: Promise<void>;
   private projection?: Promise<void>;
+  private peerProjection?: Promise<void>;
   private unsubscribe?: () => void;
+  private unsubscribePeers?: () => void;
   private unsubscribePairing?: () => void;
+  private unsubscribePairingProgress?: () => void;
   private dirty = false;
+  private peersDirty = false;
   private disposed = false;
   private pairingGeneration = 0;
   private activePairingToken?: string;
+  private activePairingCount = 0;
+  private deferredRefresh = false;
+  private deferredPeerRefresh = false;
+  private pendingKeyMismatch?: {resolve: (trust: boolean) => void};
 
   constructor(private readonly backend: FireTvBackend) {}
 
@@ -82,23 +103,92 @@ export class RuntimeController {
       await this.backend.open();
       if (this.disposed) return;
       this.unsubscribe = this.backend.subscribeChanges(change => {
-        if (change === 'authorization') {
+        if (change === 'authorization' && this.snapshot.photos.length > 0) {
           // Retire fullscreen and gallery content synchronously. Materializing
           // the next verified projection may take much longer than revocation.
           this.publish({status: 'starting', photos: [], error: undefined});
         }
+        if (this.activePairingCount > 0) {
+          // Defer projection scans while an incoming pairing handshake is writing
+          // trust/contact/topic objects so the Fire TV JS thread does not starve keepalives.
+          this.deferredRefresh = true;
+          return;
+        }
         void this.refresh();
+      });
+      this.unsubscribePeers = this.backend.subscribePeers?.(() => {
+        if (this.activePairingCount > 0) {
+          this.deferredPeerRefresh = true;
+          return;
+        }
+        void this.refreshPeers();
+      });
+      this.unsubscribePairingProgress = this.backend.subscribePairingProgress?.(({token, active}) => {
+        if (active) {
+          this.activePairingCount += 1;
+          if (this.snapshot.pairingUrl && (!this.activePairingToken || !token || token === this.activePairingToken)) {
+            this.publish({pairingFinishing: true});
+          }
+          return;
+        }
+        this.activePairingCount = Math.max(0, this.activePairingCount - 1);
+        if (this.activePairingCount === 0) {
+          if (this.snapshot.pairingFinishing) {
+            this.publish({pairingFinishing: false});
+          }
+          if (this.deferredRefresh) {
+            this.deferredRefresh = false;
+            void this.refresh();
+          }
+          if (this.deferredPeerRefresh) {
+            this.deferredPeerRefresh = false;
+            void this.refreshPeers();
+          }
+        }
       });
       this.unsubscribePairing = this.backend.subscribePairingSuccess?.(token => {
         if (!this.snapshot.pairingUrl && !this.snapshot.pairingBusy) return;
         if (this.activePairingToken && token && token !== this.activePairingToken) return;
         this.activePairingToken = undefined;
         ++this.pairingGeneration;
-        this.publish({pairingUrl: undefined, pairingBusy: false, pairingError: undefined, pairingConnected: true});
+        this.resolvePendingKeyMismatch(false, false);
+        this.publish({
+          pairingUrl: undefined,
+          pairingBusy: false,
+          pairingFinishing: false,
+          pairingError: undefined,
+          pairingConnected: true,
+          pairingKeyMismatch: undefined,
+        });
+        void this.refreshPeers();
       });
-      await this.refresh();
+      this.backend.setKeyMismatchHandler?.(request => this.handleKeyMismatch(request));
+      await Promise.all([this.refresh(), this.refreshPeers()]);
     } catch (error) {
       this.publish({status: 'error', error: errorMessage(error), photos: []});
+    }
+  }
+
+  private refreshPeers(): Promise<void> {
+    if (!this.backend.projectPeers) return Promise.resolve();
+    this.peersDirty = true;
+    if (this.peerProjection) return this.peerProjection;
+    const projection = this.reconcilePeers().finally(() => {
+      if (this.peerProjection === projection) this.peerProjection = undefined;
+    });
+    this.peerProjection = projection;
+    return projection;
+  }
+
+  private async reconcilePeers(): Promise<void> {
+    while (this.peersDirty && !this.disposed) {
+      this.peersDirty = false;
+      try {
+        const peers = await this.backend.projectPeers?.() ?? [];
+        if (!this.peersDirty) this.publish({peers});
+      } catch {
+        // Peer projection is advisory status; keep last snapshot and never fail photo playback.
+      }
     }
   }
 
@@ -133,20 +223,70 @@ export class RuntimeController {
     }
   }
 
+  private handleKeyMismatch(request: FireTvKeyMismatchRequest): Promise<boolean> {
+    if (this.disposed) return Promise.resolve(false);
+    if (request.initiatedLocally === true) return Promise.resolve(false);
+    if (!this.snapshot.pairingUrl && !this.snapshot.pairingBusy) return Promise.resolve(false);
+    if (this.activePairingToken && request.pairingToken && request.pairingToken !== this.activePairingToken) {
+      return Promise.resolve(false);
+    }
+    this.resolvePendingKeyMismatch(false, false);
+    return new Promise<boolean>(resolve => {
+      this.pendingKeyMismatch = {resolve};
+      this.publish({
+        pairingKeyMismatch: {
+          remotePersonId: request.remotePersonId,
+          remotePersonPublicKey: request.remotePersonPublicKey,
+          remoteRoutePublicKey: request.remoteRoutePublicKey,
+          message: request.message,
+        },
+      });
+    });
+  }
+
+  private resolvePendingKeyMismatch(trust: boolean, clearSnapshot = true): void {
+    const pending = this.pendingKeyMismatch;
+    this.pendingKeyMismatch = undefined;
+    if (clearSnapshot && this.snapshot.pairingKeyMismatch !== undefined) {
+      this.publish({pairingKeyMismatch: undefined});
+    }
+    pending?.resolve(trust);
+  }
+
+  respondToKeyMismatch = (trust: boolean): void => {
+    const pending = this.pendingKeyMismatch;
+    this.pendingKeyMismatch = undefined;
+    if (this.snapshot.pairingKeyMismatch !== undefined || (trust && !this.snapshot.pairingFinishing)) {
+      this.publish({
+        pairingKeyMismatch: undefined,
+        ...(trust ? {pairingFinishing: true} : {}),
+      });
+    }
+    pending?.resolve(trust);
+  };
+
   createPairingInvitation = async (): Promise<void> => {
     if (this.disposed || this.snapshot.status !== 'ready' || this.snapshot.pairingBusy) return;
     const generation = ++this.pairingGeneration;
     this.activePairingToken = undefined;
-    this.publish({pairingBusy: true, pairingUrl: undefined, pairingError: undefined, pairingConnected: false});
+    this.resolvePendingKeyMismatch(false, false);
+    this.publish({
+      pairingBusy: true,
+      pairingFinishing: false,
+      pairingUrl: undefined,
+      pairingError: undefined,
+      pairingConnected: false,
+      pairingKeyMismatch: undefined,
+    });
     try {
       const pairingUrl = await this.backend.createPairingInvitation();
       if (generation === this.pairingGeneration) {
         this.activePairingToken = extractPairingToken(pairingUrl);
-        this.publish({pairingBusy: false, pairingUrl, pairingConnected: false});
+        this.publish({pairingBusy: false, pairingFinishing: false, pairingUrl, pairingConnected: false});
       }
     } catch (error) {
       if (generation === this.pairingGeneration) {
-        this.publish({pairingBusy: false, pairingError: errorMessage(error), pairingConnected: false});
+        this.publish({pairingBusy: false, pairingFinishing: false, pairingError: errorMessage(error), pairingConnected: false});
       }
     }
   };
@@ -154,7 +294,15 @@ export class RuntimeController {
   closePairing = (): void => {
     ++this.pairingGeneration;
     this.activePairingToken = undefined;
-    this.publish({pairingUrl: undefined, pairingBusy: false, pairingError: undefined, pairingConnected: false});
+    this.resolvePendingKeyMismatch(false, false);
+    this.publish({
+      pairingUrl: undefined,
+      pairingBusy: false,
+      pairingFinishing: false,
+      pairingError: undefined,
+      pairingConnected: false,
+      pairingKeyMismatch: undefined,
+    });
   };
 
   retry = (): Promise<void> => {
@@ -172,12 +320,21 @@ export class RuntimeController {
     await this.opening;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    this.unsubscribePeers?.();
+    this.unsubscribePeers = undefined;
     this.unsubscribePairing?.();
     this.unsubscribePairing = undefined;
-    await this.projection;
+    this.unsubscribePairingProgress?.();
+    this.unsubscribePairingProgress = undefined;
+    this.activePairingCount = 0;
+    this.deferredRefresh = false;
+    this.deferredPeerRefresh = false;
+    this.backend.setKeyMismatchHandler?.(undefined);
+    this.resolvePendingKeyMismatch(false, false);
+    await Promise.all([this.projection, this.peerProjection]);
     try {
       await this.backend.close();
-      this.publish({status: 'starting', photos: [], error: undefined});
+      this.publish({status: 'starting', photos: [], peers: [], error: undefined});
       await this.start();
     } catch (error) {
       this.publish({status: 'error', error: errorMessage(error), photos: []});
@@ -191,8 +348,17 @@ export class RuntimeController {
     this.activePairingToken = undefined;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    this.unsubscribePeers?.();
+    this.unsubscribePeers = undefined;
     this.unsubscribePairing?.();
     this.unsubscribePairing = undefined;
+    this.unsubscribePairingProgress?.();
+    this.unsubscribePairingProgress = undefined;
+    this.activePairingCount = 0;
+    this.deferredRefresh = false;
+    this.deferredPeerRefresh = false;
+    this.backend.setKeyMismatchHandler?.(undefined);
+    this.resolvePendingKeyMismatch(false, false);
     this.listeners.clear();
     this.disposing = this.close();
     return this.disposing;
@@ -201,7 +367,7 @@ export class RuntimeController {
   private async close(): Promise<void> {
     await this.retrying;
     await this.opening;
-    await this.projection;
+    await Promise.all([this.projection, this.peerProjection]);
     await this.backend.close();
   }
 }

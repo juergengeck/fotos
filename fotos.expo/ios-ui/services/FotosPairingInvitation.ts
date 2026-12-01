@@ -197,7 +197,33 @@ function delay(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-export async function acceptFotosPairingInvitation(
+const inFlightPairings = new WeakMap<object, Map<string, Promise<FotosPairingAcceptResult>>>();
+const completedPairings = new WeakMap<object, Map<string, FotosPairingAcceptResult>>();
+const MAX_COMPLETED_PAIRINGS_PER_MODEL = 32;
+
+function getTokenMap<T>(store: WeakMap<object, Map<string, T>>, model: object): Map<string, T> {
+  let map = store.get(model);
+  if (!map) {
+    map = new Map();
+    store.set(model, map);
+  }
+  return map;
+}
+
+function rememberCompletedPairing(
+  model: object,
+  token: string,
+  result: FotosPairingAcceptResult,
+): void {
+  const completed = getTokenMap(completedPairings, model);
+  if (completed.size >= MAX_COMPLETED_PAIRINGS_PER_MODEL) {
+    const oldest = completed.keys().next().value;
+    if (oldest !== undefined) completed.delete(oldest);
+  }
+  completed.set(token, result);
+}
+
+export function acceptFotosPairingInvitation(
   model: Pick<Model, 'ownerId' | 'connectionPlan' | 'connections' | 'listTrustedFotosPeers'> | PairingAcceptanceModel,
   rawInvitationUrl: string,
   options?: {
@@ -208,9 +234,49 @@ export async function acceptFotosPairingInvitation(
 ): Promise<FotosPairingAcceptResult> {
   const parsed = parseFotosPairingInvitationUrl(rawInvitationUrl);
   if (!parsed) {
-    return { success: false, error: 'This QR code is not a valid Fotos pairing invitation.' };
+    return Promise.resolve({
+      success: false,
+      error: 'This QR code is not a valid Fotos pairing invitation.',
+    });
   }
 
+  const completed = getTokenMap(completedPairings, model).get(parsed.token);
+  if (completed) {
+    return Promise.resolve(completed);
+  }
+
+  const inFlight = getTokenMap(inFlightPairings, model);
+  const existing = inFlight.get(parsed.token);
+  if (existing) {
+    return existing;
+  }
+
+  const attempt = acceptFotosPairingInvitationOnce(model, parsed, options)
+    .then(result => {
+      if (result.success) {
+        rememberCompletedPairing(model, parsed.token, result);
+      }
+      return result;
+    })
+    .finally(() => {
+      if (inFlight.get(parsed.token) === attempt) {
+        inFlight.delete(parsed.token);
+      }
+    });
+
+  inFlight.set(parsed.token, attempt);
+  return attempt;
+}
+
+async function acceptFotosPairingInvitationOnce(
+  model: Pick<Model, 'ownerId' | 'connectionPlan' | 'connections' | 'listTrustedFotosPeers'> | PairingAcceptanceModel,
+  parsed: ParsedFotosPairingInvitation,
+  options?: {
+    skipLocalKeyCompare?: boolean;
+    trustWaitAttempts?: number;
+    trustWaitIntervalMs?: number;
+  },
+): Promise<FotosPairingAcceptResult> {
   const accept = model.connectionPlan?.acceptPairingInvitation;
   if (!accept) {
     return { success: false, error: 'Device pairing is unavailable right now.' };

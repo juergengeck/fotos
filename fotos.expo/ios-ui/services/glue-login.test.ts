@@ -1,13 +1,18 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const native = vi.hoisted(() => ({values: new Map<string, string>(), random: vi.fn(), browser: vi.fn(), writes: vi.fn()}));
+function assertSecureStoreKey(key: string): void {
+  if (!/^[\w.-]+$/.test(key)) {
+    throw new Error(`Invalid key provided to SecureStore: ${key}`);
+  }
+}
 vi.mock('expo-crypto', () => ({getRandomBytes: native.random}));
 vi.mock('expo-web-browser', () => ({openAuthSessionAsync: native.browser, dismissAuthSession: vi.fn()}));
 vi.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
-  getItemAsync: async (key: string) => native.values.get(key) ?? null,
-  setItemAsync: async (key: string, value: string) => {native.writes(key, value); native.values.set(key, value);},
-  deleteItemAsync: async (key: string) => {native.values.delete(key);},
+  getItemAsync: async (key: string) => {assertSecureStoreKey(key); return native.values.get(key) ?? null;},
+  setItemAsync: async (key: string, value: string) => {assertSecureStoreKey(key); native.writes(key, value); native.values.set(key, value);},
+  deleteItemAsync: async (key: string) => {assertSecureStoreKey(key); native.values.delete(key);},
 }));
 
 const canonical = {

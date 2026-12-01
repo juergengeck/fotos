@@ -198,8 +198,15 @@ export interface FotosSharedFileImportSummary {
     batches?: FotosSharedFileImportBatchSummary[];
 }
 
+export interface FotosNativeAlbumSummary {
+    albumId: string;
+    assetCount: number;
+    coverAssetId?: string;
+}
+
 export interface FotosCollectionPreviewProgress {
     collectionId: string;
+    phase?: 'indexing' | 'previews';
     processedCount: number;
     totalCount: number;
 }
@@ -828,8 +835,10 @@ export class FotosMediaLibrarySync {
                     }
 
                     // Avoid burning background suspension time on album reconciliation when cancelled.
+                    const chunkIndex = Math.floor(start / batchSize);
                     const shouldReconcileAlbums = !cancelled && (
                         (isFirstChunk && chunkBindingsChanged)
+                        || (chunkBindingsChanged && chunkIndex > 0 && chunkIndex % 10 === 0)
                         || isFinalChunk
                     );
                     if (shouldReconcileAlbums && !this.closed) {
@@ -2012,6 +2021,215 @@ export class FotosMediaLibrarySync {
         });
     }
 
+    async getNativeAlbumSummaries(): Promise<ReadonlyMap<string, FotosNativeAlbumSummary>> {
+        const summaries = new Map<string, FotosNativeAlbumSummary>();
+        if (!this.galleryLocator) return summaries;
+        const owner = this.deps.getOwnerId();
+        const deviceId = this.deps.getInstanceId();
+        if (!owner || !deviceId) return summaries;
+        const permission = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']).catch(() => null);
+        if (!permission?.granted) return summaries;
+
+        const manifestId = await this.deps.calculateIdHashOfObj({
+            $type$: 'FotosManifest',
+            id: getOwnedFotosManifestId(owner),
+        }) as SHA256IdHash<FotosManifest>;
+        const manifest = await this.readVersionedObject<FotosManifest>(manifestId);
+        if (!manifest?.albumBindings?.size || !manifest.collections?.size) return summaries;
+
+        const albumIdsByCollectionId = await this.resolveLocalAlbumIdsByCollectionId(owner, deviceId, manifest);
+        if (albumIdsByCollectionId.size === 0) return summaries;
+
+        const native = getFotosPhotoKit();
+        const releaseCursor = (cursor: string) => native.releaseCursor(cursor);
+        for (const [collectionId, albumIds] of albumIdsByCollectionId) {
+            const seenAssetIds = new Set<string>();
+            let coverAssetId: string | undefined;
+            for (const albumId of albumIds) {
+                try {
+                    await visitFotosPhotoKitPages(
+                        (offset, cursor) => native.listAlbumMembers(albumId, offset, 200, cursor),
+                        releaseCursor,
+                        page => {
+                            if (!Array.isArray(page.assetIds)) return false;
+                            for (const assetId of page.assetIds) {
+                                if (typeof assetId !== 'string' || !assetId) continue;
+                                if (!coverAssetId) coverAssetId = assetId;
+                                seenAssetIds.add(assetId);
+                            }
+                        },
+                    );
+                } catch {
+                    // Album may have been removed or restricted; skip without failing other albums.
+                }
+            }
+            if (seenAssetIds.size > 0) {
+                summaries.set(collectionId, {
+                    albumId: albumIds[0],
+                    assetCount: seenAssetIds.size,
+                    ...(coverAssetId ? {coverAssetId} : {}),
+                });
+            }
+        }
+        return summaries;
+    }
+
+    private async resolveLocalAlbumIdsByCollectionId(
+        owner: string,
+        deviceId: string,
+        manifest: FotosManifest,
+    ): Promise<Map<string, string[]>> {
+        const result = new Map<string, string[]>();
+        if (!this.galleryLocator || !manifest.albumBindings?.size || !manifest.collections?.size) {
+            return result;
+        }
+        const libraryId = await this.digestBytes(new TextEncoder().encode(deviceId));
+        const bindingPrefix = `fotos-gallery-album-binding:v1:${owner}:${this.galleryLocator.platform}:${libraryId}:`;
+        const collectionIdByHash = new Map<string, string>();
+        for (const ref of manifest.collections) {
+            try {
+                const collection = await getObject(ref) as FotosCollection | undefined;
+                if (collection?.$type$ !== 'FotosCollection' || typeof collection.id !== 'string') continue;
+                const idHash = await this.deps.calculateIdHashOfObj({
+                    $type$: 'FotosCollection',
+                    id: collection.id,
+                });
+                collectionIdByHash.set(String(idHash), collection.id);
+            } catch {
+                continue;
+            }
+        }
+
+        for (const bindingRef of manifest.albumBindings) {
+            try {
+                const binding = await getObject(bindingRef) as FotosGalleryAlbumBinding | undefined;
+                if (binding?.$type$ !== 'FotosGalleryAlbumBinding' || typeof binding.id !== 'string') continue;
+                if (!binding.id.startsWith(bindingPrefix)) continue;
+                const collectionId = collectionIdByHash.get(String(binding.collection));
+                if (!collectionId) continue;
+                const albumId = decodeURIComponent(binding.id.slice(bindingPrefix.length));
+                if (!albumId) continue;
+                const existing = result.get(collectionId) ?? [];
+                if (!existing.includes(albumId)) {
+                    existing.push(albumId);
+                    result.set(collectionId, existing);
+                }
+            } catch {
+                continue;
+            }
+        }
+        return result;
+    }
+
+    private async ensureCollectionAlbumAssetsSynced(
+        owner: string,
+        collectionId: string,
+        options: EnsureCollectionPreviewOptions,
+    ): Promise<void> {
+        if (!this.galleryLocator) return;
+        const deviceId = this.deps.getInstanceId();
+        if (!deviceId) return;
+        const permission = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']).catch(() => null);
+        if (!permission?.granted) return;
+
+        await this.ensureLocalAssetIndex();
+        const {manifest} = await this.requireOwnedManifest(owner);
+        const albumIdsByCollectionId = await this.resolveLocalAlbumIdsByCollectionId(owner, deviceId, manifest);
+        const albumIds = albumIdsByCollectionId.get(collectionId);
+        if (!albumIds?.length) return;
+
+        let existingCollectionSize = 0;
+        for (const ref of manifest.collections ?? []) {
+            try {
+                const collection = await getObject(ref) as FotosCollection | undefined;
+                if (collection?.$type$ === 'FotosCollection' && collection.id === collectionId) {
+                    existingCollectionSize = collection.photoHashes.size;
+                    break;
+                }
+            } catch {
+                continue;
+            }
+        }
+
+        const ownedHashes = new Set<string>();
+        const entryRefs = [...manifest.entries];
+        for (let offset = 0; offset < entryRefs.length; offset += 32) {
+            const loaded = await Promise.all(entryRefs.slice(offset, offset + 32).map(async hash => {
+                try {
+                    const entry = await getObject(hash) as FotosEntry | undefined;
+                    return entry?.$type$ === 'FotosEntry' ? entry.contentHash : undefined;
+                } catch {
+                    return undefined;
+                }
+            }));
+            for (const contentHash of loaded) {
+                if (contentHash) ownedHashes.add(contentHash);
+            }
+        }
+
+        const native = getFotosPhotoKit();
+        const releaseCursor = (cursor: string) => native.releaseCursor(cursor);
+        const albumAssetIds: string[] = [];
+        const seenAssets = new Set<string>();
+        for (const albumId of albumIds) {
+            try {
+                await visitFotosPhotoKitPages(
+                    (offset, cursor) => native.listAlbumMembers(albumId, offset, 200, cursor),
+                    releaseCursor,
+                    page => {
+                        if (!Array.isArray(page.assetIds)) return false;
+                        for (const assetId of page.assetIds) {
+                            if (typeof assetId !== 'string' || !assetId || seenAssets.has(assetId)) continue;
+                            seenAssets.add(assetId);
+                            albumAssetIds.push(assetId);
+                        }
+                    },
+                );
+            } catch {
+                continue;
+            }
+        }
+        if (albumAssetIds.length === 0) return;
+
+        const missingAssetIds = albumAssetIds.filter(assetId => {
+            const contentHash = this.albumAssetHashes.get(assetId);
+            return !contentHash || !ownedHashes.has(contentHash);
+        });
+
+        let syncedAny = false;
+        const allowNetworkAccess = options.allowNetworkAccess ?? true;
+        if (missingAssetIds.length > 0) {
+            const totalCount = missingAssetIds.length;
+            let processedCount = 0;
+            const report = () => options.onProgress?.({
+                collectionId,
+                phase: 'indexing',
+                processedCount,
+                totalCount,
+            });
+            report();
+            for (let start = 0; start < missingAssetIds.length && !this.closed; start += 8) {
+                const batch = createPublishBatch();
+                for (const assetId of missingAssetIds.slice(start, start + 8)) {
+                    if (this.closed) break;
+                    const outcome = await this.syncAsset(native, assetId, allowNetworkAccess, batch);
+                    if (outcome.status === 'synced') {
+                        syncedAny = true;
+                    }
+                    processedCount += 1;
+                    report();
+                }
+                if (!this.closed) {
+                    await this.flushPublishBatch(batch);
+                }
+            }
+        }
+
+        if ((syncedAny || existingCollectionSize === 0) && !this.closed) {
+            await this.syncAlbums(native, permission.accessPrivileges === 'all');
+        }
+    }
+
     async shareCollectionWithPeer(
         collectionId: string,
         peerId: string,
@@ -2023,7 +2241,12 @@ export class FotosMediaLibrarySync {
             if (!/^[a-f0-9]{64}$/.test(peerId) || peerId === owner) throw new Error('Choose a trusted peer.');
             await verifyPeer();
             if (this.requireOwner() !== owner) throw new Error('Your Fotos account changed.');
-            await this.buildCollectionPreviewVariants(collectionId, options);
+            const effectiveOptions: EnsureCollectionPreviewOptions = {
+                ...options,
+                allowNetworkAccess: options.allowNetworkAccess ?? true,
+            };
+            await this.ensureCollectionAlbumAssetsSynced(owner, collectionId, effectiveOptions);
+            await this.buildCollectionPreviewVariants(collectionId, effectiveOptions);
             const {manifest} = await this.requireOwnedManifest(owner);
             await shareFotosMobileCollection(owner as SHA256IdHash<Person>, manifest, collectionId, peerId as SHA256IdHash<Person>);
         });
@@ -2075,7 +2298,7 @@ export class FotosMediaLibrarySync {
         let generatedCount = 0;
         let skippedCount = 0;
         const addedEntryHashes: Array<SHA256Hash<FotosEntry>> = [];
-        const report = () => options.onProgress?.({collectionId, processedCount, totalCount});
+        const report = () => options.onProgress?.({collectionId, phase: 'previews', processedCount, totalCount});
         for (const contentHash of photoHashes) {
             try {
                 // Resolve the latest owned version, mirroring syncAsset's read-merge-publish cycle.

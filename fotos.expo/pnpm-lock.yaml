@@ -35,7 +35,7 @@ overrides:
   '@refinio/matching.core': file:./vendor/refinio-matching.core-0.1.0-8144297b0197a7eb.tgz
   '@refinio/space.core': file:./vendor/refinio-space.core-0.1.0-a70e2468512ae35d.tgz
   '@refinio/group.core': file:./vendor/refinio-group.core-0.1.0-c9a7a77cfe5f7426.tgz
-  '@glueone/auth.core': file:./vendor/glueone-auth.core-1.0.0-881ec93843a50c66.tgz
+  '@glueone/auth.core': file:./vendor/glueone-auth.core-1.0.0-293f74d6de9bce0d.tgz
   '@refinio/trust.me': file:./vendor/refinio-trust.me-1.0.0-f395d2117aa727eb.tgz
   '@refinio/trust.api': file:./vendor/refinio-trust.api-1.0.0-a1f01cbc08f534f4.tgz
   '@refinio/instrumentation.core': file:./vendor/refinio-instrumentation.core-0.1.0-93d3fc7f7212de5a.tgz
@@ -57,8 +57,8 @@ importers:
         specifier: 2.36.2
         version: 2.36.2(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
       '@glueone/auth.core':
-        specifier: file:vendor/glueone-auth.core-1.0.0-881ec93843a50c66.tgz
-        version: file:vendor/glueone-auth.core-1.0.0-881ec93843a50c66.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-0e832517296116ef.tgz(3ocgyx4jz4vowxeannkz3gqouy))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-6b0c6983229f008a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz))(@refinio/trust.abac@file:vendor/refinio-trust.abac-0.1.0-c153c12db24d9ca9.tgz(odd3y7r4xlooeazbb66kwjzjmy))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-49d59da167c5eee4.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-6b0c6983229f008a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz)))
+        specifier: file:vendor/glueone-auth.core-1.0.0-293f74d6de9bce0d.tgz
+        version: file:vendor/glueone-auth.core-1.0.0-293f74d6de9bce0d.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-0e832517296116ef.tgz(3ocgyx4jz4vowxeannkz3gqouy))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-6b0c6983229f008a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz))(@refinio/trust.abac@file:vendor/refinio-trust.abac-0.1.0-c153c12db24d9ca9.tgz(odd3y7r4xlooeazbb66kwjzjmy))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-49d59da167c5eee4.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-6b0c6983229f008a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz)))
       '@glueone/glue.core':
         specifier: file:vendor/glueone-glue.core-1.0.0-0e832517296116ef.tgz
         version: file:vendor/glueone-glue.core-1.0.0-0e832517296116ef.tgz(3ocgyx4jz4vowxeannkz3gqouy)
@@ -1103,8 +1103,8 @@ packages:
     resolution: {integrity: sha512-4aQzz9vgxcNXFfo/iyNgDDYfsU5XGKKxWxZopw0cVotHiW+U8IJbIxMaxsINs6bHhtkG3StKNPcOrn3eBuxKPw==}
     hasBin: true
 
-  '@glueone/auth.core@file:vendor/glueone-auth.core-1.0.0-881ec93843a50c66.tgz':
-    resolution: {integrity: sha512-Ml7C5LFdOyaThKM7MvqSlub/FX0fjGDqAeulfh1XKrY2vasYrmjALqKQGqvLF3UjWv2nmT7lptnTAuXpPvwt8Q==, tarball: file:vendor/glueone-auth.core-1.0.0-881ec93843a50c66.tgz}
+  '@glueone/auth.core@file:vendor/glueone-auth.core-1.0.0-293f74d6de9bce0d.tgz':
+    resolution: {integrity: sha512-E2wO/Ce0hNhhNyKdH+7EuvlXyONT7wrekxyC0EVh+X0GiJbjkTdMjT31KuEeAo9xgbljyFF1+fXw/Q7eCF+tIA==, tarball: file:vendor/glueone-auth.core-1.0.0-293f74d6de9bce0d.tgz}
     version: 1.0.0
     peerDependencies:
       '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-0e832517296116ef.tgz
@@ -6356,7 +6356,7 @@ snapshots:
       chalk: 4.1.2
       js-yaml: 4.1.1
 
-  '@glueone/auth.core@file:vendor/glueone-auth.core-1.0.0-881ec93843a50c66.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-0e832517296116ef.tgz(3ocgyx4jz4vowxeannkz3gqouy))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-6b0c6983229f008a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz))(@refinio/trust.abac@file:vendor/refinio-trust.abac-0.1.0-c153c12db24d9ca9.tgz(odd3y7r4xlooeazbb66kwjzjmy))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-49d59da167c5eee4.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-6b0c6983229f008a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz)))':
+  '@glueone/auth.core@file:vendor/glueone-auth.core-1.0.0-293f74d6de9bce0d.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-0e832517296116ef.tgz(3ocgyx4jz4vowxeannkz3gqouy))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-6b0c6983229f008a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz))(@refinio/trust.abac@file:vendor/refinio-trust.abac-0.1.0-c153c12db24d9ca9.tgz(odd3y7r4xlooeazbb66kwjzjmy))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-49d59da167c5eee4.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-6b0c6983229f008a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz)))':
     dependencies:
       '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-0e832517296116ef.tgz(3ocgyx4jz4vowxeannkz3gqouy)
       '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2fdccc351202719b.tgz

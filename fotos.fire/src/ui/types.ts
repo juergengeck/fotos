@@ -16,18 +16,35 @@ export interface FireTvCacheStatus {
   budgetBytes: number;
 }
 
+export interface FireTvKeyMismatchPrompt {
+  remotePersonId: string;
+  remotePersonPublicKey: string;
+  remoteRoutePublicKey: string;
+  message: string;
+}
+
+export interface FireTvPeerStatus {
+  id: string;
+  name: string;
+  connected: boolean;
+}
+
 export interface FireTvAppProps {
   status: 'starting' | 'ready' | 'error';
   error?: string;
   photos: FirePhoto[];
+  peers?: FireTvPeerStatus[];
   deviceName: string;
   pairingUrl?: string;
   pairingBusy: boolean;
+  pairingFinishing?: boolean;
   pairingConnected?: boolean;
   pairingError?: string;
+  pairingKeyMismatch?: FireTvKeyMismatchPrompt;
   cacheStats?: FireTvCacheStatus;
   onPair: () => void;
   onClosePairing: () => void;
+  onRespondKeyMismatch?: (trust: boolean) => void;
   onRetry: () => void;
   onTouchPhoto?: (id: string) => void;
 }

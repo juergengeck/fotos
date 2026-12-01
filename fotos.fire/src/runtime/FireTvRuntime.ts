@@ -36,7 +36,8 @@ import {DEVICE_NAME, DEVICE_STORAGE_DIRECTORY, loadDeviceIdentity, openDeviceAcc
 import {BlobMediaCache, projectVerifiedPhotos, type BlobMediaCacheStats} from './media';
 import {fireOneCoreConfig} from './recipes';
 import {admitRuntimeSchema} from './schema';
-import {RuntimeController, type FireTvBackend} from './RuntimeController';
+import {RuntimeController, type FireTvBackend, type FireTvKeyMismatchRequest} from './RuntimeController';
+import type {FireTvPeerStatus} from '../ui/types';
 import {classifyFotosArrival, type FireTvChange} from './changes';
 
 class NativeFireTvBackend implements FireTvBackend {
@@ -48,6 +49,7 @@ class NativeFireTvBackend implements FireTvBackend {
   private settingsPlan?: SettingsPlan;
   private secretsPlan?: SecretsPlan;
   private devicesPlan?: DevicesPlan;
+  private keyMismatchHandler?: (request: FireTvKeyMismatchRequest) => Promise<boolean>;
   private readonly cacheDirectory = new Directory(Paths.cache, 'fotos.fire.media');
   private readonly photoBlobs = new Map<string, Set<string>>();
   private readonly cache = new BlobMediaCache({
@@ -140,6 +142,17 @@ class NativeFireTvBackend implements FireTvBackend {
     const connection = new ConnectionModule('wss://api.glue.one/comm', 'https://fotos.one');
     connection.setGlueContentSyncEnabled(false);
     connection.setManagedOutgoingConnections(true);
+    connection.setKeyMismatchHandler(async (remotePersonId, message, remoteRoutePublicKey, remotePersonPublicKey, context) => {
+      if (!this.keyMismatchHandler) return false;
+      return this.keyMismatchHandler({
+        remotePersonId,
+        message,
+        remoteRoutePublicKey,
+        remotePersonPublicKey,
+        initiatedLocally: context?.initiatedLocally,
+        pairingToken: context?.pairingToken,
+      });
+    });
     const instance = new InstanceModule();
     await instance.setLocalInstance(instanceId, 'fire',
       ['settings', 'secrets', 'devices', 'connections', 'trust'], DEVICE_NAME);
@@ -217,6 +230,77 @@ class NativeFireTvBackend implements FireTvBackend {
     });
   }
 
+  async projectPeers(): Promise<FireTvPeerStatus[]> {
+    const ownerId = getInstanceOwnerIdHash();
+    const module = this.registry?.getModule<ConnectionModule>('ConnectionModule');
+    const connectionsInfo = module?.connectionsModel?.connectionsInfo?.() ?? [];
+    const connectedPersonIds = new Set<string>();
+    for (const info of connectionsInfo) {
+      if (info?.isConnected && typeof info.remotePersonId === 'string' && info.remotePersonId !== ownerId) {
+        connectedPersonIds.add(info.remotePersonId);
+      }
+    }
+
+    const peersById = new Map<string, FireTvPeerStatus>();
+    try {
+      const others = await this.core.leuteModel.others();
+      for (const someone of others) {
+        const personId = String(await someone.mainIdentity());
+        if (!personId || personId === ownerId) continue;
+        let name = 'Fotos device';
+        try {
+          const profile = await someone.mainProfile();
+          const personName = profile.personDescriptions.find(
+            (d): d is {$type$: 'PersonName'; name: string} => d.$type$ === 'PersonName' && typeof d.name === 'string' && d.name.trim().length > 0,
+          );
+          if (personName) name = personName.name.trim();
+        } catch {
+          // Keep default fallback display name if profile descriptions are unavailable.
+        }
+        peersById.set(personId, {
+          id: personId,
+          name,
+          connected: connectedPersonIds.has(personId),
+        });
+      }
+    } catch {
+      // Fall back to live connections if contact enumeration is temporarily unavailable.
+    }
+
+    for (const personId of connectedPersonIds) {
+      if (!peersById.has(personId)) {
+        peersById.set(personId, {
+          id: personId,
+          name: 'Fotos device',
+          connected: true,
+        });
+      }
+    }
+
+    return [...peersById.values()].sort((left, right) => {
+      if (left.connected !== right.connected) return left.connected ? -1 : 1;
+      return left.name.localeCompare(right.name);
+    });
+  }
+
+  subscribePeers(listener: () => void): () => void {
+    const module = this.registry?.getModule<ConnectionModule>('ConnectionModule');
+    const cleanups: Array<() => void> = [];
+    if (module?.connectionsModel?.onConnectionsChange) {
+      cleanups.push(module.connectionsModel.onConnectionsChange.listen(() => listener()));
+    }
+    if (module?.onConnectionsChanged) {
+      cleanups.push(module.onConnectionsChanged.listen(() => listener()));
+    }
+    if (module?.onContactsChanged) {
+      cleanups.push(module.onContactsChanged.listen(() => listener()));
+    }
+    if (this.core.leuteModel.onMeLoaded) {
+      cleanups.push(this.core.leuteModel.onMeLoaded.listen(() => listener()));
+    }
+    return () => { for (const cleanup of cleanups) cleanup(); };
+  }
+
   async touchPhoto(id: string): Promise<void> {
     for (const hash of this.photoBlobs.get(id) ?? []) this.cache.touchHash(hash);
   }
@@ -257,16 +341,89 @@ class NativeFireTvBackend implements FireTvBackend {
   subscribePairingSuccess(listener: (token: string) => void): () => void {
     const module = this.registry?.getModule<ConnectionModule>('ConnectionModule');
     const pairing = module?.connectionsModel?.pairing;
-    if (!pairing?.onPairingSuccess) return () => {};
-    return pairing.onPairingSuccess((initiatedLocally, _localPerson, _localInstance, _remotePerson, _remoteInstance, token) => {
+    // Wait for the authenticated acknowledgement barrier (after the peer receives
+    // `success` and sends `success_received`) so Fire TV never claims success if
+    // the pairing transport dropped before reaching the phone.
+    const event = pairing?.onPairingAcknowledged ?? pairing?.onPairingSuccess;
+    if (!event) return () => {};
+    return event((initiatedLocally, _localPerson, _localInstance, _remotePerson, _remoteInstance, token) => {
       if (!initiatedLocally) listener(String(token ?? ''));
     });
+  }
+
+  subscribePairingProgress(listener: (event: {token: string; active: boolean}) => void): () => void {
+    const module = this.registry?.getModule<ConnectionModule>('ConnectionModule');
+    const pairing = module?.connectionsModel?.pairing;
+    if (!pairing?.onPairingPeerAuthenticated) return () => {};
+    const cleanups = new Set<() => void>();
+    const activeByToken = new Map<string, Set<() => void>>();
+    const unsubAuth = pairing.onPairingPeerAuthenticated((conn, _remotePerson, _remoteInstance, token) => {
+      const normalizedToken = String(token ?? '');
+      let finished = false;
+      let unsubState: (() => void) | undefined;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        if (unsubState) {
+          unsubState();
+          cleanups.delete(unsubState);
+          unsubState = undefined;
+        }
+        const finishers = activeByToken.get(normalizedToken);
+        finishers?.delete(finish);
+        if (finishers && finishers.size === 0) activeByToken.delete(normalizedToken);
+        listener({token: normalizedToken, active: false});
+      };
+      let finishers = activeByToken.get(normalizedToken);
+      if (!finishers) {
+        finishers = new Set();
+        activeByToken.set(normalizedToken, finishers);
+      }
+      finishers.add(finish);
+      listener({token: normalizedToken, active: true});
+      const currentState = conn?.state?.currentState;
+      if (currentState === 'closed') {
+        finish();
+        return;
+      }
+      if (conn?.state?.onStateChange?.listen) {
+        unsubState = conn.state.onStateChange.listen((_src: unknown, dst: string) => {
+          if (dst === 'closed') finish();
+        });
+        cleanups.add(unsubState);
+      }
+    });
+    cleanups.add(unsubAuth);
+    if (pairing.onPairingAcknowledged) {
+      const unsubAck = pairing.onPairingAcknowledged((initiatedLocally, _lp, _li, _rp, _ri, token) => {
+        if (initiatedLocally) return;
+        const normalizedToken = String(token ?? '');
+        const finishers = activeByToken.get(normalizedToken);
+        if (!finishers) return;
+        for (const finish of [...finishers]) finish();
+      });
+      cleanups.add(unsubAck);
+    }
+    return () => {
+      activeByToken.clear();
+      for (const cleanup of cleanups) cleanup();
+      cleanups.clear();
+    };
+  }
+
+  setKeyMismatchHandler(handler: ((request: FireTvKeyMismatchRequest) => Promise<boolean>) | undefined): void {
+    this.keyMismatchHandler = handler;
   }
 
   async createPairingInvitation(): Promise<string> {
     const module = this.registry?.getModule<ConnectionModule>('ConnectionModule');
     if (!module?.connectionPlan) throw new Error('Pairing is unavailable before the connection module is ready');
-    const response = await module.connectionPlan.createPairingInvitation({mode: 'IoP'});
+    // Primed pairing hands the already-authenticated WebSocket directly to CHUM
+    // instead of closing it and redialing over commserver right after pairing.
+    const response = await module.connectionPlan.createPairingInvitation({
+      mode: 'IoP',
+      connectionMode: 'primed',
+    });
     if (!response.success || !response.invitation?.url) {
       throw new Error(response.error || 'The connection module did not return a pairing invitation');
     }
@@ -275,6 +432,7 @@ class NativeFireTvBackend implements FireTvBackend {
 
   async close(): Promise<void> {
     this.initialized = false;
+    this.keyMismatchHandler = undefined;
     await this.registry?.shutdownAll();
     this.registry = undefined;
     if (this.loggedIn && this.one) {

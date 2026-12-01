@@ -151,4 +151,80 @@ describe('acceptFotosPairingInvitation', () => {
       isKeyMismatch: true,
     });
   });
+
+  it('coalesces concurrent attempts for the same token so only one live pairing connection opens', async () => {
+    let pairingListener: ((...args: any[]) => void) | undefined;
+    let resolveAccept!: (value: { success: boolean }) => void;
+    const acceptPromise = new Promise<{ success: boolean }>(resolve => {
+      resolveAccept = resolve;
+    });
+
+    const model = {
+      ownerId: OWNER_ID,
+      connections: {
+        pairing: {
+          onPairingSuccess: (listener: (...args: any[]) => void) => {
+            pairingListener = listener;
+            return () => {
+              pairingListener = undefined;
+            };
+          },
+        },
+      },
+      connectionPlan: {
+        acceptPairingInvitation: vi.fn(async () => {
+          const result = await acceptPromise;
+          pairingListener?.(
+            true,
+            OWNER_ID,
+            'local-inst',
+            TV_PEER_ID,
+            'tv-inst',
+            SAMPLE_PAYLOAD.token,
+            { personDescriptions: [{ $type$: 'PersonName', name: 'Fotos Fire TV' }] },
+          );
+          return result;
+        }),
+      },
+      listTrustedFotosPeers: vi.fn(async () => [{ id: TV_PEER_ID, name: 'Fotos Fire TV' }]),
+    };
+
+    const url = `https://fotos.one/invites/invitePartner?invited=true#${ENCODED_FRAGMENT}`;
+    const first = acceptFotosPairingInvitation(model, url, { trustWaitAttempts: 1, trustWaitIntervalMs: 1 });
+    const second = acceptFotosPairingInvitation(model, url, { trustWaitAttempts: 1, trustWaitIntervalMs: 1 });
+
+    resolveAccept({ success: true });
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+
+    expect(model.connectionPlan.acceptPairingInvitation).toHaveBeenCalledTimes(1);
+    expect(firstResult).toEqual(secondResult);
+    expect(firstResult.success).toBe(true);
+    expect(firstResult.peerId).toBe(TV_PEER_ID);
+
+    // Re-invoking with the already-paired token reuses the completed result without re-connecting.
+    const thirdResult = await acceptFotosPairingInvitation(model, url, { trustWaitAttempts: 1, trustWaitIntervalMs: 1 });
+    expect(model.connectionPlan.acceptPairingInvitation).toHaveBeenCalledTimes(1);
+    expect(thirdResult).toEqual(firstResult);
+  });
+
+  it('does not cache failed pairing attempts so explicit retry can run again', async () => {
+    const model = {
+      ownerId: OWNER_ID,
+      connectionPlan: {
+        acceptPairingInvitation: vi
+          .fn()
+          .mockResolvedValueOnce({ success: false, error: 'Temporary timeout' })
+          .mockResolvedValueOnce({ success: true }),
+      },
+      listTrustedFotosPeers: vi.fn(async () => [{ id: TV_PEER_ID, name: 'Fotos Fire TV' }]),
+    };
+
+    const url = `https://fotos.one/invites/invitePartner?invited=true#${ENCODED_FRAGMENT}`;
+    const failed = await acceptFotosPairingInvitation(model, url, { trustWaitAttempts: 1, trustWaitIntervalMs: 1 });
+    expect(failed).toEqual({ success: false, error: 'Temporary timeout' });
+
+    const retried = await acceptFotosPairingInvitation(model, url, { trustWaitAttempts: 1, trustWaitIntervalMs: 1 });
+    expect(model.connectionPlan.acceptPairingInvitation).toHaveBeenCalledTimes(2);
+    expect(retried.success).toBe(true);
+  });
 });

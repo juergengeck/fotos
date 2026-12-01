@@ -19,6 +19,7 @@ function App() {
     {...snapshot}
     onPair={() => {void runtime.createPairingInvitation();}}
     onClosePairing={() => runtime.closePairing()}
+    onRespondKeyMismatch={trust => runtime.respondToKeyMismatch(trust)}
     onRetry={() => {void runtime.retry();}}
     onTouchPhoto={id => {void runtime.touchPhoto(id);}}
   />;

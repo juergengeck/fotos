@@ -158,7 +158,13 @@ function formatBytes(value: number): string {
   return `${Math.max(1, Math.round(value / 1024))} KB`;
 }
 
-export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairingBusy, pairingConnected, pairingError, cacheStats, onPair, onClosePairing, onRetry, onTouchPhoto}: FireTvAppProps) {
+function formatKeyFingerprint(hex: string): string {
+  const clean = hex.trim();
+  if (clean.length <= 16) return clean || 'unknown';
+  return `${clean.slice(0, 8)}…${clean.slice(-8)}`;
+}
+
+export function FireTvApp({status, error, photos, peers = [], deviceName, pairingUrl, pairingBusy, pairingFinishing, pairingConnected, pairingError, pairingKeyMismatch, cacheStats, onPair, onClosePairing, onRespondKeyMismatch, onRetry, onTouchPhoto}: FireTvAppProps) {
   const {width, height} = useWindowDimensions();
   const scale = Math.min(width / 960, height / 540);
   const safe = 48 * scale;
@@ -170,6 +176,8 @@ export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairin
   const [playing, setPlaying] = useState(false);
   const [pairingOpen, setPairingOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | 'favorites'>('all');
+  const connectedPeers = useMemo(() => peers.filter(peer => peer.connected), [peers]);
+  const primaryPeer = connectedPeers[0] ?? peers[0];
   const favorites = useMemo(() => photos.filter(photo => photo.favorite === true), [photos]);
   useEffect(() => {
     if (filter === 'favorites' && favorites.length === 0) setFilter('all');
@@ -183,7 +191,7 @@ export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairin
   const hdPhotos = useMemo(() => visible.filter(photo => hasHdMedia(photo) && canShowPhoto(photo)), [visible]);
   const openablePhotos = useMemo(() => visible.filter(canShowPhoto), [visible]);
   const playable = hdPhotos.length > 0 ? hdPhotos : openablePhotos;
-  const showPairing = pairingOpen || pairingBusy || Boolean(pairingUrl) || Boolean(pairingConnected);
+  const showPairing = pairingOpen || pairingBusy || Boolean(pairingUrl) || Boolean(pairingConnected) || Boolean(pairingKeyMismatch);
 
   const closeViewer = useCallback(() => {setLastSelectedId(selectedId); setSelectedId(null); setPlaying(false);}, [selectedId]);
   const closePairing = useCallback(() => {setPairingOpen(false); onClosePairing();}, [onClosePairing]);
@@ -249,7 +257,17 @@ export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairin
           <Text style={{color: '#c5f5ae', fontSize: 12 * scale, fontWeight: '700', letterSpacing: 3 * scale}}>FOTOS / TV</Text>
           <Text style={{color: '#f1f5f1', fontSize: 32 * scale, fontWeight: '600', marginTop: 5 * scale}}>Your photos. A bigger view.</Text>
         </View>
-        <TvButton label="Pair a device" onPress={openPairing} disabled={status !== 'ready'} preferred={status === 'ready' && photos.length === 0} compact scale={scale} />
+        <View style={{flexDirection: 'row', alignItems: 'center', gap: 14 * scale}}>
+          {peers.length > 0 && <View style={{flexDirection: 'row', alignItems: 'center', gap: 8 * scale, paddingHorizontal: 14 * scale, paddingVertical: 8 * scale, borderRadius: 999, backgroundColor: connectedPeers.length > 0 ? '#183426' : '#1b2933', borderWidth: scale, borderColor: connectedPeers.length > 0 ? '#4d8a64' : '#34414b'}}>
+            <View style={{width: 8 * scale, height: 8 * scale, borderRadius: 4 * scale, backgroundColor: connectedPeers.length > 0 ? '#c5f5ae' : '#8c9ca7'}} />
+            <Text numberOfLines={1} style={{color: connectedPeers.length > 0 ? '#d7f5e3' : '#b4c1c9', fontSize: 13 * scale, fontWeight: '600', maxWidth: 260 * scale}}>
+              {connectedPeers.length > 0
+                ? (connectedPeers.length === 1 ? `Connected · ${connectedPeers[0].name}` : `Connected · ${connectedPeers.length} devices`)
+                : (peers.length === 1 ? `Paired · ${peers[0].name}` : `Paired · ${peers.length} devices`)}
+            </Text>
+          </View>}
+          <TvButton label={peers.length > 0 ? 'Pair another device' : 'Pair a device'} onPress={openPairing} disabled={status !== 'ready'} preferred={status === 'ready' && photos.length === 0} compact scale={scale} />
+        </View>
       </View>
       {photos.length > 0 ? <>
         <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 * scale}}>
@@ -291,6 +309,25 @@ export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairin
           <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600'}}>Fotos could not connect</Text>
           <Text style={{color: '#b4c1c9', fontSize: 17 * scale, marginTop: 12 * scale, textAlign: 'center', maxWidth: 610 * scale}}>{error || 'Please try connecting again.'}</Text>
           <View style={{marginTop: 24 * scale}}><TvButton label="Try again" onPress={onRetry} preferred scale={scale} /></View>
+        </> : peers.length > 0 ? <>
+          <View style={{width: 66 * scale, height: 54 * scale, borderWidth: 2 * scale, borderColor: connectedPeers.length > 0 ? '#7fa88f' : '#51695c', backgroundColor: connectedPeers.length > 0 ? '#183426' : '#16252f', borderRadius: 10 * scale, justifyContent: 'center', alignItems: 'center', marginBottom: 22 * scale}}>
+            <Text style={{color: '#c5f5ae', fontSize: 27 * scale, fontWeight: '700'}}>✓</Text>
+          </View>
+          <Text style={{color: '#f2f5f3', fontSize: 31 * scale, fontWeight: '600', textAlign: 'center'}}>
+            {connectedPeers.length > 0
+              ? `Connected to ${primaryPeer?.name || 'Fotos'}`
+              : `Paired with ${primaryPeer?.name || 'Fotos'}`}
+          </Text>
+          <Text style={{color: '#a9b8c0', fontSize: 17 * scale, lineHeight: 26 * scale, textAlign: 'center', maxWidth: 640 * scale, marginTop: 14 * scale}}>
+            {connectedPeers.length > 0
+              ? 'Select photo collections to share in the Fotos app on your phone.\nYour shared photos will appear here automatically.'
+              : 'Open Fotos on your paired device and choose photo collections to share.\nThis TV will receive them automatically as soon as your device connects.'}
+          </Text>
+          <Text style={{color: '#708794', fontSize: 13 * scale, marginTop: 20 * scale}}>
+            {connectedPeers.length > 0
+              ? 'Live encrypted connection active · Waiting for shared collections'
+              : 'Waiting for your paired Fotos device to come online…'}
+          </Text>
         </> : <>
           <View style={{width: 66 * scale, height: 54 * scale, borderWidth: 2 * scale, borderColor: '#51695c', borderRadius: 10 * scale, justifyContent: 'center', alignItems: 'center', marginBottom: 22 * scale}}><Text style={{color: '#c5f5ae', fontSize: 29 * scale}}>＋</Text></View>
           <Text style={{color: '#f2f5f3', fontSize: 31 * scale, fontWeight: '600'}}>Bring your photos to the big screen</Text>
@@ -305,25 +342,34 @@ export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairin
     </View>}
     <Modal visible={showPairing} transparent animationType="fade" onRequestClose={closePairing} supportedOrientations={['landscape']}>
       <View style={styles.modalBackdrop}>
-        <View style={{width: Math.min(width - 96 * scale, 780 * scale), padding: 30 * scale, borderRadius: 18 * scale, backgroundColor: '#14212b', borderColor: '#33444f', borderWidth: scale}}>
-          <Text style={{color: '#c5f5ae', fontSize: 12 * scale, fontWeight: '700', letterSpacing: 2 * scale}}>CONNECT YOUR LIBRARY</Text>
-          <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600', marginTop: 8 * scale}}>{pairingConnected ? 'Connected to Fotos' : 'Pair with Fotos'}</Text>
+        <View style={{width: Math.min(width - 96 * scale, 780 * scale), padding: 30 * scale, borderRadius: 18 * scale, backgroundColor: '#14212b', borderColor: pairingKeyMismatch ? '#8a6b35' : '#33444f', borderWidth: scale}}>
+          <Text style={{color: pairingKeyMismatch ? '#ffd76a' : '#c5f5ae', fontSize: 12 * scale, fontWeight: '700', letterSpacing: 2 * scale}}>{pairingKeyMismatch ? 'SECURITY CONFIRMATION' : 'CONNECT YOUR LIBRARY'}</Text>
+          <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600', marginTop: 8 * scale}}>{pairingKeyMismatch ? 'Confirm device key change' : pairingConnected ? 'Connected to Fotos' : pairingFinishing ? 'Completing pairing…' : 'Pair with Fotos'}</Text>
           <View style={{flexDirection: 'row', gap: 28 * scale, marginTop: 22 * scale, alignItems: 'center'}}>
-            <View style={{width: 198 * scale, height: 198 * scale, justifyContent: 'center', alignItems: 'center', backgroundColor: pairingConnected ? '#1d3729' : '#1d303c', borderRadius: 8 * scale, overflow: 'hidden'}}>
-              {pairingConnected ? (
+            <View style={{width: 198 * scale, height: 198 * scale, justifyContent: 'center', alignItems: 'center', backgroundColor: pairingKeyMismatch ? '#352817' : pairingConnected ? '#1d3729' : '#1d303c', borderRadius: 8 * scale, overflow: 'hidden'}}>
+              {pairingKeyMismatch ? (
+                <Text style={{color: '#ffd76a', fontSize: 64 * scale, fontWeight: '700'}}>!</Text>
+              ) : pairingConnected ? (
                 <Text style={{color: '#c5f5ae', fontSize: 64 * scale, fontWeight: '700'}}>✓</Text>
+              ) : pairingFinishing ? (
+                <ActivityIndicator size="large" color="#c5f5ae" />
               ) : pairingUrl ? <PairingCode url={pairingUrl} size={198 * scale} /> : pairingError ? <Text style={{color: '#edbba9', fontSize: 15 * scale, padding: 20 * scale, textAlign: 'center'}}>Invitation unavailable</Text> : <ActivityIndicator size="large" color="#c5f5ae" />}
             </View>
             <View style={{flex: 1, gap: 13 * scale}}>
-              <Text style={{color: '#edf3ef', fontSize: 19 * scale, fontWeight: '600'}}>{pairingConnected ? 'Select collections on your phone' : pairingError ? 'Please try again' : pairingUrl ? 'Scan this QR code with your phone' : 'Preparing your invitation…'}</Text>
-              <Text style={{color: '#b1c0c8', fontSize: 15 * scale, lineHeight: 22 * scale}}>{pairingConnected ? 'This TV is paired. Choose which photo collections to share in the Fotos app — your photos will appear here automatically.' : pairingError || 'Point your phone’s camera at this code, or open Fotos → Devices → Scan QR. After pairing, select which collections to display on this TV.'}</Text>
-              <Text style={{color: '#7e97a5', fontSize: 13 * scale, lineHeight: 20 * scale}}>{pairingConnected ? 'You can press Done now or wait here for your photos to arrive.' : 'Pairing connects the devices without granting library access until you choose collections in Fotos.'}</Text>
+              <Text style={{color: '#edf3ef', fontSize: 19 * scale, fontWeight: '600'}}>{pairingKeyMismatch ? 'A known Fotos account is pairing with a new key' : pairingConnected ? 'Select collections on your phone' : pairingFinishing ? 'Finishing encrypted handshake…' : pairingError ? 'Please try again' : pairingUrl ? 'Scan this QR code with your phone' : 'Preparing your invitation…'}</Text>
+              <Text style={{color: '#b1c0c8', fontSize: 15 * scale, lineHeight: 22 * scale}}>{pairingKeyMismatch ? 'This happens if you reinstalled Fotos or are pairing another device from the same account. Only trust this key if you just scanned this QR code.' : pairingConnected ? 'This TV is paired. Choose which photo collections to share in the Fotos app — your photos will appear here automatically.' : pairingFinishing ? 'Keep Fotos open on your phone while this TV finishes securing the connection.' : pairingError || 'Point your phone’s camera at this code, or open Fotos → Devices → Scan QR. After pairing, select which collections to display on this TV.'}</Text>
+              <Text style={{color: '#7e97a5', fontSize: 13 * scale, lineHeight: 20 * scale}}>{pairingKeyMismatch ? `Account: ${formatKeyFingerprint(pairingKeyMismatch.remotePersonId)}   ·   New key: ${formatKeyFingerprint(pairingKeyMismatch.remotePersonPublicKey)}` : pairingConnected ? 'You can press Done now or wait here for your photos to arrive.' : pairingFinishing ? 'This usually takes a few seconds.' : 'Pairing connects the devices without granting library access until you choose collections in Fotos.'}</Text>
             </View>
           </View>
-          {pairingUrl && !pairingConnected && <Text numberOfLines={3} selectable={false} style={{fontSize: 11 * scale, lineHeight: 15 * scale, color: '#94a9b5', marginTop: 16 * scale}}>{pairingUrl}</Text>}
+          {pairingUrl && !pairingConnected && !pairingKeyMismatch && !pairingFinishing && <Text numberOfLines={3} selectable={false} style={{fontSize: 11 * scale, lineHeight: 15 * scale, color: '#94a9b5', marginTop: 16 * scale}}>{pairingUrl}</Text>}
           <View style={{flexDirection: 'row', justifyContent: 'flex-end', gap: 12 * scale, marginTop: 22 * scale}}>
-            {pairingError && <TvButton label="Try again" onPress={onPair} disabled={pairingBusy} scale={scale} />}
-            <TvButton label="Done" onPress={closePairing} preferred scale={scale} />
+            {pairingKeyMismatch ? <>
+              <TvButton label="Reject" onPress={() => onRespondKeyMismatch?.(false)} preferred scale={scale} />
+              <TvButton label="Trust new key" onPress={() => onRespondKeyMismatch?.(true)} active scale={scale} />
+            </> : <>
+              {pairingError && <TvButton label="Try again" onPress={onPair} disabled={pairingBusy} scale={scale} />}
+              <TvButton label="Done" onPress={closePairing} preferred scale={scale} />
+            </>}
           </View>
         </View>
       </View>

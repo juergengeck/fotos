@@ -676,3 +676,176 @@ test('budgeted projection preserves LRU access times and real blob sizes across 
   assert.ok(byId.get('b')?.mediaUri);
   assert.equal(byId.get('a')?.mediaUri, undefined);
 });
+
+test('key mismatch during active pairing surfaces a TV prompt and resolves according to user choice or cleanup', async () => {
+  let keyMismatchHandler;
+  let onPaired;
+  const token = 'fire-token-key-mismatch';
+  const inviteUrl = `https://fotos.one/invites/invitePartner?invited=true#${encodeURIComponent(JSON.stringify({token, publicKey: 'a'.repeat(64), url: 'wss://api.glue.one/comm'}))}`;
+  const runtime = new RuntimeController(backend({
+    createPairingInvitation: async () => inviteUrl,
+    subscribePairingSuccess: listener => { onPaired = listener; return () => { onPaired = undefined; }; },
+    setKeyMismatchHandler: handler => { keyMismatchHandler = handler; },
+  }));
+  await runtime.start();
+  assert.equal(typeof keyMismatchHandler, 'function');
+
+  // When pairing modal is closed, key mismatch must fail closed without prompting.
+  assert.equal(await keyMismatchHandler({
+    remotePersonId: '1'.repeat(64),
+    remotePersonPublicKey: '2'.repeat(64),
+    remoteRoutePublicKey: '3'.repeat(64),
+    message: 'Key changed',
+    initiatedLocally: false,
+    pairingToken: token,
+  }), false);
+  assert.equal(runtime.getSnapshot().pairingKeyMismatch, undefined);
+
+  await runtime.createPairingInvitation();
+
+  // Unrelated token or locally initiated mismatch must fail closed.
+  assert.equal(await keyMismatchHandler({
+    remotePersonId: '1'.repeat(64),
+    remotePersonPublicKey: '2'.repeat(64),
+    remoteRoutePublicKey: '3'.repeat(64),
+    message: 'Key changed',
+    initiatedLocally: false,
+    pairingToken: 'other-token',
+  }), false);
+  assert.equal(await keyMismatchHandler({
+    remotePersonId: '1'.repeat(64),
+    remotePersonPublicKey: '2'.repeat(64),
+    remoteRoutePublicKey: '3'.repeat(64),
+    message: 'Key changed',
+    initiatedLocally: true,
+    pairingToken: token,
+  }), false);
+  assert.equal(runtime.getSnapshot().pairingKeyMismatch, undefined);
+
+  // Matching incoming pairing mismatch prompts on TV and resolves true when approved.
+  const approvedDecision = keyMismatchHandler({
+    remotePersonId: '1'.repeat(64),
+    remotePersonPublicKey: '2'.repeat(64),
+    remoteRoutePublicKey: '3'.repeat(64),
+    message: 'Key changed',
+    initiatedLocally: false,
+    pairingToken: token,
+  });
+  assert.equal(runtime.getSnapshot().pairingKeyMismatch?.remotePersonId, '1'.repeat(64));
+  assert.equal(runtime.getSnapshot().pairingKeyMismatch?.remotePersonPublicKey, '2'.repeat(64));
+  runtime.respondToKeyMismatch(true);
+  assert.equal(await approvedDecision, true);
+  assert.equal(runtime.getSnapshot().pairingKeyMismatch, undefined);
+
+  // Pairing success still transitions to connected afterwards.
+  onPaired?.(token);
+  assert.equal(runtime.getSnapshot().pairingConnected, true);
+
+  // Start another invitation and verify Reject and closePairing both resolve false cleanly.
+  await runtime.createPairingInvitation();
+  const rejectedDecision = keyMismatchHandler({
+    remotePersonId: '4'.repeat(64),
+    remotePersonPublicKey: '5'.repeat(64),
+    remoteRoutePublicKey: '6'.repeat(64),
+    message: 'Key changed',
+    initiatedLocally: false,
+    pairingToken: token,
+  });
+  assert.equal(runtime.getSnapshot().pairingKeyMismatch?.remotePersonId, '4'.repeat(64));
+  runtime.respondToKeyMismatch(false);
+  assert.equal(await rejectedDecision, false);
+  assert.equal(runtime.getSnapshot().pairingKeyMismatch, undefined);
+
+  const closedDecision = keyMismatchHandler({
+    remotePersonId: '7'.repeat(64),
+    remotePersonPublicKey: '8'.repeat(64),
+    remoteRoutePublicKey: '9'.repeat(64),
+    message: 'Key changed',
+    initiatedLocally: false,
+    pairingToken: token,
+  });
+  assert.equal(runtime.getSnapshot().pairingKeyMismatch?.remotePersonId, '7'.repeat(64));
+  runtime.closePairing();
+  assert.equal(await closedDecision, false);
+  assert.equal(runtime.getSnapshot().pairingKeyMismatch, undefined);
+
+  await runtime.dispose();
+  assert.equal(keyMismatchHandler, undefined);
+});
+
+test('active pairing defers redundant photo projections until handshake finishes while still retiring displayed photos on authorization', async () => {
+  let onProgress;
+  let projections = 0;
+  const token = 'fire-token-progress';
+  const inviteUrl = `https://fotos.one/invites/invitePartner?invited=true#${encodeURIComponent(JSON.stringify({token, publicKey: 'a'.repeat(64), url: 'wss://api.glue.one/comm'}))}`;
+  const port = backend({
+    projectPhotos: async () => {
+      projections += 1;
+      return [{id: `p-${projections}`, name: 'Photo'}];
+    },
+    createPairingInvitation: async () => inviteUrl,
+    subscribePairingProgress: listener => { onProgress = listener; return () => { onProgress = undefined; }; },
+  });
+  const runtime = new RuntimeController(port);
+  await runtime.start();
+  assert.equal(projections, 1);
+  assert.equal(runtime.getSnapshot().photos.length, 1);
+
+  await runtime.createPairingInvitation();
+  onProgress?.({token, active: true});
+  assert.equal(runtime.getSnapshot().pairingFinishing, true);
+
+  // Authorization arrival during pairing still clears displayed photos synchronously,
+  // but defers re-projecting until pairing completes.
+  port.arrival('authorization');
+  port.arrival('authorization');
+  port.arrival('media');
+  assert.deepEqual(runtime.getSnapshot().photos, []);
+  await flush();
+  assert.equal(projections, 1);
+
+  // When pairing finishes, a single deferred projection runs.
+  onProgress?.({token, active: false});
+  assert.equal(runtime.getSnapshot().pairingFinishing, false);
+  await flush();
+  assert.equal(projections, 2);
+  assert.equal(runtime.getSnapshot().photos[0]?.id, 'p-2');
+
+  await runtime.dispose();
+});
+
+test('paired peers and live connection status stay projected after pairing modal closes', async () => {
+  let onPaired;
+  let onPeersChanged;
+  let peers = [];
+  const token = 'fire-token-peers';
+  const inviteUrl = `https://fotos.one/invites/invitePartner?invited=true&connectionMode=primed#${encodeURIComponent(JSON.stringify({token, publicKey: 'a'.repeat(64), url: 'wss://api.glue.one/comm'}))}`;
+  const runtime = new RuntimeController(backend({
+    createPairingInvitation: async () => inviteUrl,
+    projectPeers: async () => peers,
+    subscribePeers: listener => { onPeersChanged = listener; return () => { onPeersChanged = undefined; }; },
+    subscribePairingSuccess: listener => { onPaired = listener; return () => { onPaired = undefined; }; },
+  }));
+  await runtime.start();
+  assert.deepEqual(runtime.getSnapshot().peers, []);
+
+  await runtime.createPairingInvitation();
+  peers = [{id: '1'.repeat(64), name: 'iPhone', connected: true}];
+  onPaired?.(token);
+  await flush();
+  assert.equal(runtime.getSnapshot().pairingConnected, true);
+  assert.deepEqual(runtime.getSnapshot().peers, peers);
+
+  // Closing the pairing modal must retain the paired/connected peer state.
+  runtime.closePairing();
+  assert.equal(runtime.getSnapshot().pairingConnected, false);
+  assert.deepEqual(runtime.getSnapshot().peers, peers);
+
+  // Subsequent connection transitions update peer status feed-forward.
+  peers = [{id: '1'.repeat(64), name: 'iPhone', connected: false}];
+  onPeersChanged?.();
+  await flush();
+  assert.deepEqual(runtime.getSnapshot().peers, peers);
+
+  await runtime.dispose();
+});
