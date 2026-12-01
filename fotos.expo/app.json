@@ -11,7 +11,10 @@
       "supportsTablet": true,
       "bundleIdentifier": "one.fotos",
       "appleTeamId": "26W8AC52QS",
-      "buildNumber": "2026120102",
+      "buildNumber": "2026120103",
+      "associatedDomains": [
+        "applinks:fotos.one"
+      ],
       "infoPlist": {
         "NSBonjourServices": [
           "_one-refinio._udp"
@@ -28,7 +31,18 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "fotos.android",
-      "permissions": ["android.permission.CHANGE_WIFI_MULTICAST_STATE"]
+      "permissions": ["android.permission.CHANGE_WIFI_MULTICAST_STATE", "android.permission.CAMERA"],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            { "scheme": "https", "host": "fotos.one", "pathPrefix": "/invites/" },
+            { "scheme": "https", "host": "fotos.one", "pathPrefix": "/app/invites/" }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -51,6 +65,12 @@
         {
           "photosPermission": "Allow $(PRODUCT_NAME) to access your photo library so fotos can reference originals by content hash and reuse trusted analysis across devices.",
           "savePhotosPermission": "Allow $(PRODUCT_NAME) to save photos you export to Apple Photos."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow $(PRODUCT_NAME) to access your camera to scan device pairing QR codes."
         }
       ],
       "@refinio/media.expo/app.plugin.cjs",

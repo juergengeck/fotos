@@ -9,7 +9,10 @@ import type {
 } from '../services/FotosMediaLibrarySync';
 import type { FotosSharedFileImportSummary } from '../services/FotosMediaLibrarySync';
 import type { FotosShareInboxStatus } from '../services/FotosShareInbox';
-import type { FotosLibraryAutoSyncSnapshot } from '../services/FotosLibraryAutoSync';
+import {
+  getFotosLibraryAutoSync,
+  type FotosLibraryAutoSyncSnapshot,
+} from '../services/FotosLibraryAutoSync';
 import { useFotosLibraryAutoSyncStatus } from '../hooks/useFotosLibraryAutoSync';
 import { useFotosShareInboxAutoDrainStatus } from '../hooks/useFotosShareInboxAutoDrain';
 import { useFotosRuntime } from '../../src/hooks/use-fotos-runtime';
@@ -103,7 +106,7 @@ export function derivePhotoLibraryDisplayStatus({
     };
   }
 
-  if (lastSync) {
+  if (lastSync && librarySync.discoveredCount === 0) {
     return {
       access,
       synced: `${lastSync.syncedCount} of ${lastSync.requestedCount}`,
@@ -112,7 +115,7 @@ export function derivePhotoLibraryDisplayStatus({
     };
   }
 
-  if (isLibraryBusy && !effectiveSync) {
+  if (isLibraryBusy && !effectiveSync && librarySync.discoveredCount === 0) {
     return {
       access,
       synced: 'Starting...',
@@ -121,12 +124,16 @@ export function derivePhotoLibraryDisplayStatus({
     };
   }
 
-  const total = Math.max(librarySync.discoveredCount, librarySync.lastSummary?.requestedCount ?? 0);
+  const total = Math.max(librarySync.discoveredCount, effectiveSync?.requestedCount ?? 0);
   const syncedCount = librarySync.processedCount > 0
     ? Math.max(0, librarySync.processedCount - librarySync.deferredCount - librarySync.skippedCount)
-    : (librarySync.lastSummary?.syncedCount ?? librarySync.syncedCount);
-  const skippedCount = librarySync.lastSummary?.skippedCount ?? librarySync.skippedCount;
-  const deferredCount = librarySync.lastSummary?.deferredAssets.length ?? librarySync.deferredCount;
+    : (effectiveSync?.syncedCount ?? librarySync.syncedCount);
+  const skippedCount = librarySync.processedCount > 0
+    ? librarySync.skippedCount
+    : (effectiveSync?.skippedCount ?? librarySync.skippedCount);
+  const deferredCount = librarySync.processedCount > 0
+    ? librarySync.deferredCount
+    : (effectiveSync?.deferredAssets.length ?? librarySync.deferredCount);
 
   return {
     access,
@@ -195,10 +202,12 @@ export function FotosSyncControls() {
     setSyncing(true);
     try {
       const result = await model.syncPhotoLibrary({
+        mode: 'auto',
         requestPermission: true,
         onProgress: setManualProgress,
       });
       setLastSync(result);
+      await getFotosLibraryAutoSync(model).refreshPersistedStatus();
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -258,6 +267,7 @@ export function FotosSyncControls() {
         skippedCount: syncResult.skippedCount + missingIdIssues.length,
         issues: [...syncResult.issues, ...missingIdIssues],
       });
+      await getFotosLibraryAutoSync(model).refreshPersistedStatus();
       await refreshShareInboxStatus();
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : String(error));
@@ -271,6 +281,7 @@ export function FotosSyncControls() {
     setSyncing(true);
     try {
       setLastSync(await model.syncPhotoLibraryAssetsById(assetIds, true));
+      await getFotosLibraryAutoSync(model).refreshPersistedStatus();
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : String(error));
     } finally {

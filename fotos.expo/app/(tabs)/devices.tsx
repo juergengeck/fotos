@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionSheetIOS,
   ActivityIndicator,
@@ -15,9 +15,11 @@ import {
   useColorScheme,
 } from 'react-native';
 import {
+  Camera,
   ChevronDown,
   ChevronUp,
   Globe,
+  Images,
   Laptop,
   Monitor,
   Plus,
@@ -27,9 +29,11 @@ import {
   Trash2,
   Tv,
 } from 'lucide-react-native';
+import { useNavigation, useRouter } from 'expo-router';
 import type { ManagedDeviceSummary } from '@refinio/ui.core/types/devices';
 import { SettingsRegistry } from '@refinio/settings.core';
 import { useModel } from '../../ios-ui';
+import { FotosQrScannerModal } from '../../ios-ui/components/FotosQrScannerModal';
 import { useDevices, type TrustLevel } from '../../ios-ui/hooks/useDevices';
 import { useInstances } from '../../ios-ui/hooks/useInstances';
 import {
@@ -38,6 +42,10 @@ import {
   toggleIomDeviceExpanded,
   type IomDeviceListItem,
 } from '../../ios-ui/services/FotosIomDevicesModel';
+import {
+  formatPairedPeerDisplayName,
+  parseFotosPairingInvitationUrl,
+} from '../../ios-ui/services/FotosPairingInvitation';
 import { useFotosRuntime } from '../../src/hooks/use-fotos-runtime';
 import {
   borderColor,
@@ -206,6 +214,8 @@ function StatusBadge({
 
 export default function DevicesScreen() {
   const isDark = useColorScheme() === 'dark';
+  const navigation = useNavigation();
+  const router = useRouter();
   const model = useModel();
   const { snapshot } = useFotosRuntime();
   const supportsPairing = snapshot.platformCapabilities.supportsPeerPairing;
@@ -224,7 +234,9 @@ export default function DevicesScreen() {
   } = useInstances();
 
   const [registeredDevices, setRegisteredDevices] = useState<ManagedDeviceSummary[]>([]);
+  const [trustedPeers, setTrustedPeers] = useState<Array<{ id: string; name: string }>>([]);
   const [devicesLoading, setDevicesLoading] = useState(Boolean(model.devicesPlan));
+  const [manualRefreshing, setManualRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -232,8 +244,18 @@ export default function DevicesScreen() {
   const [editingDeviceId, setEditingDeviceId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [showInviteForm, setShowInviteForm] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [invitationUrl, setInvitationUrl] = useState('');
   const generationRef = useRef(0);
+
+  const loadTrustedPeers = useCallback(async () => {
+    try {
+      const next = await model.listTrustedFotosPeers();
+      setTrustedPeers(next);
+    } catch {
+      // Non-fatal; trusted peer list refreshes once contacts settle.
+    }
+  }, [model]);
 
   const loadDevices = useCallback(async () => {
     const devicesPlan = model.devicesPlan;
@@ -278,19 +300,39 @@ export default function DevicesScreen() {
     };
   }, [model.devicesPlan, loadDevices]);
 
+  useEffect(() => {
+    void loadTrustedPeers();
+    const stopContacts = model.onContactsChanged(() => {
+      void loadTrustedPeers();
+    });
+    const stopConnections = model.onConnectionsChanged(() => {
+      void loadTrustedPeers();
+    });
+    return () => {
+      stopContacts();
+      stopConnections();
+    };
+  }, [loadTrustedPeers, model]);
+
   const iomDevices = useMemo(
     () => buildIomDeviceList(registeredDevices, myInstances, localInstance),
     [registeredDevices, myInstances, localInstance],
   );
 
   const handleRefresh = useCallback(async () => {
-    const tasks: Array<Promise<unknown>> = [loadDevices(), refreshInstances()];
-    if (snapshot.discoveryEnabled && snapshot.platformCapabilities.supportsLocalNetworkDiscovery) {
-      tasks.push(startDiscovery());
+    setManualRefreshing(true);
+    try {
+      const tasks: Array<Promise<unknown>> = [loadDevices(), loadTrustedPeers(), refreshInstances()];
+      if (snapshot.discoveryEnabled && snapshot.platformCapabilities.supportsLocalNetworkDiscovery) {
+        tasks.push(startDiscovery());
+      }
+      await Promise.allSettled(tasks);
+    } finally {
+      setManualRefreshing(false);
     }
-    await Promise.allSettled(tasks);
   }, [
     loadDevices,
+    loadTrustedPeers,
     refreshInstances,
     snapshot.discoveryEnabled,
     snapshot.platformCapabilities.supportsLocalNetworkDiscovery,
@@ -323,9 +365,20 @@ export default function DevicesScreen() {
   };
 
   const handlePairInvitation = () => {
-    const connectionPlan = model.connectionPlan;
     const trimmed = invitationUrl.trim();
-    if (!connectionPlan?.acceptPairingInvitation || !trimmed) return;
+    if (!trimmed) return;
+    const parsed = parseFotosPairingInvitationUrl(trimmed);
+    if (parsed) {
+      setInvitationUrl('');
+      setShowInviteForm(false);
+      router.push({
+        pathname: '/pair-device',
+        params: { invitationUrl: parsed.invitationUrl },
+      });
+      return;
+    }
+    const connectionPlan = model.connectionPlan;
+    if (!connectionPlan?.acceptPairingInvitation) return;
     void runAction(async () => {
       const result = await connectionPlan.acceptPairingInvitation!({ invitationUrl: trimmed });
       if (!result.success) {
@@ -333,6 +386,7 @@ export default function DevicesScreen() {
       }
       setInvitationUrl('');
       setShowInviteForm(false);
+      await loadTrustedPeers();
     });
   };
 
@@ -412,6 +466,39 @@ export default function DevicesScreen() {
   };
 
   const isLoading = devicesLoading || instancesLoading;
+  const showHeaderSpinner = isScanning || isLoading || manualRefreshing;
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerTitle: ({
+        children,
+        allowFontScaling,
+      }: {
+        children: string;
+        allowFontScaling?: boolean;
+      }) => (
+        <View style={styles.headerTitleRow}>
+          {Platform.OS === 'ios' ? <View style={styles.headerSpinnerSlot} /> : null}
+          <Text
+            numberOfLines={1}
+            allowFontScaling={allowFontScaling}
+            style={[styles.headerTitleText, { color: textColor(isDark) }]}
+          >
+            {children}
+          </Text>
+          <View style={styles.headerSpinnerSlot}>
+            {showHeaderSpinner ? (
+              <ActivityIndicator
+                size="small"
+                color={mutedTextColor(isDark)}
+                accessibilityLabel="Scanning for devices"
+              />
+            ) : null}
+          </View>
+        </View>
+      ),
+    });
+  }, [isDark, navigation, showHeaderSpinner]);
 
   return (
     <ScrollView
@@ -420,7 +507,7 @@ export default function DevicesScreen() {
       contentContainerStyle={styles.content}
       refreshControl={
         <RefreshControl
-          refreshing={isScanning || isLoading}
+          refreshing={manualRefreshing}
           onRefresh={() => void handleRefresh()}
         />
       }
@@ -717,18 +804,39 @@ export default function DevicesScreen() {
 
       {model.connectionPlan ? (
         <View style={{ gap: 10 }}>
+          {model.connectionPlan.acceptPairingInvitation ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => setScannerOpen(true)}
+              style={[
+                styles.primaryButton,
+                { backgroundColor: palette.accent, opacity: busy ? 0.6 : 1 },
+              ]}
+            >
+              <Camera size={16} color="#ffffff" />
+              <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '700' }}>
+                Scan QR code
+              </Text>
+            </Pressable>
+          ) : null}
+
           <View style={styles.actionRow}>
             <Pressable
               accessibilityRole="button"
               disabled={busy}
               onPress={handleAddDevice}
               style={[
-                styles.primaryButton,
-                { backgroundColor: palette.accent, opacity: busy ? 0.6 : 1 },
+                styles.secondaryButton,
+                {
+                  backgroundColor: cardBackground(isDark),
+                  borderColor: borderColor(isDark),
+                  opacity: busy ? 0.6 : 1,
+                },
               ]}
             >
-              <Plus size={16} color="#ffffff" />
-              <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '700' }}>
+              <Plus size={16} color={textColor(isDark)} />
+              <Text style={{ color: textColor(isDark), fontSize: 15, fontWeight: '600' }}>
                 Add device
               </Text>
             </Pressable>
@@ -748,7 +856,7 @@ export default function DevicesScreen() {
               >
                 <QrCode size={16} color={textColor(isDark)} />
                 <Text style={{ color: textColor(isDark), fontSize: 15, fontWeight: '600' }}>
-                  {showInviteForm ? 'Close' : 'Pair invite'}
+                  {showInviteForm ? 'Close' : 'Paste invite'}
                 </Text>
               </Pressable>
             ) : null}
@@ -799,6 +907,62 @@ export default function DevicesScreen() {
               </Pressable>
             </View>
           ) : null}
+        </View>
+      ) : null}
+
+      {trustedPeers.length > 0 ? (
+        <View style={{ gap: 10 }}>
+          <Text style={[styles.sectionHeader, { color: mutedTextColor(isDark) }]}>
+            PAIRED TVS &amp; SHARING PEERS ({trustedPeers.length})
+          </Text>
+          {trustedPeers.map((peer) => {
+            const displayName = formatPairedPeerDisplayName(peer.name, peer.id);
+            return (
+              <View
+                key={peer.id}
+                style={[
+                  styles.card,
+                  { backgroundColor: cardBackground(isDark), borderColor: borderColor(isDark) },
+                ]}
+              >
+                <View style={styles.peerRow}>
+                  <View style={[styles.deviceIcon, { backgroundColor: mutedCardBackground(isDark) }]}>
+                    <Tv size={18} color={palette.accent} />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text numberOfLines={1} style={{ color: textColor(isDark), fontSize: 15, fontWeight: '700' }}>
+                      {displayName}
+                    </Text>
+                    <Text style={{ color: mutedTextColor(isDark), fontSize: 13 }}>
+                      Trusted peer · Share photo collections
+                    </Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/pair-device',
+                        params: { peerId: peer.id, peerName: displayName },
+                      })
+                    }
+                    style={[
+                      styles.smallButton,
+                      {
+                        backgroundColor: palette.accentSoft,
+                        flexDirection: 'row',
+                        gap: 6,
+                      },
+                    ]}
+                  >
+                    <Images size={14} color={palette.accentStrong} />
+                    <Text style={{ color: palette.accentStrong, fontSize: 13, fontWeight: '700' }}>
+                      Collections
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })}
         </View>
       ) : null}
 
@@ -861,11 +1025,37 @@ export default function DevicesScreen() {
           ))}
         </View>
       ) : null}
+      <FotosQrScannerModal
+        visible={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onScanned={(scannedUrl) => {
+          setScannerOpen(false);
+          router.push({
+            pathname: '/pair-device',
+            params: { invitationUrl: scannedUrl },
+          });
+        }}
+      />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerTitleText: {
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  headerSpinnerSlot: {
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   content: {
     padding: 16,
     gap: 16,
@@ -947,7 +1137,6 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   primaryButton: {
-    flex: 1,
     minHeight: 46,
     borderRadius: 16,
     flexDirection: 'row',
@@ -979,5 +1168,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.6,
     paddingHorizontal: 4,
+  },
+  peerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
 });

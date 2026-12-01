@@ -20,10 +20,10 @@ const mocks = vi.hoisted(() => ({
     retainFailed: vi.fn(),
     access: vi.fn(async () => []), objects: new Map<string, any>(),
     asset: vi.fn<(id: string) => Promise<FotosPhotoKitAsset>>(),
-    inspect: vi.fn(), inspectLocalFile: vi.fn(), thumbnail: vi.fn(), originalFile: vi.fn(), listAssets: vi.fn(), releaseCursor: vi.fn(),
+    inspect: vi.fn(), inspectLocalFile: vi.fn(), thumbnail: vi.fn(), preview: vi.fn(), originalFile: vi.fn(), listAssets: vi.fn(), releaseCursor: vi.fn(),
     permissions: vi.fn(),
     listAlbums: vi.fn(), listAlbumMembers: vi.fn(),
-    read: vi.fn<(uri: string) => Promise<Uint8Array>>(), remove: vi.fn(), thumbnailDimensions: vi.fn(),
+    read: vi.fn<(uri: string) => Promise<Uint8Array>>(), remove: vi.fn(), thumbnailDimensions: vi.fn(), previewDimensions: vi.fn(), readBlob: vi.fn(),
     nativeOriginal: vi.fn<() => Uint8Array>(), unsubscribe: vi.fn(),
     listener: undefined as undefined | ((change: FotosPhotoKitChange) => void),
 }));
@@ -42,7 +42,7 @@ vi.mock('expo-file-system', () => ({
 vi.mock('./FotosPhotoKit', () => ({getFotosPhotoKit: () => ({
     inspectOriginal: mocks.inspect,
     ...(mocks.inspectLocalFile.getMockImplementation() ? {inspectLocalFile: mocks.inspectLocalFile} : {}),
-    thumbnailFile: mocks.thumbnail, originalFile: mocks.originalFile,
+    thumbnailFile: mocks.thumbnail, previewFile: mocks.preview, originalFile: mocks.originalFile,
     listAssets: mocks.listAssets, listAlbums: mocks.listAlbums, listAlbumMembers: mocks.listAlbumMembers,
     releaseCursor: mocks.releaseCursor,
     addListener: (_name: string, listener: (change: FotosPhotoKitChange) => void) => {
@@ -51,7 +51,7 @@ vi.mock('./FotosPhotoKit', () => ({getFotosPhotoKit: () => ({
     },
 })}));
 vi.mock('expo-media-library', () => ({getPermissionsAsync: mocks.permissions}));
-vi.mock('@refinio/one.core/lib/storage-blob.js', () => ({storeArrayBufferAsBlob: mocks.blob}));
+vi.mock('@refinio/one.core/lib/storage-blob.js', () => ({storeArrayBufferAsBlob: mocks.blob, readBlobAsArrayBuffer: mocks.readBlob}));
 vi.mock('@refinio/one.core/lib/storage-content-arrivals.js', () => ({dispatchContentArrival: mocks.dispatchArrival}));
 vi.mock('@refinio/one.core-expo/system/storage-streams', () => ({importFileAsBlob: mocks.importBlob}));
 vi.mock('@refinio/one.core/lib/storage-unversioned-objects.js', () => ({getObject: async (hash: string) => mocks.objects.get(hash)}));
@@ -76,7 +76,9 @@ vi.mock('@refinio/fotos.core', async importOriginal => ({
     },
 }));
 vi.mock('@refinio/fotos.core/filesystem', () => ({FOTOS_THUMBNAIL_MAX_EDGE: 512,
-    readFotosThumbnailDimensions: mocks.thumbnailDimensions}));
+    FOTOS_PREVIEW_MAX_EDGE: 1920, FOTOS_PREVIEW_MAX_BYTES: 2 * 1024 * 1024,
+    readFotosThumbnailDimensions: mocks.thumbnailDimensions,
+    readFotosPreviewDimensions: mocks.previewDimensions}));
 // Exercise the real @refinio/source.media DAG functions (Source, SourceEntry, Book) against the fixture store.
 vi.mock('./FotosShareInbox', () => ({
     readFotosShareInboxBatches: mocks.batches,
@@ -86,6 +88,7 @@ vi.mock('./FotosShareInbox', () => ({
 }));
 vi.mock('./FotosMobileCollectionShare', () => ({shareFotosMobileCollection: vi.fn()}));
 import {FotosMediaLibrarySync} from './FotosMediaLibrarySync';
+import {shareFotosMobileCollection} from './FotosMobileCollectionShare';
 function idOf(obj: any): string {
     if (obj.$type$ === 'FotosEntry') return `entry:${obj.contentHash}`;
     if (obj.$type$ === 'FotosCollection') return createHash('sha256').update(`collection:${obj.id}`).digest('hex');
@@ -138,6 +141,9 @@ beforeEach(() => {
     });
     mocks.read.mockImplementation(async uri => uri === 'file:///thumbnail.jpg' ? JPEG : Uint8Array.of(1, 2, 3, 4));
     mocks.thumbnail.mockResolvedValue('file:///thumbnail.jpg');
+    mocks.preview.mockResolvedValue('file:///preview.jpg');
+    mocks.previewDimensions.mockReturnValue({width: 1920, height: 1080});
+    mocks.readBlob.mockResolvedValue(JPEG);
     mocks.originalFile.mockResolvedValue('file:///temporary-original.jpg');
     mocks.thumbnailDimensions.mockReturnValue({width: 1, height: 1});
     mocks.listAssets.mockResolvedValue({assets: []});
@@ -750,5 +756,247 @@ describe('Expo reference-first media acquisition', () => {
         const finished = await service.syncLibrary({batchSize: 2});
         expect(finished).toMatchObject({syncedCount: 1});
         await vi.waitFor(() => expect(mocks.inspect).toHaveBeenCalledWith('asset-live', false, 512));
+    });
+    it('persists skipped gallery items and partial backfill progress in ONE across cold restarts', async () => {
+        const libraryAssets: FotosPhotoKitAsset[] = [
+            asset('asset-1', {filename: 'ok-1.jpg', creationTime: 4000, modificationTime: 1000}),
+            asset('asset-2', {filename: 'icloud.jpg', creationTime: 3000, modificationTime: 2000}),
+            asset('asset-3', {filename: 'broken.jpg', creationTime: 2000, modificationTime: 3000}),
+            asset('asset-4', {filename: 'ok-2.jpg', creationTime: 1000, modificationTime: 4000}),
+        ];
+        mocks.listAssets.mockResolvedValue({assets: libraryAssets, nextOffset: undefined});
+        mocks.inspect.mockImplementation(async (id: string) => {
+            if (id === 'asset-2') {
+                return {status: 'icloud-deferred', asset: libraryAssets[1]};
+            }
+            if (id === 'asset-3') {
+                throw new Error('The Photos asset has no unmodified original photo or video resource');
+            }
+            const target = libraryAssets.find(item => item.id === id)!;
+            return {
+                status: 'available',
+                contentHash: `${id.replace(/\D/g, '').padStart(1, '1')}`.repeat(64).slice(0, 64),
+                byteSize: 4,
+                thumbnailUri: 'file:///tmp/thumb.jpg',
+                asset: target,
+            };
+        });
+
+        // Session 1: processes 3 of 4 assets (1 synced, 1 deferred, 1 skipped), then cancels before asset-4.
+        const shared = fixture();
+        let cancelAfterThree = false;
+        const pass1 = await shared.service.syncLibrary({
+            mode: 'auto',
+            batchSize: 4,
+            isCancelled: () => cancelAfterThree,
+            onProgress: value => {
+                if (value.processedCount >= 3) cancelAfterThree = true;
+            },
+        });
+        expect(pass1).toMatchObject({
+            permissionGranted: true,
+            requestedCount: 4,
+            syncedCount: 1,
+            skippedCount: 1,
+            cancelled: true,
+        });
+        expect(pass1.deferredAssets).toHaveLength(1);
+        expect(mocks.listAlbums).not.toHaveBeenCalled();
+
+        // Session 2 (cold restart): hydrates exact persisted counts from ONE before syncing.
+        mocks.inspect.mockClear();
+        const restarted = new FotosMediaLibrarySync(shared.deps);
+        expect(await restarted.getPersistedLibrarySyncStatus()).toEqual({
+            discoveredCount: 4,
+            processedCount: 3,
+            syncedCount: 1,
+            deferredCount: 1,
+            skippedCount: 1,
+        });
+
+        const resumedProgress: Array<{
+            discoveredCount: number;
+            processedCount: number;
+            syncedCount: number;
+            deferredCount: number;
+            skippedCount: number;
+        }> = [];
+        const pass2 = await restarted.syncLibrary({
+            mode: 'auto',
+            batchSize: 4,
+            onProgress: value => resumedProgress.push({...value}),
+        });
+        expect(pass2).toMatchObject({permissionGranted: true, requestedCount: 1, syncedCount: 1, skippedCount: 0});
+        // Only the remaining asset-4 should be inspected; synced/deferred/skipped items stay handled in ONE.
+        expect(mocks.inspect).toHaveBeenCalledTimes(1);
+        expect(mocks.inspect).toHaveBeenCalledWith('asset-4', false, 512);
+        expect(resumedProgress[0]).toEqual({
+            discoveredCount: 4,
+            processedCount: 3,
+            syncedCount: 1,
+            deferredCount: 1,
+            skippedCount: 1,
+        });
+        expect(resumedProgress.at(-1)).toEqual({
+            discoveredCount: 4,
+            processedCount: 4,
+            syncedCount: 2,
+            deferredCount: 1,
+            skippedCount: 1,
+        });
+
+        // Session 3 (cold restart after completion): new asset at head uses incremental mode with cumulative progress.
+        const newestAsset = asset('asset-5', {filename: 'new.jpg', creationTime: 5000, modificationTime: 5000});
+        mocks.listAssets.mockResolvedValue({assets: [newestAsset, ...libraryAssets], nextOffset: undefined});
+        mocks.inspect.mockClear();
+        mocks.inspect.mockImplementation(async (id: string) => ({
+            status: 'available',
+            contentHash: '5'.repeat(64),
+            byteSize: 4,
+            thumbnailUri: 'file:///tmp/thumb.jpg',
+            asset: id === 'asset-5' ? newestAsset : libraryAssets[0],
+        }));
+        const restarted3 = new FotosMediaLibrarySync(shared.deps);
+        const persistedBeforeHead = await restarted3.getPersistedLibrarySyncStatus();
+        expect(persistedBeforeHead).toMatchObject({
+            discoveredCount: 4,
+            processedCount: 4,
+            syncedCount: 2,
+            deferredCount: 1,
+            skippedCount: 1,
+        });
+        expect(typeof persistedBeforeHead.completedAt).toBe('number');
+
+        const incrementalProgress: Array<{
+            discoveredCount: number;
+            processedCount: number;
+            syncedCount: number;
+            deferredCount: number;
+            skippedCount: number;
+        }> = [];
+        const pass3 = await restarted3.syncLibrary({
+            mode: 'auto',
+            onProgress: value => incrementalProgress.push({...value}),
+        });
+        expect(pass3).toMatchObject({requestedCount: 1, syncedCount: 1, skippedCount: 0});
+        expect(incrementalProgress.at(-1)).toEqual({
+            discoveredCount: 5,
+            processedCount: 5,
+            syncedCount: 3,
+            deferredCount: 1,
+            skippedCount: 1,
+        });
+        expect(await restarted3.getPersistedLibrarySyncStatus()).toMatchObject({
+            discoveredCount: 5,
+            processedCount: 5,
+            syncedCount: 3,
+            deferredCount: 1,
+            skippedCount: 1,
+        });
+    });
+});
+describe('TV-HD collection preview variants', () => {
+    async function syncPhotoCollection(name = 'Trip') {
+        mocks.read.mockImplementation(async uri =>
+            uri === 'file:///thumbnail.jpg' || uri === 'file:///preview.jpg' ? JPEG : Uint8Array.of(1, 2, 3, 4));
+        const {service, stored, writes, deps} = fixture();
+        expect(await service.syncAssetIds(['asset-1'])).toMatchObject({syncedCount: 1});
+        const {collection} = await service.addPhotosToCollection([CONTENT], {name});
+        mocks.blob.mockClear();
+        mocks.preview.mockClear();
+        mocks.remove.mockClear();
+        return {service, stored, writes, deps, collection};
+    }
+
+    it('generates a 1920px preview once per collection photo and reports progress', async () => {
+        const {service, stored, writes, collection} = await syncPhotoCollection();
+        const progress: Array<{collectionId: string; processedCount: number; totalCount: number}> = [];
+        const summary = await service.ensureCollectionPreviewVariants(collection.id,
+            {onProgress: value => progress.push({...value})});
+        expect(summary).toEqual({collectionId: collection.id, totalCount: 1, generatedCount: 1, skippedCount: 0});
+        expect(mocks.preview).toHaveBeenCalledExactlyOnceWith('asset-1', 1920, false);
+        expect(mocks.blob).toHaveBeenCalledExactlyOnceWith(JPEG);
+        const preview = writes.find(obj => obj.role === 'preview');
+        expect(preview).toMatchObject({blob: 'stored-blob', mime: 'image/jpeg', width: 1920, height: 1080,
+            family: `entry:${CONTENT}`, derivedFrom: `variant:${CONTENT}:original`});
+        expect(stored.get(`entry:${CONTENT}`).variants.size).toBe(3);
+        expect(progress).toEqual([{collectionId: collection.id, processedCount: 1, totalCount: 1}]);
+        expect(mocks.remove).toHaveBeenCalledWith('file:///preview.jpg');
+    });
+
+    it('reuses the stored preview on re-share without regenerating bytes', async () => {
+        const {service, stored, writes, collection} = await syncPhotoCollection();
+        expect(await service.ensureCollectionPreviewVariants(collection.id)).toMatchObject({generatedCount: 1, skippedCount: 0});
+        const writeCount = writes.length;
+        mocks.preview.mockClear();
+        mocks.blob.mockClear();
+        mocks.remove.mockClear();
+        expect(await service.ensureCollectionPreviewVariants(collection.id)).toMatchObject(
+            {totalCount: 1, generatedCount: 0, skippedCount: 1});
+        expect(mocks.preview).not.toHaveBeenCalled();
+        expect(mocks.blob).not.toHaveBeenCalled();
+        expect(writes).toHaveLength(writeCount);
+        expect(stored.get(`entry:${CONTENT}`).variants.size).toBe(3);
+    });
+
+    it('prepares previews before publishing a collection share', async () => {
+        const {service, stored, collection} = await syncPhotoCollection();
+        const peer = 'b'.repeat(64);
+        await service.shareCollectionWithPeer(collection.id, peer, async () => {});
+        expect(mocks.preview).toHaveBeenCalledExactlyOnceWith('asset-1', 1920, false);
+        expect(stored.get(`entry:${CONTENT}`).variants.size).toBe(3);
+        const share = vi.mocked(shareFotosMobileCollection);
+        expect(share).toHaveBeenCalledTimes(1);
+        expect(share.mock.calls[0][0]).toBe(OWNER);
+        expect(share.mock.calls[0][2]).toBe(collection.id);
+        expect(share.mock.calls[0][3]).toBe(peer);
+    });
+
+    it('skips videos gracefully without calling previewFile', async () => {
+        mocks.nativeOriginal.mockReturnValueOnce(Uint8Array.of(7, 7, 7));
+        mocks.asset.mockResolvedValueOnce(
+            asset('video-1', {filename: 'clip.mov', mediaType: 'video', mimeType: 'video/quicktime'}));
+        const {service, writes} = fixture();
+        expect(await service.syncAssetIds(['video-1'])).toMatchObject({syncedCount: 1});
+        const videoHash = createHash('sha256')
+            .update(normalizeImageBytesForContentHash(Uint8Array.of(7, 7, 7))).digest('hex');
+        const {collection} = await service.addPhotosToCollection([videoHash], {name: 'Clips'});
+        mocks.preview.mockClear();
+        mocks.blob.mockClear();
+        const summary = await service.ensureCollectionPreviewVariants(collection.id);
+        expect(summary).toEqual({collectionId: collection.id, totalCount: 1, generatedCount: 0, skippedCount: 1});
+        expect(mocks.preview).not.toHaveBeenCalled();
+        expect(mocks.blob).not.toHaveBeenCalled();
+        expect(writes.some(obj => obj.role === 'preview')).toBe(false);
+    });
+
+    it('deletes the preview temp file when validation fails', async () => {
+        const {service, stored, collection} = await syncPhotoCollection();
+        mocks.previewDimensions.mockImplementationOnce(() => { throw new Error('Invalid JPEG frame'); });
+        const summary = await service.ensureCollectionPreviewVariants(collection.id);
+        expect(summary).toEqual({collectionId: collection.id, totalCount: 1, generatedCount: 0, skippedCount: 1});
+        expect(mocks.remove).toHaveBeenCalledWith('file:///preview.jpg');
+        expect(mocks.blob).not.toHaveBeenCalled();
+        expect(stored.get(`entry:${CONTENT}`).variants.size).toBe(2);
+    });
+
+    it('reuses a small share-inbox original as the TV preview without native export', async () => {
+        mocks.read.mockImplementation(async uri => uri === 'file:///still.jpg' ? JPEG : Uint8Array.of(1, 2, 3, 4));
+        mocks.batches.mockResolvedValue([{
+            manifest: {batchId: 'inbox', createdAt: '2026-11-30T10:00:00Z', items: []},
+            items: [{batchId: 'inbox', fileUri: 'file:///still.jpg', originalName: 'still.jpg', mimeType: 'image/jpeg'}],
+        }]);
+        const {service, stored, writes} = fixture();
+        expect(await service.importPendingSharedInbox()).toMatchObject({syncedCount: 1});
+        const inboxHash = createHash('sha256').update(normalizeImageBytesForContentHash(JPEG)).digest('hex');
+        const {collection} = await service.addPhotosToCollection([inboxHash], {name: 'Inbox'});
+        mocks.preview.mockClear();
+        mocks.blob.mockClear();
+        const summary = await service.ensureCollectionPreviewVariants(collection.id);
+        expect(summary).toEqual({collectionId: collection.id, totalCount: 1, generatedCount: 1, skippedCount: 0});
+        expect(mocks.preview).not.toHaveBeenCalled();
+        expect(mocks.blob).not.toHaveBeenCalled();
+        expect(writes.find(obj => obj.role === 'preview')).toMatchObject({blob: 'stored-blob', mime: 'image/jpeg'});
+        expect(stored.get(`entry:${inboxHash}`).variants.size).toBe(2);
     });
 });

@@ -66,6 +66,8 @@ import {
 } from './services/discovery-settings';
 import {
     FotosMediaLibrarySync,
+    type FotosCollectionPreviewProgress,
+    type FotosPhotoLibraryPersistedStatus,
     type FotosPhotoLibrarySyncOptions,
     type FotosSharedFileImportSummary,
     type FotosPhotoLibrarySyncSummary,
@@ -709,6 +711,15 @@ export default class Model {
         return this._fotosMediaLibrarySync;
     }
 
+    async getPersistedPhotoLibrarySyncStatus(): Promise<FotosPhotoLibraryPersistedStatus | null> {
+        const service = this.fotosMediaLibrarySync;
+        if (!service) {
+            return null;
+        }
+
+        return service.getPersistedLibrarySyncStatus();
+    }
+
     async syncPhotoLibrary(options?: FotosPhotoLibrarySyncOptions): Promise<FotosPhotoLibrarySyncSummary> {
         const service = this.fotosMediaLibrarySync;
         if (!service) {
@@ -782,14 +793,30 @@ export default class Model {
         return [...peers.values()].sort((a, b) => a.name.localeCompare(b.name));
     }
 
-    async shareFotosCollection(collectionId: string, peerId: string): Promise<void> {
+    async shareFotosCollection(
+        collectionId: string,
+        peerId: string,
+        onProgress?: (progress: FotosCollectionPreviewProgress) => void,
+    ): Promise<void> {
         const service = this.fotosMediaLibrarySync;
         if (!service) throw new Error('Your Fotos library is unavailable.');
         await service.shareCollectionWithPeer(collectionId, peerId, async () => {
             if (!(await this.listTrustedFotosPeers()).some(peer => peer.id === peerId)) {
                 throw new Error('This peer is no longer trusted to sync.');
             }
-        });
+        }, onProgress ? {onProgress} : undefined);
+    }
+
+    async listSharedFotosCollectionsForPeer(collectionIds: readonly string[], peerId: string): Promise<Set<string>> {
+        const service = this.fotosMediaLibrarySync;
+        if (!service) return new Set();
+        return service.listSharedCollectionIdsForPeer(collectionIds, peerId);
+    }
+
+    async revokeFotosCollectionForPeer(collectionId: string, peerId: string): Promise<void> {
+        const service = this.fotosMediaLibrarySync;
+        if (!service) throw new Error('Your Fotos library is unavailable.');
+        await service.revokeCollectionForPeer(collectionId, peerId);
     }
 
 }

@@ -30,14 +30,33 @@ Checks:
 
 ```sh
 corepack pnpm@9.15.0 typecheck
+corepack pnpm@9.15.0 test
 corepack pnpm@9.15.0 test:auth
-corepack pnpm@9.15.0 exec vitest run ios-ui/fotos-runtime-modules.test.ts ios-ui/fotos-runtime-recipes.test.ts ios-ui/services/FotosMediaLibrarySync.test.ts
 corepack pnpm@9.15.0 exec expo export --platform ios --output-dir /tmp/fotos-expo-export
 ```
 
-Native dependency changes require a fresh Expo prebuild and CocoaPods install
-before an Xcode build. An existing Pods directory can still contain removed
-inference packages.
+Native dependency changes (including `expo-camera` and the `applinks:fotos.one`
+associated-domain / App Links config) require a fresh Expo prebuild and CocoaPods
+install before an Xcode or Android native build. An existing Pods directory can still
+contain removed inference packages.
+
+## Pairing and TV collection selection
+
+Fotos accepts Fire TV and peer pairing invitations (`https://fotos.one/invites/...`,
+`https://fotos.one/app/invites/...`, and `fotosone://invites/...`) through:
+
+- Phone system camera via iOS Universal Links (`applinks:fotos.one`), Android App Links,
+  or the `fotos.one` web handoff button (`fotosone://...`).
+- The in-app QR scanner (`Devices → Scan QR code`, powered by `expo-camera`).
+- Manual paste (`Devices → Paste invite`).
+
+`app/+native-intent.tsx` and the root linking handler in `app/_layout.tsx` preserve the
+invitation `#fragment` (including across cold launch or sign-in) and route to
+`app/pair-device.tsx`. After IoP pairing completes, `/pair-device` immediately opens
+multi-select collection sharing for the paired TV, showing active shares and supporting
+both sharing and per-peer revocation. Paired TVs remain accessible under
+`Devices → Paired TVs & Sharing Peers` to adjust collections later. See
+[Flow 04](../docs/flows/04-fire-tv-qr-collection-sharing.md).
 
 The shared `@refinio/media.expo` package provides intake from Apple Photos and
 Android MediaStore. Native code reads and hashes originals and supplies bounded

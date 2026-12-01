@@ -1,4 +1,5 @@
 import type {
+    FotosPhotoLibraryPersistedStatus,
     FotosPhotoLibrarySyncOptions,
     FotosPhotoLibrarySyncProgress,
     FotosPhotoLibrarySyncSummary,
@@ -8,6 +9,7 @@ export interface FotosLibraryAutoSyncRuntime {
     readonly initialized: boolean;
     readonly ownerId: string | undefined;
     readonly platformCapabilities: {supportsPhotoLibrarySync: boolean};
+    getPersistedPhotoLibrarySyncStatus?(): Promise<FotosPhotoLibraryPersistedStatus | null>;
     syncPhotoLibrary(options?: FotosPhotoLibrarySyncOptions): Promise<FotosPhotoLibrarySyncSummary>;
 }
 
@@ -90,7 +92,11 @@ export class FotosLibraryAutoSyncController {
         this.backgrounded = appState === 'background';
         const enabled = this.isEnabled();
         this.update({enabled});
-        if (!enabled || this.backgrounded) {
+        if (!enabled) {
+            return this.inFlight ?? Promise.resolve();
+        }
+        void this.hydratePersistedStatus(this.generation);
+        if (this.backgrounded) {
             return this.inFlight ?? Promise.resolve();
         }
         // Only start once per owner session (or when resuming an interrupted pass).
@@ -146,6 +152,41 @@ export class FotosLibraryAutoSyncController {
         return this.requestSync();
     }
 
+    /** Refresh snapshot counts directly from persisted ONE state (e.g. after a manual sync). */
+    refreshPersistedStatus(): Promise<void> {
+        return this.hydratePersistedStatus(this.generation);
+    }
+
+    private async hydratePersistedStatus(generation: number): Promise<void> {
+        if (!this.runtime.getPersistedPhotoLibrarySyncStatus || !this.isEnabled()) return;
+        try {
+            const persisted = await this.runtime.getPersistedPhotoLibrarySyncStatus();
+            if (!persisted || generation !== this.generation || !this.isEnabled()) return;
+            if (persisted.discoveredCount === 0 && persisted.processedCount === 0 && persisted.completedAt === undefined) {
+                return;
+            }
+            if (this.snapshot.running) {
+                this.update({
+                    discoveredCount: Math.max(this.snapshot.discoveredCount, persisted.discoveredCount),
+                    processedCount: Math.max(this.snapshot.processedCount, persisted.processedCount),
+                    syncedCount: Math.max(this.snapshot.syncedCount, persisted.syncedCount),
+                    deferredCount: Math.max(this.snapshot.deferredCount, persisted.deferredCount),
+                    skippedCount: Math.max(this.snapshot.skippedCount, persisted.skippedCount),
+                });
+            } else {
+                this.update({
+                    discoveredCount: persisted.discoveredCount,
+                    processedCount: persisted.processedCount,
+                    syncedCount: persisted.syncedCount,
+                    deferredCount: persisted.deferredCount,
+                    skippedCount: persisted.skippedCount,
+                });
+            }
+        } catch (error) {
+            console.warn('[FotosLibraryAutoSync] Failed to hydrate persisted sync status from ONE', error);
+        }
+    }
+
     private isEnabled(): boolean {
         return this.authenticated && this.runtime.initialized && Boolean(this.runtime.ownerId)
             && this.runtime.platformCapabilities.supportsPhotoLibrarySync;
@@ -193,6 +234,10 @@ export class FotosLibraryAutoSyncController {
                 });
             };
             try {
+                if (this.runtime.getPersistedPhotoLibrarySyncStatus) {
+                    await this.hydratePersistedStatus(generation);
+                    if (isStale()) continue;
+                }
                 const summary = await this.runtime.syncPhotoLibrary({
                     mode: 'auto',
                     requestPermission: false,
@@ -203,6 +248,12 @@ export class FotosLibraryAutoSyncController {
                     if (summary.cancelled) {
                         this.needsResume = true;
                     }
+                    const persisted = this.runtime.getPersistedPhotoLibrarySyncStatus
+                        ? await this.runtime.getPersistedPhotoLibrarySyncStatus().catch(() => null)
+                        : null;
+                    const hasPersisted = Boolean(
+                        persisted && (persisted.discoveredCount > 0 || persisted.processedCount > 0 || persisted.completedAt !== undefined),
+                    );
                     const lastError = summary.albumSyncError
                         ?? summary.issues[0]?.reason
                         ?? (summary.skippedCount > 0 ? `${summary.skippedCount} gallery items could not be indexed` : null);
@@ -210,13 +261,21 @@ export class FotosLibraryAutoSyncController {
                     this.update({
                         running: false,
                         permissionGranted: summary.permissionGranted,
-                        ...(summary.requestedCount > 0 || !this.snapshot.discoveredCount ? {
-                            discoveredCount: Math.max(this.snapshot.discoveredCount, summary.requestedCount),
-                            processedCount: Math.max(this.snapshot.processedCount, totalProcessed),
-                        } : {}),
-                        syncedCount: summary.syncedCount,
-                        deferredCount: summary.deferredAssets.length,
-                        skippedCount: summary.skippedCount,
+                        ...(hasPersisted && persisted ? {
+                            discoveredCount: persisted.discoveredCount,
+                            processedCount: persisted.processedCount,
+                            syncedCount: persisted.syncedCount,
+                            deferredCount: persisted.deferredCount,
+                            skippedCount: persisted.skippedCount,
+                        } : {
+                            ...(summary.requestedCount > 0 || !this.snapshot.discoveredCount ? {
+                                discoveredCount: Math.max(this.snapshot.discoveredCount, summary.requestedCount),
+                                processedCount: Math.max(this.snapshot.processedCount, totalProcessed),
+                            } : {}),
+                            syncedCount: summary.syncedCount,
+                            deferredCount: summary.deferredAssets.length,
+                            skippedCount: summary.skippedCount,
+                        }),
                         lastSummary: summary,
                         lastError: summary.permissionGranted ? lastError : null,
                         lastFinishedAt: Date.now(),

@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Stack, useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
 import { Model, ModelProvider, getModel, setGlobalModel } from '../ios-ui';
 import { installCommServerGuard } from '../src/install-commserver-guard';
@@ -19,6 +20,7 @@ import {
   useFotosShareInboxAutoDrainStatus,
 } from '../ios-ui/hooks/useFotosShareInboxAutoDrain';
 import {getFotosShareInboxAutoDrain} from '../ios-ui/services/FotosShareInboxAutoDrain';
+import {parseFotosPairingInvitationUrl} from '../ios-ui/services/FotosPairingInvitation';
 import {isMissingLocalUserError} from '@glueone/auth.core/mobile';
 import {useGlueLogin} from '../ios-ui/hooks/useGlueLogin';
 import {GlueLoginField} from '../ios-ui/components/GlueLoginField';
@@ -368,6 +370,78 @@ function ShareSelectionAutoOpener({ model }: { model: Model }) {
   return null;
 }
 
+function PairingInvitationAutoOpener({
+  pendingInvitation,
+  onConsumed,
+}: {
+  pendingInvitation: { token: string; invitationUrl: string } | null;
+  onConsumed: (token: string) => void;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { invitationUrl: activeInvitationUrl } = useGlobalSearchParams<{ invitationUrl?: string }>();
+
+  useEffect(() => {
+    if (!pendingInvitation) return;
+    onConsumed(pendingInvitation.token);
+
+    const activeParsed = typeof activeInvitationUrl === 'string'
+      ? parseFotosPairingInvitationUrl(activeInvitationUrl)
+      : null;
+    if (pathname === '/pair-device' && activeParsed?.token === pendingInvitation.token) {
+      return;
+    }
+
+    if (pathname === '/pair-device') {
+      router.replace({
+        pathname: '/pair-device',
+        params: { invitationUrl: pendingInvitation.invitationUrl },
+      });
+    } else {
+      router.push({
+        pathname: '/pair-device',
+        params: { invitationUrl: pendingInvitation.invitationUrl },
+      });
+    }
+  }, [activeInvitationUrl, onConsumed, pathname, pendingInvitation, router]);
+
+  return null;
+}
+
+function usePendingPairingInvitation() {
+  const [pending, setPending] = useState<{ token: string; invitationUrl: string } | null>(null);
+  const handledTokensRef = useRef<Set<string>>(new Set());
+
+  const captureUrl = useCallback((rawUrl: string | null | undefined) => {
+    if (!rawUrl) return;
+    const parsed = parseFotosPairingInvitationUrl(rawUrl);
+    if (!parsed || handledTokensRef.current.has(parsed.token)) return;
+    setPending({ token: parsed.token, invitationUrl: parsed.invitationUrl });
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void Linking.getInitialURL().then(url => {
+      if (active) captureUrl(url);
+    }).catch(() => {});
+
+    const subscription = Linking.addEventListener('url', event => {
+      captureUrl(event.url);
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [captureUrl]);
+
+  const markConsumed = useCallback((token: string) => {
+    handledTokensRef.current.add(token);
+    setPending(current => (current?.token === token ? null : current));
+  }, []);
+
+  return { pending, markConsumed };
+}
+
 export default function RootLayout() {
   const {
     model,
@@ -381,6 +455,7 @@ export default function RootLayout() {
     hasLocalInstance,
     loginInFlight,
   } = useAppInit();
+  const { pending: pendingPairing, markConsumed: markPairingConsumed } = usePendingPairingInvitation();
 
   useFotosShareInboxAutoDrain(model, authenticated && !initializing && !error);
   useFotosLibraryAutoSync(model, authenticated && !initializing && !error);
@@ -459,9 +534,14 @@ export default function RootLayout() {
     <ModelProvider model={model}>
       <StatusBar style="auto" />
       <ShareSelectionAutoOpener model={model} />
+      <PairingInvitationAutoOpener
+        pendingInvitation={pendingPairing}
+        onConsumed={markPairingConsumed}
+      />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="share-selection" options={{ headerShown: false }} />
+        <Stack.Screen name="pair-device" options={{ headerShown: false }} />
       </Stack>
     </ModelProvider>
   );

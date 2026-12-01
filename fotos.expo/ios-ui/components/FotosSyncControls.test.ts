@@ -132,4 +132,54 @@ describe('derivePhotoLibraryDisplayStatus', () => {
       }),
     ).toBeNull();
   });
+
+  it('preserves persisted ONE totals instead of showing 0 of 0 after an up-to-date manual Sync Library tap', () => {
+    const status = derivePhotoLibraryDisplayStatus({
+      isLibraryBusy: false,
+      manualProgress: null,
+      lastSync: makeSummary({ requestedCount: 0, syncedCount: 0, skippedCount: 0, deferredAssets: [] }),
+      librarySync: {
+        ...idleAutoSync,
+        running: false,
+        permissionGranted: true,
+        discoveredCount: 4394,
+        processedCount: 4394,
+        syncedCount: 4300,
+        deferredCount: 90,
+        skippedCount: 4,
+      },
+    });
+
+    expect(status).toEqual({
+      access: 'all',
+      synced: '4300 of 4394',
+      skipped: '4',
+      deferredCount: 90,
+    });
+  });
+
+  it('shows hydrated persisted ONE totals instead of Starting... while resuming a sync', () => {
+    const status = derivePhotoLibraryDisplayStatus({
+      isLibraryBusy: true,
+      manualProgress: null,
+      lastSync: null,
+      librarySync: {
+        ...idleAutoSync,
+        running: false,
+        permissionGranted: true,
+        discoveredCount: 4394,
+        processedCount: 1200,
+        syncedCount: 1150,
+        deferredCount: 45,
+        skippedCount: 5,
+      },
+    });
+
+    expect(status).toEqual({
+      access: 'granted',
+      synced: '1150 of 4394',
+      skipped: '5',
+      deferredCount: 45,
+    });
+  });
 });

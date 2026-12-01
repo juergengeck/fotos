@@ -153,4 +153,40 @@ describe('FotosLibraryAutoSyncController', () => {
         await controller.activate('active');
         expect(syncPhotoLibrary).toHaveBeenCalledOnce();
     });
+
+    it('hydrates persisted ONE totals on startup and preserves them across 0-delta incremental passes', async () => {
+        const persisted = {
+            discoveredCount: 4394,
+            processedCount: 4394,
+            syncedCount: 4300,
+            deferredCount: 90,
+            skippedCount: 4,
+            completedAt: 1700000000000,
+        };
+        const getPersistedPhotoLibrarySyncStatus = vi.fn(async () => persisted);
+        const syncPhotoLibrary = vi.fn(async () => makeSummary({
+            requestedCount: 0,
+            syncedCount: 0,
+            skippedCount: 0,
+            syncedEntries: [],
+            deferredAssets: [],
+        }));
+        const controller = new FotosLibraryAutoSyncController(makeRuntime(syncPhotoLibrary, {
+            getPersistedPhotoLibrarySyncStatus,
+        }));
+
+        await controller.activate('active');
+
+        expect(getPersistedPhotoLibrarySyncStatus).toHaveBeenCalled();
+        expect(controller.getSnapshot()).toMatchObject({
+            running: false,
+            permissionGranted: true,
+            discoveredCount: 4394,
+            processedCount: 4394,
+            syncedCount: 4300,
+            deferredCount: 90,
+            skippedCount: 4,
+            lastError: null,
+        });
+    });
 });

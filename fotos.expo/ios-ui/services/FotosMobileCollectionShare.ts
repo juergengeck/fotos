@@ -1,19 +1,33 @@
-import {getOwnedFotosManifestId, projectFotosEntryReferences, type FotosEntry, type FotosManifest} from '@refinio/fotos.core';
-import {grantFotosShareScopeToPerson, createFotosSharePublicationDeps} from '@refinio/fotos.core/share-publication';
-import type {Person} from '@refinio/one.core/lib/recipes.js';
+import {
+    buildFotosShareCertificateId,
+    buildFotosShareManifestId,
+    getOwnedFotosManifestId,
+    isActiveFotosShareCertificate,
+    projectFotosEntryReferences,
+    type FotosEntry,
+    type FotosManifest,
+    type FotosShareCertificate,
+} from '@refinio/fotos.core';
+import {
+    commitFotosShareScope,
+    grantFotosShareScopeToPerson,
+    createFotosSharePublicationDeps,
+} from '@refinio/fotos.core/share-publication';
+import type {IdAccess, Person} from '@refinio/one.core/lib/recipes.js';
 import {getObjectWithType} from '@refinio/one.core/lib/storage-unversioned-objects.js';
+import {getObjectByIdHash} from '@refinio/one.core/lib/storage-versioned-objects.js';
+import {calculateIdHashOfObj} from '@refinio/one.core/lib/util/object.js';
 import type {SHA256Hash, SHA256IdHash} from '@refinio/one.core/lib/util/type-checks.js';
 import {sign} from '@refinio/one.models/lib/misc/Signature.js';
 
 const publicationDeps = createFotosSharePublicationDeps(async (hash, issuer) => (await sign(hash, issuer)).hash);
 
-/** Resolve all collection members within the exact owner root before granting any access. */
-export async function shareFotosMobileCollection(
+async function resolveCollectionEntries(
     owner: SHA256IdHash<Person>,
     owned: FotosManifest,
     collectionId: string,
-    recipient: SHA256IdHash<Person>,
-): Promise<void> {
+    allowEmpty = false,
+): Promise<SHA256Hash<FotosEntry>[]> {
     if (owned.id !== getOwnedFotosManifestId(owner)) throw new Error('Your Fotos library changed.');
     let members: Set<string> | undefined;
     for (const ref of owned.collections ?? []) {
@@ -23,7 +37,10 @@ export async function shareFotosMobileCollection(
             break;
         }
     }
-    if (!members?.size) throw new Error('Choose a collection with photos from your library.');
+    if (!members?.size) {
+        if (allowEmpty) return [];
+        throw new Error('Choose a collection with photos from your library.');
+    }
 
     const references: Array<{hash: SHA256Hash<FotosEntry>; entry: FotosEntry}> = [];
     for (const hash of owned.entries) {
@@ -31,10 +48,86 @@ export async function shareFotosMobileCollection(
         if (members.has(entry.contentHash)) references.push({hash, entry});
     }
     const selected = projectFotosEntryReferences(references);
-    if (selected.length !== members.size) throw new Error('Some collection photos are unavailable in your library.');
+    if (!allowEmpty && selected.length !== members.size) {
+        throw new Error('Some collection photos are unavailable in your library.');
+    }
+    return selected.map(({hash}) => hash as SHA256Hash<FotosEntry>);
+}
 
+/** Resolve all collection members within the exact owner root before granting any access. */
+export async function shareFotosMobileCollection(
+    owner: SHA256IdHash<Person>,
+    owned: FotosManifest,
+    collectionId: string,
+    recipient: SHA256IdHash<Person>,
+): Promise<void> {
+    const entryHashes = await resolveCollectionEntries(owner, owned, collectionId, false);
     await grantFotosShareScopeToPerson({
         issuer: owner, scope: {kind: 'collection', id: collectionId}, recipient,
-        entryHashes: selected.map(({hash}) => hash as SHA256Hash<FotosEntry>),
+        entryHashes,
+    }, publicationDeps);
+}
+
+/** Return the subset of collection IDs currently actively shared by `owner` with `recipient`. */
+export async function listFotosCollectionIdsSharedWithPeer(
+    owner: SHA256IdHash<Person>,
+    collectionIds: readonly string[],
+    recipient: SHA256IdHash<Person>,
+): Promise<Set<string>> {
+    const shared = new Set<string>();
+    for (const collectionId of collectionIds) {
+        const id = buildFotosShareCertificateId(String(owner), String(recipient), {
+            kind: 'collection',
+            id: collectionId,
+        });
+        try {
+            const idHash = await calculateIdHashOfObj({$type$: 'FotosShareCertificate', id});
+            const stored = await getObjectByIdHash(idHash as SHA256IdHash<FotosShareCertificate>);
+            if (
+                stored?.obj?.$type$ === 'FotosShareCertificate'
+                && isActiveFotosShareCertificate(stored.obj)
+            ) {
+                shared.add(collectionId);
+            }
+        } catch {
+            // No certificate yet for this collection/recipient pair.
+        }
+    }
+    return shared;
+}
+
+/** Revoke one peer's access to a collection while preserving other direct recipients. */
+export async function revokeFotosMobileCollectionForPeer(
+    owner: SHA256IdHash<Person>,
+    owned: FotosManifest,
+    collectionId: string,
+    recipient: SHA256IdHash<Person>,
+    reason = 'Collection removed from shared device',
+): Promise<void> {
+    const entryHashes = await resolveCollectionEntries(owner, owned, collectionId, true);
+    const scope = {kind: 'collection' as const, id: collectionId};
+    const manifestId = buildFotosShareManifestId(String(owner), scope);
+    let existingPersons: string[] = [];
+    try {
+        const manifestIdHash = await calculateIdHashOfObj({$type$: 'FotosShareManifest', id: manifestId});
+        const idAccessIdHash = await calculateIdHashOfObj({$type$: 'IdAccess', id: manifestIdHash});
+        const idAccess = await getObjectByIdHash(idAccessIdHash as SHA256IdHash<IdAccess>);
+        if (idAccess?.obj?.$type$ === 'IdAccess' && Array.isArray(idAccess.obj.person)) {
+            existingPersons = idAccess.obj.person.map(String);
+        }
+    } catch {
+        // No IdAccess found; revoking solely this recipient is safe.
+    }
+
+    const previousPersonIds = Array.from(new Set([...existingPersons, String(recipient)]));
+    const nextPersonIds = previousPersonIds.filter(personId => personId !== String(recipient));
+
+    await commitFotosShareScope({
+        issuer: owner,
+        scope,
+        previousPersonIds,
+        nextPersonIds,
+        entryHashes,
+        revocationReason: reason,
     }, publicationDeps);
 }
