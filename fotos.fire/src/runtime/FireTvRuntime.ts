@@ -50,6 +50,7 @@ class NativeFireTvBackend implements FireTvBackend {
   private secretsPlan?: SecretsPlan;
   private devicesPlan?: DevicesPlan;
   private keyMismatchHandler?: (request: FireTvKeyMismatchRequest) => Promise<boolean>;
+  private pairingTrustCleanup?: () => void;
   private readonly cacheDirectory = new Directory(Paths.cache, 'fotos.fire.media');
   private readonly photoBlobs = new Map<string, Set<string>>();
   private readonly cache = new BlobMediaCache({
@@ -142,6 +143,11 @@ class NativeFireTvBackend implements FireTvBackend {
     const connection = new ConnectionModule('wss://api.glue.one/comm', 'https://fotos.one');
     connection.setGlueContentSyncEnabled(false);
     connection.setManagedOutgoingConnections(true);
+    // Defer the expensive PersonalTrust write (~12s on Fire TV Stick ARMv7) out of
+    // onPairingSuccess so the peer receives `success` well before its 30s protocol
+    // read timeout. We still establish 'trusted' inside onPairingAcknowledged,
+    // before onPrimedPairingConnection / onPairingAcknowledgementCommitted start CHUM.
+    connection.setPairingTrustPolicy(() => undefined);
     connection.setKeyMismatchHandler(async (remotePersonId, message, remoteRoutePublicKey, remotePersonPublicKey, context) => {
       if (!this.keyMismatchHandler) return false;
       return this.keyMismatchHandler({
@@ -173,6 +179,29 @@ class NativeFireTvBackend implements FireTvBackend {
       storageFunction: storeVersionedObject,
     });
     this.initialized = true;
+    const trust = this.registry.getModule<TrustModule>('TrustModule');
+    const pairing = connection.connectionsModel?.pairing;
+    if (pairing?.onPairingAcknowledged && trust?.trustPlan) {
+      this.pairingTrustCleanup = pairing.onPairingAcknowledged(
+        async (initiatedLocally, localPersonId, _localInstanceId, remotePersonId) => {
+          if (initiatedLocally) return;
+          try {
+            const existing = await trust.trustPlan.getTrustLevel({personId: remotePersonId});
+            if (existing.trustLevel === 'trusted' || existing.trustLevel === 'me') {
+              return;
+            }
+            await trust.trustPlan.setTrustLevel({
+              personId: remotePersonId,
+              trustLevel: 'trusted',
+              establishedBy: localPersonId,
+              reason: 'Invitation accepted',
+            });
+          } catch (error) {
+            console.error('[FireTvRuntime] Failed to assign post-acknowledgement pairing trust:', error);
+          }
+        },
+      );
+    }
     await this.ensureDeviceProfileName();
     await this.core.leuteModel.trust.refreshCaches();
   }
@@ -433,6 +462,8 @@ class NativeFireTvBackend implements FireTvBackend {
   async close(): Promise<void> {
     this.initialized = false;
     this.keyMismatchHandler = undefined;
+    this.pairingTrustCleanup?.();
+    this.pairingTrustCleanup = undefined;
     await this.registry?.shutdownAll();
     this.registry = undefined;
     if (this.loggedIn && this.one) {
