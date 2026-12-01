@@ -2,14 +2,16 @@
 
 Photo apps and shared packages for the fotos stack.
 
-Product docs:
+Product and engineering docs:
 
 - [Market requirements](docs/product/MRD.md)
 - [Product requirements](docs/product/PRD.md)
+- [Runtime flows](docs/flows/README.md) (including [Fire TV QR pairing & collection selection](docs/flows/04-fire-tv-qr-collection-sharing.md))
 
 Packages:
 
 - `fotos.browser` - browser/PWA client for fotos.one
+- `fotos.expo` - native iOS and Android client (photo library sync, share extension, QR pairing, collection sharing)
 - `fotos.fire` - dedicated native Fire TV gallery and slideshow client
 - `fotos.core` - shared gallery, face, and recipe logic
 - `fotos.headless` - split headless deployment, Fotos skills, and semantic batch tooling for `spark` + `schweiz`
