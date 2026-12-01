@@ -176,6 +176,14 @@ export type {
     CreateFotosMediaVariantParams,
 } from './media-model.js';
 
+export {
+    FOTOS_THUMBNAIL_MAX_EDGE,
+    FOTOS_THUMBNAIL_MAX_BYTES,
+    FOTOS_PREVIEW_MAX_EDGE,
+    FOTOS_PREVIEW_MAX_BYTES,
+    readFotosThumbnailDimensions,
+    readFotosPreviewDimensions,
+} from './fotos-file-system.js';
 export {FaceClusterDimension} from './FaceClusterDimension.js';
 export type {FaceCluster, ClusterMember, ClusterMatch} from './FaceClusterDimension.js';
 

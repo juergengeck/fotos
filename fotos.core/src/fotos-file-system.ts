@@ -19,6 +19,10 @@ import {getFotosEntryProjectionVersion, projectFotosEntryReferences, type FotosE
 
 export const FOTOS_THUMBNAIL_MAX_EDGE = 512;
 export const FOTOS_THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024;
+/** TV-HD preview edge: 1920px JPEG (`role: 'preview'`), ~250-400 KB at quality 0.85. */
+export const FOTOS_PREVIEW_MAX_EDGE = 1920;
+/** TV-HD preview byte bound: previews above this are rejected as unbounded derivatives. */
+export const FOTOS_PREVIEW_MAX_BYTES = 2 * 1024 * 1024;
 /** Platform-owned decoding and resizing; return an actual bounded JPEG image. */
 export type FotosThumbnailAdapter = (content: ArrayBuffer, mime: string) => Promise<ArrayBuffer>;
 
@@ -27,10 +31,10 @@ async function hashBytes(bytes: Uint8Array): Promise<string> {
 }
 
 /** Read JPEG frame dimensions without accepting an unbounded or mislabeled derivative. */
-export function readFotosThumbnailDimensions(bytes: Uint8Array): {width: number; height: number} {
-    if (bytes.length < 4 || bytes.length > FOTOS_THUMBNAIL_MAX_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8
+function readBoundedJpegDimensions(bytes: Uint8Array, maxEdge: number, maxBytes: number, label: string): {width: number; height: number} {
+    if (bytes.length < 4 || bytes.length > maxBytes || bytes[0] !== 0xff || bytes[1] !== 0xd8
         || bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) {
-        throw new Error('Fotos thumbnail must be a bounded JPEG');
+        throw new Error(`Fotos ${label} must be a bounded JPEG`);
     }
     let offset = 2;
     while (offset + 4 < bytes.length) {
@@ -44,12 +48,22 @@ export function readFotosThumbnailDimensions(bytes: Uint8Array): {width: number;
             if (length < 8) break;
             const height = bytes[offset + 5] * 256 + bytes[offset + 6];
             const width = bytes[offset + 7] * 256 + bytes[offset + 8];
-            if (width < 1 || height < 1 || width > FOTOS_THUMBNAIL_MAX_EDGE || height > FOTOS_THUMBNAIL_MAX_EDGE) break;
+            if (width < 1 || height < 1 || width > maxEdge || height > maxEdge) break;
             return {width, height};
         }
         offset += 2 + length;
     }
-    throw new Error('Fotos thumbnail has invalid or oversized JPEG dimensions');
+    throw new Error(`Fotos ${label} has invalid or oversized JPEG dimensions`);
+}
+
+/** Read JPEG frame dimensions without accepting an unbounded or mislabeled derivative. */
+export function readFotosThumbnailDimensions(bytes: Uint8Array): {width: number; height: number} {
+    return readBoundedJpegDimensions(bytes, FOTOS_THUMBNAIL_MAX_EDGE, FOTOS_THUMBNAIL_MAX_BYTES, 'thumbnail');
+}
+
+/** Read TV-HD preview JPEG frame dimensions without accepting an unbounded derivative. */
+export function readFotosPreviewDimensions(bytes: Uint8Array): {width: number; height: number} {
+    return readBoundedJpegDimensions(bytes, FOTOS_PREVIEW_MAX_EDGE, FOTOS_PREVIEW_MAX_BYTES, 'preview');
 }
 
 type ProjectedEntry = {path: string; hash: string; entry: FotosEntry};
