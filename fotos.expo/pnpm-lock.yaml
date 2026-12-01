@@ -4527,7 +4527,7 @@ packages:
       react-native: '*'
 
   react-native-udp-ios@file:../../vger/packages/react-native-udp-ios/react-native-udp-ios-1.0.0.tgz:
-    resolution: {integrity: sha512-QhuEulpHNqFJdvOkz6nz3r4mUPwWeoJEC1WkxbVdfIXrFy4A01Tem0Eg7hR8YE4mNyTQVwCB8xXW5HA9yaml4Q==, tarball: file:../../vger/packages/react-native-udp-ios/react-native-udp-ios-1.0.0.tgz}
+    resolution: {integrity: sha512-Df2MeVDkW24OxHhhadOzbcSNLgu2dM1NaJEHpSbEyHBa8M+uYnDZh8Vog4tvuJjeSlEPLUr3Kr3pUUlLkLl40w==, tarball: file:../../vger/packages/react-native-udp-ios/react-native-udp-ios-1.0.0.tgz}
     version: 1.0.0
     engines: {node: '>=18'}
     peerDependencies:
