@@ -1,6 +1,7 @@
 import { contentRules } from '@refinio/sync.core/rules/default-rules.js';
 import type { TrustLevel } from '@refinio/trust.core/types/trust-types.js';
 import type {PeerTrustFact} from '@refinio/sync.core/types/sync-types.js';
+import {validateProvenanceObservation, type ProvenanceObservation} from '@refinio/provenance.core';
 import {
     buildFotosShareCertificateId,
     buildFotosShareCertificateChainId,
@@ -288,6 +289,10 @@ export function canImportFotosEntry(context: SyncContextLike, obj?: object): boo
             entry.variants === undefined
             || isStringSetWithinBounds(entry.variants, MAX_VARIANT_REFS, MAX_REFERENCE_LENGTH)
         )
+        && (
+            entry.acquisitionObservations === undefined
+            || isStringSetWithinBounds(entry.acquisitionObservations, MAX_VARIANT_REFS, MAX_REFERENCE_LENGTH)
+        )
         && (faceCount === undefined
             || (typeof faceCount === 'number'
                 && Number.isInteger(faceCount)
@@ -487,6 +492,82 @@ export function canImportFotosMediaLocator(context: SyncContextLike, obj?: objec
         && isOptionalStringWithinBounds(locator.lastVerifiedAt, MAX_TIMESTAMP_LENGTH);
 }
 
+const FOTOS_ACQUISITION_CLAIM_KEYS = new Set([
+    '$type$', '$version$', 'variant', 'kind', 'capture', 'authorship', 'licensingAuthority',
+]);
+const FOTOS_ACQUISITION_METHOD_KEYS = new Set(['$type$', '$version$', 'procedure']);
+const FOTOS_ACQUISITION_CONTEXT_KEYS = new Set([
+    '$type$', '$version$', 'acquiredAt', 'surface', 'source',
+    'reportedCaptureTime', 'reportedCamera', 'reportedGpsLat', 'reportedGpsLon',
+]);
+const FOTOS_ACQUISITION_PREMISE_KEYS = new Set(['$type$', '$version$', 'proposition']);
+const FOTOS_ACQUISITION_SURFACES = new Set(['browser', 'mobile-library', 'shared-file', 'filesystem']);
+
+export function canImportProvenanceObservation(context: SyncContextLike, obj?: object): boolean {
+    if (!allowsExplicitFotosShare(context) || !obj) {
+        return false;
+    }
+    const observation = obj as ImportedObject;
+    try {
+        validateProvenanceObservation(observation as unknown as ProvenanceObservation);
+    } catch {
+        return false;
+    }
+    return Array.isArray(observation.evidence) && observation.evidence.length <= MAX_VARIANT_REFS
+        && observation.inputs instanceof Set && observation.inputs.size <= MAX_VARIANT_REFS
+        && observation.assumptions instanceof Set && observation.assumptions.size <= MAX_VARIANT_REFS;
+}
+
+export function canImportFotosAcquisitionClaim(context: SyncContextLike, obj?: object): boolean {
+    if (!allowsExplicitFotosShare(context) || !obj) {
+        return false;
+    }
+    const claim = obj as ImportedObject;
+    return hasOnlyKeys(claim, FOTOS_ACQUISITION_CLAIM_KEYS)
+        && claim.$version$ === '1'
+        && isStringWithinBounds(claim.variant, MAX_REFERENCE_LENGTH)
+        && (claim.kind === 'bytes-acquired' || claim.kind === 'metadata-imported')
+        && claim.capture === 'unestablished'
+        && claim.authorship === 'unestablished'
+        && claim.licensingAuthority === 'unestablished';
+}
+
+export function canImportFotosAcquisitionMethod(context: SyncContextLike, obj?: object): boolean {
+    if (!allowsExplicitFotosShare(context) || !obj) {
+        return false;
+    }
+    const method = obj as ImportedObject;
+    return hasOnlyKeys(method, FOTOS_ACQUISITION_METHOD_KEYS)
+        && method.$version$ === '1'
+        && (method.procedure === 'retain-original-bytes' || method.procedure === 'import-reported-metadata');
+}
+
+export function canImportFotosAcquisitionContext(context: SyncContextLike, obj?: object): boolean {
+    if (!allowsExplicitFotosShare(context) || !obj) {
+        return false;
+    }
+    const ctx = obj as ImportedObject;
+    return hasOnlyKeys(ctx, FOTOS_ACQUISITION_CONTEXT_KEYS)
+        && ctx.$version$ === '1'
+        && typeof ctx.acquiredAt === 'number' && Number.isFinite(ctx.acquiredAt)
+        && typeof ctx.surface === 'string' && FOTOS_ACQUISITION_SURFACES.has(ctx.surface)
+        && isStringWithinBounds(ctx.source, MAX_PATH_LENGTH)
+        && isOptionalStringWithinBounds(ctx.reportedCaptureTime, MAX_TIMESTAMP_LENGTH)
+        && isOptionalStringWithinBounds(ctx.reportedCamera, MAX_EXIF_STRING_LENGTH)
+        && isOptionalFiniteNumber(ctx.reportedGpsLat)
+        && isOptionalFiniteNumber(ctx.reportedGpsLon);
+}
+
+export function canImportFotosAcquisitionPremise(context: SyncContextLike, obj?: object): boolean {
+    if (!allowsExplicitFotosShare(context) || !obj) {
+        return false;
+    }
+    const premise = obj as ImportedObject;
+    return hasOnlyKeys(premise, FOTOS_ACQUISITION_PREMISE_KEYS)
+        && premise.$version$ === '1'
+        && premise.proposition === 'imported-metadata-corresponds-to-unavailable-original';
+}
+
 const fotosManifestRule = fotosImportRule('FotosManifest', canImportFotosManifest);
 const fotosCollectionRule = fotosImportRule('FotosCollection', canImportFotosCollection);
 const fotosGalleryAlbumBindingRule = fotosImportRule('FotosGalleryAlbumBinding', canImportFotosGalleryAlbumBinding);
@@ -505,6 +586,11 @@ const fotosAuthenticityAttestationRule = fotosImportRule(
 );
 const fotosDeviceBookRule = fotosImportRule('FotosDeviceBook', canImportFotosDeviceBook);
 const fotosMediaLocatorRule = fotosImportRule('FotosMediaLocator', canImportFotosMediaLocator);
+const provenanceObservationRule = fotosImportRule('ProvenanceObservation', canImportProvenanceObservation);
+const fotosAcquisitionClaimRule = fotosImportRule('FotosAcquisitionClaim', canImportFotosAcquisitionClaim);
+const fotosAcquisitionMethodRule = fotosImportRule('FotosAcquisitionMethod', canImportFotosAcquisitionMethod);
+const fotosAcquisitionContextRule = fotosImportRule('FotosAcquisitionContext', canImportFotosAcquisitionContext);
+const fotosAcquisitionPremiseRule = fotosImportRule('FotosAcquisitionPremise', canImportFotosAcquisitionPremise);
 
 export const fotosContentRules = new Map(contentRules);
 fotosContentRules.set('FotosManifest', fotosManifestRule);
@@ -519,3 +605,8 @@ fotosContentRules.set('FotosMediaVariant', fotosMediaVariantRule);
 fotosContentRules.set('FotosMediaLocator', fotosMediaLocatorRule);
 fotosContentRules.set('FotosAuthenticityAttestation', fotosAuthenticityAttestationRule);
 fotosContentRules.set('FotosDeviceBook', fotosDeviceBookRule);
+fotosContentRules.set('ProvenanceObservation', provenanceObservationRule);
+fotosContentRules.set('FotosAcquisitionClaim', fotosAcquisitionClaimRule);
+fotosContentRules.set('FotosAcquisitionMethod', fotosAcquisitionMethodRule);
+fotosContentRules.set('FotosAcquisitionContext', fotosAcquisitionContextRule);
+fotosContentRules.set('FotosAcquisitionPremise', fotosAcquisitionPremiseRule);

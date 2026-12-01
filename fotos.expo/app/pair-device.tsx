@@ -102,6 +102,7 @@ export default function PairDeviceScreen() {
   const [saveProgress, setSaveProgress] = useState<ShareProgressState | null>(null);
   const [pairingElapsedSec, setPairingElapsedSec] = useState(0);
   const initializedPeerRef = useRef<string | null>(null);
+  const userEditedSelectionRef = useRef(false);
   const pairingRunRef = useRef(0);
 
   useEffect(() => {
@@ -134,6 +135,7 @@ export default function PairDeviceScreen() {
   useEffect(() => {
     if (!initialPeerId) return;
     initializedPeerRef.current = null;
+    userEditedSelectionRef.current = false;
     setStage({
       kind: 'select-collections',
       peerId: initialPeerId,
@@ -176,6 +178,7 @@ export default function PairDeviceScreen() {
 
     if (result.peerId) {
       initializedPeerRef.current = null;
+      userEditedSelectionRef.current = false;
       refresh();
       setStage({
         kind: 'select-collections',
@@ -191,6 +194,7 @@ export default function PairDeviceScreen() {
       if (runId !== pairingRunRef.current) return;
       if (peers.length === 1) {
         initializedPeerRef.current = null;
+        userEditedSelectionRef.current = false;
         refresh();
         setStage({
           kind: 'select-collections',
@@ -229,15 +233,21 @@ export default function PairDeviceScreen() {
 
   useEffect(() => {
     if (!activePeerId || stage.kind !== 'select-collections') return;
-    let cancelled = false;
     const ids = library.collections.map(collection => collection.id);
+    if (ids.length === 0) {
+      // Wait for library collections to load before hydrating selection state;
+      // otherwise we lock in an empty selection before existing shares can be read.
+      setLoadingShares(loadingLibrary);
+      return;
+    }
+    let cancelled = false;
     setLoadingShares(true);
     void model
       .listSharedFotosCollectionsForPeer(ids, activePeerId)
       .then(shared => {
         if (cancelled) return;
         setInitialSharedIds(shared);
-        if (initializedPeerRef.current !== activePeerId) {
+        if (initializedPeerRef.current !== activePeerId || !userEditedSelectionRef.current) {
           initializedPeerRef.current = activePeerId;
           setSelectedIds(new Set(shared));
         }
@@ -253,7 +263,7 @@ export default function PairDeviceScreen() {
     return () => {
       cancelled = true;
     };
-  }, [activePeerId, collectionIdsKey, library.collections, model, stage.kind]);
+  }, [activePeerId, collectionIdsKey, library.collections, loadingLibrary, model, stage.kind]);
 
   useEffect(() => {
     if (stage.kind !== 'select-collections') return;
@@ -320,6 +330,7 @@ export default function PairDeviceScreen() {
   }, [router]);
 
   const toggleCollection = useCallback((id: string) => {
+    userEditedSelectionRef.current = true;
     setShareError(null);
     setSelectedIds(current => {
       const next = new Set(current);
@@ -333,6 +344,7 @@ export default function PairDeviceScreen() {
   }, []);
 
   const toggleAllCollections = useCallback(() => {
+    userEditedSelectionRef.current = true;
     setShareError(null);
     if (allShareableSelected) {
       setSelectedIds(new Set());
@@ -640,6 +652,7 @@ export default function PairDeviceScreen() {
                   accessibilityRole="button"
                   onPress={() => {
                     initializedPeerRef.current = null;
+                    userEditedSelectionRef.current = false;
                     setStage({
                       kind: 'select-collections',
                       peerId: peer.id,

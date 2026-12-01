@@ -4,12 +4,13 @@ import {build} from 'esbuild';
 import {fileURLToPath} from 'node:url';
 
 const compiled = await build({
-  stdin: {contents: "export * from './RuntimeController'; export * from './media'; export * from './identity'; export * from './changes'; export * from './schema';",
+  stdin: {contents: "export * from './RuntimeController'; export * from './media'; export * from './identity'; export * from './changes'; export * from './schema'; export * from './peerConnections';",
     resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'ts'},
   bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent',
 });
 const {RuntimeController, BlobMediaCache, blobCacheName, projectVerifiedPhotos,
-  loadDeviceIdentity, openDeviceAccount, DEVICE_IDENTITY_KEY, DEVICE_STORAGE_DIRECTORY, classifyFotosArrival, admitRuntimeSchema} = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
+  loadDeviceIdentity, openDeviceAccount, DEVICE_IDENTITY_KEY, DEVICE_STORAGE_DIRECTORY, classifyFotosArrival, admitRuntimeSchema,
+  enablePairedPeerConnections, createPeerConnectionDemander} = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
 
 function deferred() {
   let resolve;
@@ -882,4 +883,70 @@ test('startup progress and incoming sync activity are reflected in snapshot and 
 
   await runtime.dispose();
   assert.equal(onSync, undefined);
+});
+
+test('enablePairedPeerConnections demands routes for trusted paired peers while skipping owner, ignored, and disabled peers', async () => {
+  const owner = '0'.repeat(64);
+  const peerA = '1'.repeat(64);
+  const peerIgnored = '2'.repeat(64);
+  const peerDisabled = '3'.repeat(64);
+  const peerFailing = '4'.repeat(64);
+  const peerB = '5'.repeat(64);
+  const enabled = [];
+  const errors = [];
+
+  const result = await enablePairedPeerConnections({
+    isReady: () => true,
+    getOwnerId: () => owner,
+    listOtherPersonIds: async () => [owner, peerA, peerA, peerIgnored, peerDisabled, peerFailing, peerB],
+    getTrustLevel: async id => (id === peerIgnored ? 'ignore' : 'trusted'),
+    isConnectionEnabled: id => id !== peerDisabled,
+    enableConnectionsToPerson: async id => {
+      if (id === peerFailing) throw new Error('offline');
+      enabled.push(id);
+    },
+    onError: (id, error) => errors.push([id, error.message]),
+  });
+
+  assert.deepEqual(enabled, [peerA, peerB]);
+  assert.deepEqual(result, [peerA, peerB]);
+  assert.deepEqual(errors, [[peerFailing, 'offline']]);
+});
+
+test('createPeerConnectionDemander waits for readiness and coalesces overlapping triggers', async () => {
+  let ready = false;
+  let listCalls = 0;
+  const gate = deferred();
+  const enabled = [];
+  let peers = ['a'.repeat(64)];
+
+  const demander = createPeerConnectionDemander({
+    isReady: () => ready,
+    getOwnerId: () => '0'.repeat(64),
+    listOtherPersonIds: async () => {
+      listCalls += 1;
+      return [...peers];
+    },
+    enableConnectionsToPerson: async id => {
+      enabled.push(id);
+      if (enabled.length === 1) await gate.promise;
+    },
+  });
+
+  // Before ConnectionsModel reaches Initialised, nothing is demanded.
+  await demander.schedule();
+  assert.equal(listCalls, 0);
+
+  ready = true;
+  const first = demander.schedule();
+  await flush();
+  peers = ['a'.repeat(64), 'b'.repeat(64)];
+  // Multiple concurrent triggers coalesce into one follow-up pass.
+  const second = demander.schedule();
+  const third = demander.schedule();
+  gate.resolve();
+  await Promise.all([first, second, third]);
+
+  assert.equal(listCalls, 2);
+  assert.deepEqual(enabled, ['a'.repeat(64), 'a'.repeat(64), 'b'.repeat(64)]);
 });

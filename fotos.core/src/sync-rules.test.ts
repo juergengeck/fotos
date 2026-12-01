@@ -4,7 +4,7 @@ import {contentRules} from '@refinio/sync.core/rules/default-rules.js';
 import type {EffectivePersonalTrust} from '@refinio/trust.core/types/personal-trust.js';
 import type {TrustLevel} from '@refinio/trust.core/types/trust-types.js';
 import type {SHA256IdHash} from '@refinio/one.core/lib/util/type-checks.js';
-import type {FotosCollection} from './recipes/FotosRecipes.js';
+import {FotosShareManifestRecipe, type FotosCollection} from './recipes/FotosRecipes.js';
 import {canImportFotosEntry, canImportFotosGalleryAlbumBinding, canImportFotosManifest, fotosContentRules} from './sync-rules.js';
 import {getOwnedFotosManifestId} from './owned-fotos-manifest.js';
 import {createFotosAlbumCollection, createFotosGalleryCollection, createFotosManualCollection,
@@ -266,5 +266,83 @@ describe('Fotos root admission through SyncFilterFactory', () => {
         expect(await filter('chain-hash', chain.$type$, {...chain, subject: 'someone-else'}, 'object')).toBe(false);
         expect(fotosContentRules.get('Signature')).toBe(contentRules.get('Signature'));
         expect(fotosContentRules.get('*')).toBe(contentRules.get('*'));
+    });
+
+    it('admits every FotosShareManifest snapshot object type including provenance and acquisition records', async () => {
+        const snapshotRule = FotosShareManifestRecipe.rule.find(entry => entry.itemprop === 'snapshotObjects');
+        const allowedTypes = snapshotRule?.itemtype.type === 'set'
+            && snapshotRule.itemtype.item.type === 'referenceToObj'
+            ? [...snapshotRule.itemtype.item.allowedTypes]
+            : [];
+        expect(allowedTypes.length).toBeGreaterThan(0);
+        for (const type of allowedTypes) {
+            expect(fotosContentRules.has(type), `missing sync rule for ${type}`).toBe(true);
+        }
+
+        const trusted = importFilter('trusted');
+        const ignored = importFilter('ignore');
+        const h1 = '1'.repeat(64);
+        const h2 = '2'.repeat(64);
+        const h3 = '3'.repeat(64);
+        const h4 = '4'.repeat(64);
+        const h5 = '5'.repeat(64);
+        const samples = [
+            {
+                $type$: 'ProvenanceObservation',
+                $version$: '1',
+                claim: h1,
+                observer: h2,
+                method: h3,
+                context: h4,
+                evidence: [{kind: 'object', object: h5}],
+                inputs: new Set<string>(),
+                assumptions: new Set<string>(),
+            },
+            {
+                $type$: 'FotosAcquisitionClaim',
+                $version$: '1',
+                variant: h5,
+                kind: 'bytes-acquired',
+                capture: 'unestablished',
+                authorship: 'unestablished',
+                licensingAuthority: 'unestablished',
+            },
+            {
+                $type$: 'FotosAcquisitionMethod',
+                $version$: '1',
+                procedure: 'retain-original-bytes',
+            },
+            {
+                $type$: 'FotosAcquisitionContext',
+                $version$: '1',
+                acquiredAt: 1700000000000,
+                surface: 'mobile-library',
+                source: 'PHAsset-123/L0/001',
+                reportedCamera: 'iPhone 15 Pro',
+            },
+            {
+                $type$: 'FotosAcquisitionPremise',
+                $version$: '1',
+                proposition: 'imported-metadata-corresponds-to-unavailable-original',
+            },
+        ] as const;
+
+        for (const sample of samples) {
+            expect(await trusted('sample-hash', sample.$type$, sample, 'object'), sample.$type$).toBe(true);
+            expect(await ignored('sample-hash', sample.$type$, sample, 'object'), sample.$type$).toBe(false);
+        }
+
+        expect(await trusted('bad-obs', 'ProvenanceObservation', {
+            ...samples[0],
+            evidence: [],
+        }, 'object')).toBe(false);
+        expect(await trusted('bad-claim', 'FotosAcquisitionClaim', {
+            ...samples[1],
+            capture: 'established',
+        }, 'object')).toBe(false);
+        expect(await trusted('bad-ctx', 'FotosAcquisitionContext', {
+            ...samples[3],
+            surface: 'unknown-surface',
+        }, 'object')).toBe(false);
     });
 });

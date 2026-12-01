@@ -260,6 +260,10 @@ export default class Model {
             this.initialized = true;
             console.log(`[Model] Owner ID: ${this.ownerId?.substring(0, 8)}...`);
 
+            // Materialize CHUM routes for trusted paired IoP peers (e.g. Fire TV) in
+            // the background so restarts reconnect automatically without re-pairing.
+            void this.enableTrustedFotosPeerConnections();
+
             // Emit onOneModelsReady event
             this.onOneModelsReady.emit();
 
@@ -806,6 +810,7 @@ export default class Model {
                 throw new Error('This peer is no longer trusted to sync.');
             }
         }, {allowNetworkAccess: true, ...(onProgress ? {onProgress} : {})});
+        await this.ensureFotosPeerConnection(peerId);
     }
 
     async getNativeFotosAlbumSummaries(): Promise<ReadonlyMap<string, FotosNativeAlbumSummary>> {
@@ -824,6 +829,35 @@ export default class Model {
         const service = this.fotosMediaLibrarySync;
         if (!service) throw new Error('Your Fotos library is unavailable.');
         await service.revokeCollectionForPeer(collectionId, peerId);
+        await this.ensureFotosPeerConnection(peerId);
+    }
+
+    private async ensureFotosPeerConnection(peerId: string): Promise<void> {
+        try {
+            const connections = this.modules.get('connection')?.connectionsModel;
+            if (!connections || connections.state?.currentState !== 'Initialised') return;
+            await connections.enableConnectionsToPerson(peerId as SHA256IdHash<Person>);
+        } catch (error) {
+            console.warn(`[Model] Failed to activate CHUM route for peer ${peerId.substring(0, 8)}:`, error);
+        }
+    }
+
+    private async enableTrustedFotosPeerConnections(): Promise<void> {
+        try {
+            const connections = this.modules.get('connection')?.connectionsModel;
+            if (!connections || connections.state?.currentState !== 'Initialised') return;
+            const peers = await this.listTrustedFotosPeers();
+            for (const peer of peers) {
+                if (!this.initialized || connections.state?.currentState !== 'Initialised') break;
+                if (typeof connections.connectionsEnabledToPerson === 'function'
+                    && !connections.connectionsEnabledToPerson(peer.id as SHA256IdHash<Person>)) {
+                    continue;
+                }
+                await this.ensureFotosPeerConnection(peer.id);
+            }
+        } catch (error) {
+            console.warn('[Model] Failed to activate CHUM routes for trusted peers:', error);
+        }
     }
 
 }

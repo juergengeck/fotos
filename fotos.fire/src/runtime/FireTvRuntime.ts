@@ -10,7 +10,8 @@ import {getObject, getObjectWithType, storeUnversionedObject} from '@refinio/one
 import {calculateHashOfObj, calculateIdHashOfObj} from '@refinio/one.core/lib/util/object.js';
 import {readBlobAsArrayBuffer} from '@refinio/one.core/lib/storage-blob.js';
 import {updateInstance} from '@refinio/one.core/lib/instance-updater.js';
-import {onChumImportBatch, onChumObjectImported} from '@refinio/one.core/lib/chum-sync.js';
+import {onChumEnd, onChumImportBatch, onChumObjectImported} from '@refinio/one.core/lib/chum-sync.js';
+import {createMessageBus} from '@refinio/one.core/lib/message-bus.js';
 import type {BLOB, Instance, Person} from '@refinio/one.core/lib/recipes.js';
 import type {SHA256Hash, SHA256IdHash} from '@refinio/one.core/lib/util/type-checks.js';
 import {SettingsPlan, SecretsPlan, InstanceSettingsStorage, registerBuiltInSettings,
@@ -39,6 +40,7 @@ import {admitRuntimeSchema} from './schema';
 import {RuntimeController, type FireTvBackend, type FireTvKeyMismatchRequest} from './RuntimeController';
 import type {FireTvPeerStatus} from '../ui/types';
 import {classifyFotosArrival, type FireTvChange} from './changes';
+import {createPeerConnectionDemander} from './peerConnections';
 
 class NativeFireTvBackend implements FireTvBackend {
   private one?: MultiUser;
@@ -51,6 +53,7 @@ class NativeFireTvBackend implements FireTvBackend {
   private devicesPlan?: DevicesPlan;
   private keyMismatchHandler?: (request: FireTvKeyMismatchRequest) => Promise<boolean>;
   private pairingTrustCleanup?: () => void;
+  private peerConnectionCleanups: Array<() => void> = [];
   private readonly cacheDirectory = new Directory(Paths.cache, 'fotos.fire.media');
   private readonly photoBlobs = new Map<string, Set<string>>();
   private readonly cache = new BlobMediaCache({
@@ -215,6 +218,90 @@ class NativeFireTvBackend implements FireTvBackend {
     if (profileUpdated) {
       await this.core.leuteModel.trust.refreshCaches();
     }
+    this.wirePairedPeerConnections(connection, trust);
+  }
+
+  private wirePairedPeerConnections(connection: ConnectionModule, trust: TrustModule | undefined): void {
+    const connectionsModel = connection.connectionsModel;
+    if (!connectionsModel) return;
+    const demander = createPeerConnectionDemander({
+      isReady: () => this.initialized && connectionsModel.state.currentState === 'Initialised',
+      getOwnerId: () => getInstanceOwnerIdHash(),
+      listOtherPersonIds: async () => {
+        const others = await this.core.leuteModel.others();
+        const ids: string[] = [];
+        for (const someone of others) {
+          ids.push(String(await someone.mainIdentity()));
+        }
+        return ids;
+      },
+      getTrustLevel: trust?.trustPlan
+        ? async personId => (await trust.trustPlan.getTrustLevel({personId: personId as SHA256IdHash<Person>})).trustLevel
+        : undefined,
+      isConnectionEnabled: personId => connectionsModel.connectionsEnabledToPerson(personId as SHA256IdHash<Person>),
+      enableConnectionsToPerson: async personId => {
+        console.log(`[FireTvRuntime] Enabling CHUM routes for paired peer ${personId.substring(0, 8)}...`);
+        await connectionsModel.enableConnectionsToPerson(personId as SHA256IdHash<Person>);
+      },
+      onError: (personId, error) => {
+        console.error(`[FireTvRuntime] Failed to enable CHUM routes for peer ${personId.substring(0, 8)}:`, error);
+      },
+    });
+    const trigger = () => {
+      void demander.schedule();
+    };
+    if (connectionsModel.state.currentState === 'Initialised') {
+      trigger();
+    } else if (connectionsModel.state.onStateChange?.listen) {
+      this.peerConnectionCleanups.push(
+        connectionsModel.state.onStateChange.listen((_src: unknown, dst: string) => {
+          if (dst === 'Initialised') trigger();
+        }),
+      );
+    }
+    if (connection.onContactsChanged?.listen) {
+      this.peerConnectionCleanups.push(connection.onContactsChanged.listen(trigger));
+    }
+    if (connectionsModel.pairing?.onPairingAcknowledgementCommitted) {
+      this.peerConnectionCleanups.push(
+        connectionsModel.pairing.onPairingAcknowledgementCommitted((initiatedLocally) => {
+          if (!initiatedLocally) trigger();
+        }),
+      );
+    }
+    this.peerConnectionCleanups.push(
+      onChumEnd.addListener(options => {
+        console.log('[FireTvRuntime] CHUM session ended', {
+          remotePerson: String(options.remotePersonId ?? '').slice(0, 8),
+          remoteInstance: String(options.remoteInstanceName ?? '').slice(0, 16),
+          connection: options.connection?.connId,
+        });
+      }),
+    );
+    if (connectionsModel.onConnectionError?.listen) {
+      this.peerConnectionCleanups.push(
+        connectionsModel.onConnectionError.listen((error: unknown, conn: {id?: number}, _lp: unknown, _li: unknown, remotePersonId: unknown) => {
+          console.warn('[FireTvRuntime] Connection error', {
+            connId: conn?.id,
+            remotePerson: String(remotePersonId ?? '').slice(0, 8),
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }),
+      );
+    }
+    const diagBus = createMessageBus('FireTvChumDiag');
+    const onDiagError = (...args: unknown[]) => {
+      const text = args.map(arg => (arg instanceof Error ? arg.message : String(arg))).join(' ');
+      console.warn('[FireTvRuntime][chum]', text);
+    };
+    for (const channel of [
+      'chum-importer:error',
+      'chum-sync:error',
+      'chum-importer-request-functions:error',
+    ]) {
+      diagBus.on(channel, onDiagError);
+      this.peerConnectionCleanups.push(() => diagBus.remove(channel, onDiagError));
+    }
   }
 
   private async ensureDeviceProfileName(): Promise<boolean> {
@@ -252,6 +339,14 @@ class NativeFireTvBackend implements FireTvBackend {
     await this.core.leuteModel.trust.waitForPendingTrustUpdates();
     const scopes = await projectReceivedFotosShares(String(subject), signature =>
       this.core.leuteModel.trust.verifySignatureWithTrustedKeys(signature as Signature));
+    console.log('[FireTvRuntime] projectPhotos scopes:', scopes.map(scope => ({
+      status: scope.status,
+      verified: scope.verified,
+      photos: scope.photoCount,
+      scope: `${scope.scope.kind}:${scope.scope.id}`,
+      issuer: scope.issuer.slice(0, 8),
+      ...(scope.invalidReason ? {invalidReason: scope.invalidReason} : {}),
+    })));
     const budgetBytes = computeEffectiveBudget(
       await this.cache.freeSpaceBytes(), await this.cache.totalDiskBytes());
     this.cache.setBudgetBytes(budgetBytes);
@@ -365,11 +460,18 @@ class NativeFireTvBackend implements FireTvBackend {
       onVersionedObj.addListener(result => { notify({kind: 'object', type: result.obj.$type$}); }),
       onChumObjectImported.addListener(event => { notify(event.imported); }),
       onChumImportBatch.addListener(event => {
+        const typeCounts = new Map<string, number>();
         let change: FireTvChange | undefined;
         for (const imported of event.batch.imported) {
+          typeCounts.set(imported.type, (typeCounts.get(imported.type) ?? 0) + 1);
           const arrivalChange = classifyFotosArrival(imported);
           if (arrivalChange === 'authorization' || !change) change = arrivalChange;
         }
+        console.log('[FireTvRuntime] CHUM import batch:', {
+          connId: event.connectionId,
+          remote: String(event.remotePersonId).slice(0, 8),
+          types: Object.fromEntries(typeCounts),
+        });
         if (change) listener(change);
       }),
       this.core.leuteModel.trust.onTrustedKeysChanged.listen(() => { listener('authorization'); }),
@@ -495,6 +597,8 @@ class NativeFireTvBackend implements FireTvBackend {
     this.keyMismatchHandler = undefined;
     this.pairingTrustCleanup?.();
     this.pairingTrustCleanup = undefined;
+    for (const cleanup of this.peerConnectionCleanups) cleanup();
+    this.peerConnectionCleanups = [];
     await this.registry?.shutdownAll();
     this.registry = undefined;
     if (this.loggedIn && this.one) {
