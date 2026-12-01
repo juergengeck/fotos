@@ -1,8 +1,20 @@
 import type {FirePhoto} from './types';
 
-/** A thumbnail alone is not the full-resolution image offered by the viewer. */
+function isImage(photo: FirePhoto): boolean {
+  return !photo.mimeType || photo.mimeType.startsWith('image/');
+}
+
+/**
+ * Any image photo the viewer can open: full HD when cached, otherwise an
+ * immediate progressive thumbnail fallback instead of a dead-end screen.
+ */
 export function canShowPhoto(photo: FirePhoto): boolean {
-  return Boolean(photo.mediaUri) && (!photo.mimeType || photo.mimeType.startsWith('image/'));
+  return Boolean(photo.mediaUri || photo.thumbnailUri) && isImage(photo);
+}
+
+/** True when the full HD image is cached on this TV (not a thumbnail fallback). */
+export function hasHdMedia(photo: FirePhoto): boolean {
+  return Boolean(photo.mediaUri);
 }
 
 export function adjacentPhotoId(

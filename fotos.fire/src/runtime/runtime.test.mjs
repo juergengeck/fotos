@@ -108,6 +108,31 @@ test('pairing URL is transient and a creation finishing after modal closure stay
   await runtime.dispose();
 });
 
+test('pairing success for the active invitation clears the QR code and marks pairing connected', async () => {
+  let onPaired;
+  const token = 'fire-token-123';
+  const inviteUrl = `https://fotos.one/invites/invitePartner?invited=true#${encodeURIComponent(JSON.stringify({token, publicKey: 'a'.repeat(64), url: 'wss://api.glue.one/comm'}))}`;
+  const runtime = new RuntimeController(backend({
+    createPairingInvitation: async () => inviteUrl,
+    subscribePairingSuccess: listener => { onPaired = listener; return () => { onPaired = undefined; }; },
+  }));
+  await runtime.start();
+  await runtime.createPairingInvitation();
+  assert.equal(runtime.getSnapshot().pairingUrl, inviteUrl);
+  assert.equal(runtime.getSnapshot().pairingConnected, false);
+  // Unrelated token must not close the active invitation.
+  onPaired?.('other-token');
+  assert.equal(runtime.getSnapshot().pairingUrl, inviteUrl);
+  assert.equal(runtime.getSnapshot().pairingConnected, false);
+  // Active token transitions to connected state.
+  onPaired?.(token);
+  assert.equal(runtime.getSnapshot().pairingUrl, undefined);
+  assert.equal(runtime.getSnapshot().pairingConnected, true);
+  runtime.closePairing();
+  assert.equal(runtime.getSnapshot().pairingConnected, false);
+  await runtime.dispose();
+});
+
 test('projection failures clear photos visibly and a later arrival may re-evaluate the state', async () => {
   let broken = false;
   const port = backend({projectPhotos: async () => {
@@ -462,4 +487,192 @@ test('an auth-owner partial-storage failure is visible in the app and preserves 
   assert.equal(preserved.credentials.secret, pending.secret);
   assert.equal(await store.getItemAsync(DEVICE_IDENTITY_KEY), serialized);
   await runtime.dispose();
+});
+
+function memoryStorage() {
+  const files = new Map();
+  return {files,
+    exists: name => files.has(name),
+    write: (name, bytes) => { files.set(name, bytes); },
+    uri: name => `file:///app/cache/${name}`,
+    delete: name => { files.delete(name); },
+    list: () => [...files.keys()],
+    size: name => files.has(name) ? files.get(name).length : undefined,
+    read: name => files.get(name)};
+}
+
+test('budgeted projection pins favorite HD, skips overflow blobs, and deletes revoked files', async () => {
+  const store = memoryStorage();
+  const sizes = new Map();
+  const cache = new BlobMediaCache(store, async hash => new Uint8Array(sizes.get(hash) ?? 3).buffer);
+  const favThumb = 'd'.repeat(64), favPreview = 'f'.repeat(64);
+  const plainThumb = 'c'.repeat(64), plainPreview = 'e'.repeat(64);
+  sizes.set(favThumb, 45 * 1024).set(favPreview, 350 * 1024)
+    .set(plainThumb, 45 * 1024).set(plainPreview, 350 * 1024);
+  const variants = new Map([
+    ['v-fav-thumb', {$type$: 'FotosMediaVariant', family: 'fav', role: 'thumbnail', mime: 'image/jpeg', blob: favThumb, byteSize: 45 * 1024}],
+    ['v-fav-hd', {$type$: 'FotosMediaVariant', family: 'fav', role: 'preview', mime: 'image/jpeg', blob: favPreview, byteSize: 350 * 1024}],
+    ['v-plain-thumb', {$type$: 'FotosMediaVariant', family: 'plain', role: 'thumbnail', mime: 'image/jpeg', blob: plainThumb, byteSize: 45 * 1024}],
+    ['v-plain-hd', {$type$: 'FotosMediaVariant', family: 'plain', role: 'preview', mime: 'image/jpeg', blob: plainPreview, byteSize: 350 * 1024}],
+  ]);
+  const entry = (id, favorite, thumb, hashes) => ({contentHash: id, streamId: 's', mime: 'image/jpeg', size: 1,
+    thumb, variants: new Set(hashes), ...(favorite ? {favorite: true} : {})});
+  const requested = [];
+  const deps = {entryId: async value => value.contentHash,
+    getVariant: async value => variants.get(value),
+    mediaUri: async (blob, mime) => { requested.push(blob); return `file:///cache/${blobCacheName(blob, mime)}`; }};
+  const scope = entries => [{status: 'active', verified: true, scope: {kind: 'collection', id: 'c1'}, entries}];
+  // Pre-materialize every blob so eviction has real files to delete.
+  for (const blob of [favThumb, favPreview, plainThumb, plainPreview]) await cache.resolve(blob, 'image/jpeg');
+  // 500KiB budget: two 45KiB thumbs + the 350KiB favorite preview fit (440KiB);
+  // the plain 350KiB preview would overflow and stays a thumbnail-only photo.
+  const photos = await projectVerifiedPhotos(scope([
+    entry('fav', true, favThumb, ['v-fav-thumb', 'v-fav-hd']),
+    entry('plain', false, plainThumb, ['v-plain-thumb', 'v-plain-hd']),
+  ]), deps, {cache, budgetBytes: 500 * 1024});
+  const byId = new Map(photos.map(photo => [photo.id, photo]));
+  assert.ok(byId.get('fav').mediaUri);
+  assert.ok(byId.get('fav').thumbnailUri);
+  assert.equal(byId.get('fav').favorite, true);
+  assert.equal(byId.get('plain').mediaUri, undefined);
+  assert.ok(byId.get('plain').thumbnailUri);
+  assert.equal(requested.includes(plainPreview), false);
+  assert.equal(store.files.has(blobCacheName(favPreview, 'image/jpeg')), true);
+  assert.equal(store.files.has(blobCacheName(plainPreview, 'image/jpeg')), false);
+  // Revoking the plain share deletes its remaining thumbnail file as well.
+  await projectVerifiedPhotos(scope([entry('fav', true, favThumb, ['v-fav-thumb', 'v-fav-hd'])]),
+    deps, {cache, budgetBytes: 500 * 1024});
+  assert.equal(store.files.has(blobCacheName(plainThumb, 'image/jpeg')), false);
+  assert.equal(store.files.has(blobCacheName(favThumb, 'image/jpeg')), true);
+});
+
+test('cache touch, stats, authorized reconciliation, and index restore round-trip', async () => {
+  const store = memoryStorage();
+  const cache = new BlobMediaCache(store, async () => new Uint8Array([7, 8, 9]).buffer);
+  await cache.restore();
+  const one = '1'.repeat(64), two = '2'.repeat(64);
+  await cache.resolve(one, 'image/jpeg', 'favorite');
+  await cache.resolve(two, 'image/jpeg', 'lru');
+  assert.equal(cache.touchHash(one), 1);
+  assert.equal(cache.touchHash('0'.repeat(64)), 0);
+  const stats = cache.getStats();
+  assert.equal(stats.files, 2);
+  assert.equal(stats.bytes, 6);
+  assert.equal(stats.budgetBytes, 512 * 1024 * 1024);
+  const deleted = cache.reconcileAuthorized(new Set([blobCacheName(one, 'image/jpeg')]));
+  assert.deepEqual(deleted, [blobCacheName(two, 'image/jpeg')]);
+  assert.equal(store.files.has(blobCacheName(two, 'image/jpeg')), false);
+  assert.equal(store.files.has(blobCacheName(one, 'image/jpeg')), true);
+  // A restart reloads the persisted index, drops entries whose files are gone,
+  // and deletes orphan files that match no entry.
+  const stray = `${'3'.repeat(64)}.jpg`;
+  store.files.set(stray, new Uint8Array([1]));
+  store.files.delete(blobCacheName(one, 'image/jpeg'));
+  const revived = new BlobMediaCache(store, async () => { throw new Error('unreachable'); });
+  await revived.restore();
+  assert.equal(revived.snapshotIndex().length, 0);
+  assert.equal(store.files.has(stray), false);
+  assert.equal(store.files.has('cache-index.json'), true);
+  assert.deepEqual(revived.getStats().files, 0);
+});
+
+test('budgeted projection keeps metadata when blobs have not arrived', async () => {
+  const store = memoryStorage();
+  const cache = new BlobMediaCache(store, async () => { throw new Error('no bytes yet'); });
+  const photos = await projectVerifiedPhotos([{status: 'active', verified: true,
+    scope: {kind: 'gallery', id: 'g'},
+    entries: [{contentHash: hash, streamId: 's', mime: 'image/jpeg', size: 4, favorite: true}]}],
+  {entryId: async () => hash,
+    getVariant: async () => { throw Object.assign(new Error('late'), {name: 'FileNotFoundError'}); },
+    mediaUri: async () => undefined},
+  {cache, budgetBytes: 512 * 1024 * 1024});
+  assert.equal(photos.length, 1);
+  assert.equal(photos[0].mediaUri, undefined);
+  assert.equal(photos[0].thumbnailUri, undefined);
+  assert.equal(photos[0].favorite, true);
+});
+
+test('controller touchPhoto delegates to the backend and publishes cache stats', async () => {
+  const touched = [];
+  const port = backend({projectPhotos: async () => [{id: 'one', name: 'One'}],
+    touchPhoto: async id => { touched.push(id); },
+    getCacheStats: () => ({files: 2, bytes: 100, budgetBytes: 512 * 1024 * 1024})});
+  const runtime = new RuntimeController(port);
+  await runtime.start();
+  assert.deepEqual(runtime.getSnapshot().cacheStats, {files: 2, bytes: 100, budgetBytes: 512 * 1024 * 1024});
+  await runtime.touchPhoto('one');
+  assert.deepEqual(touched, ['one']);
+  await runtime.dispose();
+});
+
+test('budgeted projection preserves LRU access times and real blob sizes across passes', async () => {
+  let clock = 1000;
+  const store = memoryStorage();
+  const realBytes = new Map();
+  const cache = new BlobMediaCache(store, async blobHash => new Uint8Array(realBytes.get(blobHash) ?? 100).buffer, {
+    now: () => clock,
+  });
+  await cache.restore();
+
+  const makeHash = char => char.repeat(64);
+  const aThumb = makeHash('1'), aHd = makeHash('2');
+  const bThumb = makeHash('3'), bHd = makeHash('4');
+  const cThumb = makeHash('5'), cHd = makeHash('6');
+  // 3 thumbs (30 KB total) + budget 250 KB -> room for 2 HD previews (100 KB each), not 3.
+  for (const h of [aThumb, bThumb, cThumb]) realBytes.set(h, 10 * 1024);
+  for (const h of [aHd, bHd, cHd]) realBytes.set(h, 100 * 1024);
+
+  const variants = new Map([
+    ['va-t', {$type$: 'FotosMediaVariant', family: 'a', role: 'thumbnail', mime: 'image/jpeg', blob: aThumb, byteSize: 10 * 1024}],
+    ['va-p', {$type$: 'FotosMediaVariant', family: 'a', role: 'preview', mime: 'image/jpeg', blob: aHd}],
+    ['vb-t', {$type$: 'FotosMediaVariant', family: 'b', role: 'thumbnail', mime: 'image/jpeg', blob: bThumb, byteSize: 10 * 1024}],
+    ['vb-p', {$type$: 'FotosMediaVariant', family: 'b', role: 'preview', mime: 'image/jpeg', blob: bHd}],
+    ['vc-t', {$type$: 'FotosMediaVariant', family: 'c', role: 'thumbnail', mime: 'image/jpeg', blob: cThumb, byteSize: 10 * 1024}],
+    ['vc-p', {$type$: 'FotosMediaVariant', family: 'c', role: 'preview', mime: 'image/jpeg', blob: cHd}],
+  ]);
+  const scopes = [{
+    status: 'active',
+    verified: true,
+    scope: {kind: 'collection', id: 'trip'},
+    entries: [
+      {contentHash: 'a', streamId: 's', mime: 'image/jpeg', size: 1, capturedAt: '2026-03-01', thumb: aThumb, variants: new Set(['va-t', 'va-p'])},
+      {contentHash: 'b', streamId: 's', mime: 'image/jpeg', size: 1, capturedAt: '2026-02-01', thumb: bThumb, variants: new Set(['vb-t', 'vb-p'])},
+      {contentHash: 'c', streamId: 's', mime: 'image/jpeg', size: 1, capturedAt: '2026-01-01', thumb: cThumb, variants: new Set(['vc-t', 'vc-p'])},
+    ],
+  }];
+  const deps = {
+    entryId: async entry => entry.contentHash,
+    getVariant: async id => variants.get(id),
+    mediaUri: (blobHash, mime) => cache.resolve(blobHash, mime),
+  };
+
+  // Pass 1 (t=1000): a and b admitted (newest first); note real 100 KB byte size (not 350 KB estimate).
+  // Give budget=800 KB on pass 1 only? No: without variant.byteSize, planner estimates 350 KB until cached,
+  // so pass 1 with 750 KB fits 2 estimated HD (700 KB) + 3 thumbs (30 KB) = 730 KB.
+  await projectVerifiedPhotos(scopes, deps, {cache, budgetBytes: 750 * 1024, now: clock});
+  const afterPass1 = new Map(cache.snapshotIndex().map(entry => [entry.hash, entry]));
+  assert.equal(afterPass1.get(aHd)?.bytes, 100 * 1024);
+  assert.equal(afterPass1.get(bHd)?.bytes, 100 * 1024);
+  assert.equal(afterPass1.has(cHd), false);
+  assert.equal(afterPass1.get(aHd)?.lastAccessedAt, 1000);
+  assert.equal(afterPass1.get(bHd)?.lastAccessedAt, 1000);
+
+  // Touch b at t=2000 so b is newer than a, then re-project at t=3000: a must keep t=1000 and b keep t=2000.
+  clock = 2000;
+  cache.touchHash(bHd);
+  clock = 3000;
+  await projectVerifiedPhotos(scopes, deps, {cache, budgetBytes: 250 * 1024, now: clock});
+  const afterPass2 = new Map(cache.snapshotIndex().map(entry => [entry.hash, entry]));
+  assert.equal(afterPass2.get(aHd)?.lastAccessedAt, 1000);
+  assert.equal(afterPass2.get(bHd)?.lastAccessedAt, 2000);
+
+  // Touch c's thumbnail at t=4000 -> c promotes into HD and evicts stale a (t=1000), keeping recently touched b (t=2000).
+  clock = 4000;
+  cache.touchHash(cThumb);
+  // Planner estimates cHd at 350 KB before first read; give 500 KB budget (30 KB thumbs + 350 KB c + 100 KB b = 480 KB <= 500 KB, cannot also fit a's 100 KB).
+  const pass3 = await projectVerifiedPhotos(scopes, deps, {cache, budgetBytes: 500 * 1024, now: clock});
+  const byId = new Map(pass3.map(photo => [photo.id, photo]));
+  assert.ok(byId.get('c')?.mediaUri);
+  assert.ok(byId.get('b')?.mediaUri);
+  assert.equal(byId.get('a')?.mediaUri, undefined);
 });

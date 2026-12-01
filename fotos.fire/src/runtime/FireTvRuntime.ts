@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import {getRandomBytesAsync} from 'expo-crypto';
 import {Directory, File, Paths} from 'expo-file-system';
+import {computeEffectiveBudget} from './budget';
 import MultiUser from '@refinio/one.models/lib/models/Authenticator/MultiUser.js';
 import type {Signature} from '@refinio/one.models/lib/recipes/SignatureRecipes.js';
 import {getInstanceIdHash, getInstanceOwnerIdHash} from '@refinio/one.core/lib/instance.js';
@@ -32,7 +33,7 @@ import {ExportPlan} from '@vger/vger.core/plans/ExportPlan.js';
 import {projectReceivedFotosShares} from '@refinio/fotos.core/received-shares';
 import type {FotosMediaVariant} from '@refinio/fotos.core';
 import {DEVICE_NAME, DEVICE_STORAGE_DIRECTORY, loadDeviceIdentity, openDeviceAccount} from './identity';
-import {BlobMediaCache, projectVerifiedPhotos} from './media';
+import {BlobMediaCache, projectVerifiedPhotos, type BlobMediaCacheStats} from './media';
 import {fireOneCoreConfig} from './recipes';
 import {admitRuntimeSchema} from './schema';
 import {RuntimeController, type FireTvBackend} from './RuntimeController';
@@ -48,6 +49,7 @@ class NativeFireTvBackend implements FireTvBackend {
   private secretsPlan?: SecretsPlan;
   private devicesPlan?: DevicesPlan;
   private readonly cacheDirectory = new Directory(Paths.cache, 'fotos.fire.media');
+  private readonly photoBlobs = new Map<string, Set<string>>();
   private readonly cache = new BlobMediaCache({
     exists: name => new File(this.cacheDirectory, name).exists,
     write: (name, bytes) => {
@@ -55,10 +57,33 @@ class NativeFireTvBackend implements FireTvBackend {
       new File(this.cacheDirectory, name).write(bytes);
     },
     uri: name => new File(this.cacheDirectory, name).uri,
+    delete: name => {
+      new File(this.cacheDirectory, name).delete();
+    },
+    list: () => {
+      if (!this.cacheDirectory.exists) return [];
+      const names: string[] = [];
+      for (const entry of this.cacheDirectory.list()) {
+        if (entry instanceof File) names.push(entry.name);
+      }
+      return names;
+    },
+    size: name => {
+      const file = new File(this.cacheDirectory, name);
+      return file.exists ? file.size : undefined;
+    },
+    read: name => {
+      const file = new File(this.cacheDirectory, name);
+      if (!file.exists) return undefined;
+      return file.arrayBuffer().then(buffer => new Uint8Array(buffer));
+    },
+    freeSpaceBytes: () => Paths.availableDiskSpace,
+    totalDiskBytes: () => Paths.totalDiskSpace,
   }, hash => readBlobAsArrayBuffer(hash as SHA256Hash<BLOB>));
 
   async open(): Promise<void> {
     if (this.initialized) return;
+    await this.cache.restore();
     const identity = await loadDeviceIdentity(SecureStore, getRandomBytesAsync);
     this.one = new MultiUser({
       directory: DEVICE_STORAGE_DIRECTORY,
@@ -120,7 +145,7 @@ class NativeFireTvBackend implements FireTvBackend {
       ['settings', 'secrets', 'devices', 'connections', 'trust'], DEVICE_NAME);
     this.registry = await initializeModuleGraph({
       registry: new ModuleRegistry(operationRegistry),
-      modules: [new CoreModule('wss://api.glue.one/comm'), new TrustModule(),
+      modules: [new CoreModule('wss://api.glue.one/comm', undefined, {initialProfileName: DEVICE_NAME}), new TrustModule(),
         new IssuerKeyLifecycleModule(), new InstanceAuthorityModule(), new PersonalTrustModule(),
         new JournalModule(), new ChatModule(), connection, this.deviceModule, instance],
       supplies: {
@@ -135,7 +160,27 @@ class NativeFireTvBackend implements FireTvBackend {
       storageFunction: storeVersionedObject,
     });
     this.initialized = true;
+    await this.ensureDeviceProfileName();
     await this.core.leuteModel.trust.refreshCaches();
+  }
+
+  private async ensureDeviceProfileName(): Promise<void> {
+    try {
+      const me = await this.core.leuteModel.me();
+      const profile = await me.mainProfile();
+      const names = profile.personDescriptions.filter(
+        (d): d is {$type$: 'PersonName'; name: string} => d.$type$ === 'PersonName',
+      );
+      if (names.length === 0) {
+        profile.personDescriptions.push({$type$: 'PersonName', name: DEVICE_NAME});
+        await profile.saveAndLoad();
+      } else if (names.every(entry => /^Fire-[a-f0-9]{32}$/i.test(entry.name.trim()))) {
+        for (const entry of names) entry.name = DEVICE_NAME;
+        await profile.saveAndLoad();
+      }
+    } catch {
+      // Non-fatal: pairing still succeeds even if updating a legacy display name fails.
+    }
   }
 
   private get core(): CoreModule {
@@ -150,11 +195,34 @@ class NativeFireTvBackend implements FireTvBackend {
     await this.core.leuteModel.trust.waitForPendingTrustUpdates();
     const scopes = await projectReceivedFotosShares(String(subject), signature =>
       this.core.leuteModel.trust.verifySignatureWithTrustedKeys(signature as Signature));
+    const budgetBytes = computeEffectiveBudget(
+      await this.cache.freeSpaceBytes(), await this.cache.totalDiskBytes());
+    this.cache.setBudgetBytes(budgetBytes);
+    this.photoBlobs.clear();
     return projectVerifiedPhotos(scopes, {
       entryId: async entry => String(await calculateIdHashOfObj({$type$: 'FotosEntry', contentHash: entry.contentHash})),
       getVariant: hash => getObjectWithType(hash as SHA256Hash<FotosMediaVariant>, 'FotosMediaVariant'),
       mediaUri: (hash, mime) => this.cache.resolve(hash, mime),
+    }, {
+      cache: this.cache,
+      budgetBytes,
+      onResolvedBlob: (entryId, blobHash) => {
+        let hashes = this.photoBlobs.get(entryId);
+        if (!hashes) {
+          hashes = new Set();
+          this.photoBlobs.set(entryId, hashes);
+        }
+        hashes.add(blobHash);
+      },
     });
+  }
+
+  async touchPhoto(id: string): Promise<void> {
+    for (const hash of this.photoBlobs.get(id) ?? []) this.cache.touchHash(hash);
+  }
+
+  getCacheStats(): BlobMediaCacheStats {
+    return this.cache.getStats();
   }
 
   subscribeChanges(listener: (change: FireTvChange) => void): () => void {
@@ -184,6 +252,15 @@ class NativeFireTvBackend implements FireTvBackend {
       personalTrust.model.onOwnerCredentialRevoked.listen(() => { listener('authorization'); }),
     ];
     return () => { for (const cleanup of cleanups) cleanup(); };
+  }
+
+  subscribePairingSuccess(listener: (token: string) => void): () => void {
+    const module = this.registry?.getModule<ConnectionModule>('ConnectionModule');
+    const pairing = module?.connectionsModel?.pairing;
+    if (!pairing?.onPairingSuccess) return () => {};
+    return pairing.onPairingSuccess((initiatedLocally, _localPerson, _localInstance, _remotePerson, _remoteInstance, token) => {
+      if (!initiatedLocally) listener(String(token ?? ''));
+    });
   }
 
   async createPairingInvitation(): Promise<string> {

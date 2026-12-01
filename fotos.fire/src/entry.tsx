@@ -20,6 +20,7 @@ function App() {
     onPair={() => {void runtime.createPairingInvitation();}}
     onClosePairing={() => runtime.closePairing()}
     onRetry={() => {void runtime.retry();}}
+    onTouchPhoto={id => {void runtime.touchPhoto(id);}}
   />;
 }
 

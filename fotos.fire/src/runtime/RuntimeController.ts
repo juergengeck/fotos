@@ -1,8 +1,11 @@
 import type {FirePhoto, FireTvAppProps} from '../ui/types';
 import {DEVICE_NAME} from './identity';
 import type {FireTvChange} from './changes';
+import type {BlobMediaCacheStats} from './media';
 
-export type FireTvSnapshot = Omit<FireTvAppProps, 'onPair' | 'onClosePairing' | 'onRetry'>;
+export type FireTvSnapshot = Omit<FireTvAppProps, 'onPair' | 'onClosePairing' | 'onRetry'> & {
+  cacheStats?: BlobMediaCacheStats;
+};
 
 /** The backend owns native ONE resources; this controller owns their UI lifecycle. */
 export interface FireTvBackend {
@@ -10,7 +13,21 @@ export interface FireTvBackend {
   close(): Promise<void>;
   projectPhotos(): Promise<FirePhoto[]>;
   subscribeChanges(listener: (change: FireTvChange) => void): () => void;
+  subscribePairingSuccess?(listener: (token: string) => void): () => void;
   createPairingInvitation(): Promise<string>;
+  touchPhoto?(id: string): Promise<void>;
+  getCacheStats?(): BlobMediaCacheStats | undefined | Promise<BlobMediaCacheStats | undefined>;
+}
+
+function extractPairingToken(url: string): string | undefined {
+  const hashIndex = url.indexOf('#');
+  if (hashIndex === -1) return undefined;
+  try {
+    const parsed = JSON.parse(decodeURIComponent(url.slice(hashIndex + 1))) as {token?: unknown};
+    return typeof parsed?.token === 'string' && parsed.token.length > 0 ? parsed.token : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function errorMessage(error: unknown): string {
@@ -19,7 +36,7 @@ function errorMessage(error: unknown): string {
 
 export class RuntimeController {
   private snapshot: FireTvSnapshot = {
-    status: 'starting', photos: [], deviceName: DEVICE_NAME, pairingBusy: false,
+    status: 'starting', photos: [], deviceName: DEVICE_NAME, pairingBusy: false, pairingConnected: false,
   };
   private readonly listeners = new Set<(snapshot: FireTvSnapshot) => void>();
   private opening?: Promise<void>;
@@ -27,9 +44,11 @@ export class RuntimeController {
   private disposing?: Promise<void>;
   private projection?: Promise<void>;
   private unsubscribe?: () => void;
+  private unsubscribePairing?: () => void;
   private dirty = false;
   private disposed = false;
   private pairingGeneration = 0;
+  private activePairingToken?: string;
 
   constructor(private readonly backend: FireTvBackend) {}
 
@@ -70,6 +89,13 @@ export class RuntimeController {
         }
         void this.refresh();
       });
+      this.unsubscribePairing = this.backend.subscribePairingSuccess?.(token => {
+        if (!this.snapshot.pairingUrl && !this.snapshot.pairingBusy) return;
+        if (this.activePairingToken && token && token !== this.activePairingToken) return;
+        this.activePairingToken = undefined;
+        ++this.pairingGeneration;
+        this.publish({pairingUrl: undefined, pairingBusy: false, pairingError: undefined, pairingConnected: true});
+      });
       await this.refresh();
     } catch (error) {
       this.publish({status: 'error', error: errorMessage(error), photos: []});
@@ -86,6 +112,12 @@ export class RuntimeController {
     return projection;
   }
 
+  touchPhoto = async (id: string): Promise<void> => {
+    if (this.disposed) return;
+    await this.backend.touchPhoto?.(id);
+    await this.refresh();
+  };
+
   private async reconcile(): Promise<void> {
     // Each additional pass is caused by an actual arrival while the previous
     // projection ran. No timer, fetch retry, or missing-prerequisite loop exists.
@@ -93,7 +125,8 @@ export class RuntimeController {
       this.dirty = false;
       try {
         const photos = await this.backend.projectPhotos();
-        if (!this.dirty) this.publish({status: 'ready', photos, error: undefined});
+        const cacheStats = await this.backend.getCacheStats?.() ?? undefined;
+        if (!this.dirty) this.publish({status: 'ready', photos, cacheStats, error: undefined});
       } catch (error) {
         if (!this.dirty) this.publish({status: 'error', error: errorMessage(error), photos: []});
       }
@@ -103,20 +136,25 @@ export class RuntimeController {
   createPairingInvitation = async (): Promise<void> => {
     if (this.disposed || this.snapshot.status !== 'ready' || this.snapshot.pairingBusy) return;
     const generation = ++this.pairingGeneration;
-    this.publish({pairingBusy: true, pairingUrl: undefined, pairingError: undefined});
+    this.activePairingToken = undefined;
+    this.publish({pairingBusy: true, pairingUrl: undefined, pairingError: undefined, pairingConnected: false});
     try {
       const pairingUrl = await this.backend.createPairingInvitation();
-      if (generation === this.pairingGeneration) this.publish({pairingBusy: false, pairingUrl});
+      if (generation === this.pairingGeneration) {
+        this.activePairingToken = extractPairingToken(pairingUrl);
+        this.publish({pairingBusy: false, pairingUrl, pairingConnected: false});
+      }
     } catch (error) {
       if (generation === this.pairingGeneration) {
-        this.publish({pairingBusy: false, pairingError: errorMessage(error)});
+        this.publish({pairingBusy: false, pairingError: errorMessage(error), pairingConnected: false});
       }
     }
   };
 
   closePairing = (): void => {
     ++this.pairingGeneration;
-    this.publish({pairingUrl: undefined, pairingBusy: false, pairingError: undefined});
+    this.activePairingToken = undefined;
+    this.publish({pairingUrl: undefined, pairingBusy: false, pairingError: undefined, pairingConnected: false});
   };
 
   retry = (): Promise<void> => {
@@ -134,6 +172,8 @@ export class RuntimeController {
     await this.opening;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    this.unsubscribePairing?.();
+    this.unsubscribePairing = undefined;
     await this.projection;
     try {
       await this.backend.close();
@@ -148,8 +188,11 @@ export class RuntimeController {
     if (this.disposing) return this.disposing;
     this.disposed = true;
     ++this.pairingGeneration;
+    this.activePairingToken = undefined;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    this.unsubscribePairing?.();
+    this.unsubscribePairing = undefined;
     this.listeners.clear();
     this.disposing = this.close();
     return this.disposing;

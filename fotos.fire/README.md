@@ -11,9 +11,10 @@ package generation as `../fotos.expo`. Shared platform sources belong to
 `../../one/packages`; `one-experimental` is not a dependency. Metro resolution is
 shared with the phone app while each target uses its own React Native installation.
 
-The TV launcher uses the shared red camera icon on white through Expo's standard
-icon generation, preserving the centered ONE logo's scale without adaptive-icon zoom. Its
-16:9 banner uses the same artwork, with the ONE logo at 66% of the banner height.
+The TV launcher uses a dedicated 1:1 full-width red camera icon on a transparent
+background (`./assets/icon.png`) through Expo's standard icon generation — matching the
+uncropped camera shown on the landing page rather than the cropped mobile start icon.
+Its 16:9 banner (`./assets/tv-banner.png`) uses the same uncropped artwork on white.
 
 ## Build and install
 
@@ -44,10 +45,10 @@ Output: `android/app/build/outputs/apk/release/app-release.apk`.
 
 ## Pairing
 
-Open the QR link on your phone. In Fotos, open Settings → Devices → Use an
-invitation, paste the complete scanned URL (including its fragment), and choose
-Pair this device. Then share a gallery with the TV from the sending Fotos device.
-The current browser requires these manual steps for a contact invitation.
+Scan the QR code with your phone's camera (or from Fotos → Devices → Scan QR).
+Fotos pairs with the TV and opens collection selection so you can choose which
+collections to display on this TV. You can also paste the complete invitation URL
+(including its `#` fragment) in Fotos → Devices → Pair invite.
 
 ## Remote
 

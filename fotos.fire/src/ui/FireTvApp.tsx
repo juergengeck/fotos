@@ -14,25 +14,29 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import {PairingCode} from './PairingCode';
-import {adjacentPhotoId, canShowPhoto} from './navigation';
+import {adjacentPhotoId, canShowPhoto, hasHdMedia} from './navigation';
 import type {FirePhoto, FireTvAppProps} from './types';
 
 const SLIDE_DURATION_MS = 8000;
 const COLUMNS = 4;
 
-function TvButton({label, onPress, preferred = false, disabled = false, compact = false, scale = 1}: {
+function TvButton({label, onPress, preferred = false, disabled = false, compact = false, active = false, scale = 1}: {
   label: string;
   onPress: () => void;
   preferred?: boolean;
   disabled?: boolean;
   compact?: boolean;
+  active?: boolean;
   scale?: number;
 }) {
   const [focused, setFocused] = useState(false);
+  const borderColor = focused ? '#d4ffc1' : active ? '#7fa88f' : '#34414b';
+  const backgroundColor = focused ? '#c5f5ae' : active ? '#24402f' : '#1b2933';
+  const textColor = focused ? '#122219' : active ? '#d7f5e3' : '#edf1f0';
   return <Pressable
     accessibilityRole="button"
     accessibilityLabel={label}
-    accessibilityState={{disabled}}
+    accessibilityState={{disabled, selected: active}}
     disabled={disabled}
     focusable={!disabled}
     hasTVPreferredFocus={preferred}
@@ -45,12 +49,12 @@ function TvButton({label, onPress, preferred = false, disabled = false, compact 
       justifyContent: 'center',
       borderRadius: 10 * scale,
       borderWidth: 2 * scale,
-      borderColor: focused ? '#d4ffc1' : '#34414b',
-      backgroundColor: focused ? '#c5f5ae' : '#1b2933',
+      borderColor,
+      backgroundColor,
       opacity: disabled ? 0.4 : 1,
       transform: [{scale: focused ? 1.035 : 1}],
     }}>
-    <Text style={{color: focused ? '#122219' : '#edf1f0', fontSize: 17 * scale, fontWeight: '600'}}>{label}</Text>
+    <Text style={{color: textColor, fontSize: 17 * scale, fontWeight: '600'}}>{label}</Text>
   </Pressable>;
 }
 
@@ -67,7 +71,7 @@ function PhotoTile({photo, width, scale, preferred, onPress}: {
   const video = photo.mimeType?.startsWith('video/');
   return <Pressable
     accessibilityRole="button"
-    accessibilityLabel={`${photo.name}${video ? ', video, playback unavailable' : ''}`}
+    accessibilityLabel={`${photo.name}${photo.favorite ? ', favorite' : ''}${video ? ', video, playback unavailable' : ''}`}
     hasTVPreferredFocus={preferred}
     onFocus={() => setFocused(true)}
     onBlur={() => setFocused(false)}
@@ -77,6 +81,9 @@ function PhotoTile({photo, width, scale, preferred, onPress}: {
       {uri && failedUri !== uri
         ? <Image source={{uri}} resizeMode="cover" onError={() => setFailedUri(uri)} style={StyleSheet.absoluteFill} />
         : <Text style={{fontSize: 14 * scale, color: '#b4c1c9'}}>{video ? 'Video' : 'Preview unavailable'}</Text>}
+      {photo.favorite && <View style={{position: 'absolute', top: 8 * scale, left: 8 * scale, width: 24 * scale, height: 24 * scale, borderRadius: 12 * scale, backgroundColor: '#0c141de6', justifyContent: 'center', alignItems: 'center'}}>
+        <Text style={{fontSize: 13 * scale, color: '#ffd76a', fontWeight: '700'}}>★</Text>
+      </View>}
       {video && <View style={{position: 'absolute', bottom: 8 * scale, right: 8 * scale, paddingHorizontal: 7 * scale, paddingVertical: 3 * scale, borderRadius: 4 * scale, backgroundColor: '#0c141de6'}}>
         <Text style={{fontSize: 10 * scale, color: '#ffffff', fontWeight: '700'}}>VIDEO</Text>
       </View>}
@@ -101,7 +108,12 @@ function PhotoViewer({photo, index, count, playing, scale, onToggle}: {
 }) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
-  const supported = canShowPhoto(photo);
+  const [hdFailed, setHdFailed] = useState(false);
+  const openable = canShowPhoto(photo);
+  const showHd = openable && hasHdMedia(photo) && !hdFailed;
+  // Progressive fullscreen: HD when cached, otherwise the thumbnail immediately
+  // behind a PREVIEW pill — never a dead-end screen while HD syncs or is over budget.
+  const uri = showHd ? photo.mediaUri : photo.thumbnailUri;
   const date = formatDate(photo.takenAt);
   return <Pressable
     style={styles.viewer}
@@ -109,15 +121,21 @@ function PhotoViewer({photo, index, count, playing, scale, onToggle}: {
     accessibilityRole="button"
     accessibilityLabel={`${photo.name}. ${index + 1} of ${count}. ${playing ? 'Pause' : 'Start'} slideshow. Use left and right to browse, Back for gallery.`}
     onPress={onToggle}>
-    {supported && !failed && <Image
-      source={{uri: photo.mediaUri}}
+    {openable && !failed && <Image
+      source={{uri}}
       resizeMode="contain"
       style={StyleSheet.absoluteFill}
       onLoad={() => setLoaded(true)}
-      onError={() => setFailed(true)}
+      onError={() => {
+        if (showHd && photo.thumbnailUri) setHdFailed(true);
+        else setFailed(true);
+      }}
     />}
-    {supported && !loaded && !failed && <View style={styles.viewerMessage}><ActivityIndicator color="#c5f5ae" size="large" /><Text style={[styles.muted, {fontSize: 17 * scale, marginTop: 16 * scale}]}>Loading photo…</Text></View>}
-    {(!supported || failed) && <View style={styles.viewerMessage}>
+    {openable && !loaded && !failed && <View style={styles.viewerMessage}><ActivityIndicator color="#c5f5ae" size="large" /><Text style={[styles.muted, {fontSize: 17 * scale, marginTop: 16 * scale}]}>Loading photo…</Text></View>}
+    {openable && !showHd && !failed && <View pointerEvents="none" style={{position: 'absolute', top: 30 * scale, right: 48 * scale, paddingHorizontal: 12 * scale, paddingVertical: 6 * scale, borderRadius: 6 * scale, backgroundColor: '#09111be6'}}>
+      <Text style={{fontSize: 12 * scale, color: '#ffd76a', fontWeight: '700', letterSpacing: 1 * scale}}>PREVIEW · WAITING FOR HD</Text>
+    </View>}
+    {(!openable || failed) && <View style={styles.viewerMessage}>
       <Text style={{color: '#f2f5f3', fontSize: 30 * scale, fontWeight: '600'}}>{photo.mimeType?.startsWith('video/') ? 'Video playback unavailable' : 'Photo unavailable'}</Text>
       <Text style={{color: '#b4c1c9', fontSize: 17 * scale, marginTop: 12 * scale, textAlign: 'center'}}>{photo.mimeType?.startsWith('video/') ? 'Open this video on your connected Fotos device.' : failed ? 'This image could not be opened. Try another photo.' : 'The original image is not available on this TV yet.'}</Text>
     </View>}
@@ -134,7 +152,13 @@ function PhotoViewer({photo, index, count, playing, scale, onToggle}: {
   </Pressable>;
 }
 
-export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairingBusy, pairingError, onPair, onClosePairing, onRetry}: FireTvAppProps) {
+function formatBytes(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return '0 KB';
+  if (value >= 1024 * 1024) return `${Math.round(value / (1024 * 1024))} MB`;
+  return `${Math.max(1, Math.round(value / 1024))} KB`;
+}
+
+export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairingBusy, pairingConnected, pairingError, cacheStats, onPair, onClosePairing, onRetry, onTouchPhoto}: FireTvAppProps) {
   const {width, height} = useWindowDimensions();
   const scale = Math.min(width / 960, height / 540);
   const safe = 48 * scale;
@@ -145,16 +169,26 @@ export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairin
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [pairingOpen, setPairingOpen] = useState(false);
-  const selectedIndex = photos.findIndex(photo => photo.id === selectedId);
-  const selected = selectedIndex >= 0 ? photos[selectedIndex] : undefined;
-  const restoredIndex = Math.max(0, photos.findIndex(photo => photo.id === lastSelectedId));
-  const playable = useMemo(() => photos.filter(canShowPhoto), [photos]);
-  const showPairing = pairingOpen || pairingBusy || Boolean(pairingUrl);
+  const [filter, setFilter] = useState<'all' | 'favorites'>('all');
+  const favorites = useMemo(() => photos.filter(photo => photo.favorite === true), [photos]);
+  useEffect(() => {
+    if (filter === 'favorites' && favorites.length === 0) setFilter('all');
+  }, [filter, favorites.length]);
+  const visible = filter === 'favorites' ? favorites : photos;
+  const selectedIndex = visible.findIndex(photo => photo.id === selectedId);
+  const selected = selectedIndex >= 0 ? visible[selectedIndex] : undefined;
+  const restoredIndex = Math.max(0, visible.findIndex(photo => photo.id === lastSelectedId));
+  // Slideshow prefers cached HD photos; when none have arrived yet it falls
+  // back to progressive thumbnails instead of an empty dead end.
+  const hdPhotos = useMemo(() => visible.filter(photo => hasHdMedia(photo) && canShowPhoto(photo)), [visible]);
+  const openablePhotos = useMemo(() => visible.filter(canShowPhoto), [visible]);
+  const playable = hdPhotos.length > 0 ? hdPhotos : openablePhotos;
+  const showPairing = pairingOpen || pairingBusy || Boolean(pairingUrl) || Boolean(pairingConnected);
 
   const closeViewer = useCallback(() => {setLastSelectedId(selectedId); setSelectedId(null); setPlaying(false);}, [selectedId]);
   const closePairing = useCallback(() => {setPairingOpen(false); onClosePairing();}, [onClosePairing]);
   const openPairing = useCallback(() => {setPairingOpen(true); setPlaying(false); onPair();}, [onPair]);
-  const openPhoto = useCallback((id: string) => {setLastSelectedId(id); setSelectedId(id); setPlaying(false);}, []);
+  const openPhoto = useCallback((id: string) => {setLastSelectedId(id); setSelectedId(id); setPlaying(false); onTouchPhoto?.(id);}, [onTouchPhoto]);
   const toggleSlideshow = useCallback(() => {
     if (playable.length === 0) return;
     if (playing) {setPlaying(false); return;}
@@ -163,16 +197,27 @@ export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairin
   }, [playable, playing, selected]);
 
   useEffect(() => {
+    if (pairingConnected && photos.length > 0) {
+      closePairing();
+    }
+  }, [pairingConnected, photos.length, closePairing]);
+
+  useEffect(() => {
     if (selectedId !== null && !selected) closeViewer();
   }, [selectedId, selected, closeViewer]);
 
   useEffect(() => {
     if (!playing || showPairing || !selected || playable.length < 2) return;
     const timeout = setTimeout(() => {
-      setSelectedId(adjacentPhotoId(photos, selected.id, 1, true));
+      const next = adjacentPhotoId(playable, selected.id, 1, true);
+      if (next) {
+        setSelectedId(next);
+        setLastSelectedId(next);
+        onTouchPhoto?.(next);
+      }
     }, SLIDE_DURATION_MS);
     return () => clearTimeout(timeout);
-  }, [playing, showPairing, selected, photos, playable.length]);
+  }, [playing, showPairing, selected, playable, onTouchPhoto]);
 
   useEffect(() => {
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -188,14 +233,17 @@ export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairin
     if (event.eventType === 'playPause') {toggleSlideshow(); return;}
     if (!selected || (event.eventType !== 'left' && event.eventType !== 'right')) return;
     setPlaying(false);
-    const id = adjacentPhotoId(photos, selected.id, event.eventType === 'left' ? -1 : 1);
-    setSelectedId(id);
-    setLastSelectedId(id);
+    const id = adjacentPhotoId(visible, selected.id, event.eventType === 'left' ? -1 : 1);
+    if (id) {
+      setSelectedId(id);
+      setLastSelectedId(id);
+      onTouchPhoto?.(id);
+    }
   });
 
   return <View style={styles.root}>
     <StatusBar hidden />
-    {selected ? <PhotoViewer key={`${selected.id}:${selected.mediaUri || ''}`} photo={selected} index={selectedIndex} count={photos.length} playing={playing} scale={scale} onToggle={toggleSlideshow} /> : <View style={{flex: 1, paddingHorizontal: safe, paddingTop: 30 * scale, paddingBottom: 22 * scale}}>
+    {selected ? <PhotoViewer key={`${selected.id}:${selected.mediaUri || ''}:${selected.thumbnailUri || ''}`} photo={selected} index={selectedIndex} count={visible.length} playing={playing} scale={scale} onToggle={toggleSlideshow} /> : <View style={{flex: 1, paddingHorizontal: safe, paddingTop: 30 * scale, paddingBottom: 22 * scale}}>
       <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 24 * scale, marginBottom: 26 * scale}}>
         <View style={{flex: 1}}>
           <Text style={{color: '#c5f5ae', fontSize: 12 * scale, fontWeight: '700', letterSpacing: 3 * scale}}>FOTOS / TV</Text>
@@ -206,13 +254,19 @@ export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairin
       {photos.length > 0 ? <>
         <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 * scale}}>
           <View style={{gap: 4 * scale, flex: 1}}>
-            <Text style={{color: '#eef3ef', fontSize: 19 * scale, fontWeight: '600'}}>Your gallery <Text style={{color: '#8c9ca7', fontWeight: '400'}}> / {photos.length}</Text></Text>
+            <Text style={{color: '#eef3ef', fontSize: 19 * scale, fontWeight: '600'}}>{filter === 'favorites' ? 'Favorites' : 'Your gallery'} <Text style={{color: '#8c9ca7', fontWeight: '400'}}> / {visible.length}</Text></Text>
             <Text style={{color: '#8c9ca7', fontSize: 12 * scale}}>{status === 'error' ? error || 'Connection interrupted. Your downloaded photos are still here.' : status === 'starting' ? 'Connecting to your Fotos library…' : 'Choose a photo to fill the screen.'}</Text>
           </View>
-          {status === 'error' ? <TvButton label="Reconnect" onPress={onRetry} compact scale={scale} /> : <TvButton label="Play slideshow" onPress={toggleSlideshow} disabled={playable.length === 0} compact scale={scale} />}
+          <View style={{flexDirection: 'row', gap: 10 * scale, alignItems: 'center'}}>
+            {favorites.length > 0 && <>
+              <TvButton label="All" onPress={() => setFilter('all')} active={filter === 'all'} compact scale={scale} />
+              <TvButton label={`Favorites · ${favorites.length}`} onPress={() => setFilter('favorites')} active={filter === 'favorites'} compact scale={scale} />
+            </>}
+            {status === 'error' ? <TvButton label="Reconnect" onPress={onRetry} compact scale={scale} /> : <TvButton label="Play slideshow" onPress={toggleSlideshow} disabled={playable.length === 0} compact scale={scale} />}
+          </View>
         </View>
         <FlatList
-          data={photos}
+          data={visible}
           keyExtractor={photo => photo.id}
           numColumns={COLUMNS}
           extraData={lastSelectedId}
@@ -245,7 +299,7 @@ export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairin
         </>}
       </View>}
       <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 15 * scale, gap: 24 * scale}}>
-        <Text numberOfLines={1} style={{color: '#718591', fontSize: 12 * scale, flex: 1}}>{deviceName || 'Fotos TV'}</Text>
+        <Text numberOfLines={1} style={{color: '#718591', fontSize: 12 * scale, flex: 1}}>{deviceName || 'Fotos TV'}{cacheStats ? ` · ${formatBytes(cacheStats.bytes)} / ${formatBytes(cacheStats.budgetBytes)}` : ''}</Text>
         <Text style={{color: '#718591', fontSize: 12 * scale}}>D-pad  Explore     ·     Select  Open     ·     Play  Slideshow</Text>
       </View>
     </View>}
@@ -253,18 +307,20 @@ export function FireTvApp({status, error, photos, deviceName, pairingUrl, pairin
       <View style={styles.modalBackdrop}>
         <View style={{width: Math.min(width - 96 * scale, 780 * scale), padding: 30 * scale, borderRadius: 18 * scale, backgroundColor: '#14212b', borderColor: '#33444f', borderWidth: scale}}>
           <Text style={{color: '#c5f5ae', fontSize: 12 * scale, fontWeight: '700', letterSpacing: 2 * scale}}>CONNECT YOUR LIBRARY</Text>
-          <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600', marginTop: 8 * scale}}>Pair with Fotos</Text>
+          <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600', marginTop: 8 * scale}}>{pairingConnected ? 'Connected to Fotos' : 'Pair with Fotos'}</Text>
           <View style={{flexDirection: 'row', gap: 28 * scale, marginTop: 22 * scale, alignItems: 'center'}}>
-            <View style={{width: 198 * scale, height: 198 * scale, justifyContent: 'center', alignItems: 'center', backgroundColor: '#1d303c', borderRadius: 8 * scale, overflow: 'hidden'}}>
-              {pairingUrl ? <PairingCode url={pairingUrl} size={198 * scale} /> : pairingError ? <Text style={{color: '#edbba9', fontSize: 15 * scale, padding: 20 * scale, textAlign: 'center'}}>Invitation unavailable</Text> : <ActivityIndicator size="large" color="#c5f5ae" />}
+            <View style={{width: 198 * scale, height: 198 * scale, justifyContent: 'center', alignItems: 'center', backgroundColor: pairingConnected ? '#1d3729' : '#1d303c', borderRadius: 8 * scale, overflow: 'hidden'}}>
+              {pairingConnected ? (
+                <Text style={{color: '#c5f5ae', fontSize: 64 * scale, fontWeight: '700'}}>✓</Text>
+              ) : pairingUrl ? <PairingCode url={pairingUrl} size={198 * scale} /> : pairingError ? <Text style={{color: '#edbba9', fontSize: 15 * scale, padding: 20 * scale, textAlign: 'center'}}>Invitation unavailable</Text> : <ActivityIndicator size="large" color="#c5f5ae" />}
             </View>
             <View style={{flex: 1, gap: 13 * scale}}>
-              <Text style={{color: '#edf3ef', fontSize: 19 * scale, fontWeight: '600'}}>{pairingError ? 'Please try again' : pairingUrl ? 'Use this invitation in Fotos' : 'Preparing your invitation…'}</Text>
-              <Text style={{color: '#b1c0c8', fontSize: 15 * scale, lineHeight: 22 * scale}}>{pairingError || 'Scan this code with your phone and copy the complete link, including everything after #. In Fotos on that device, open Settings → Devices → Use an invitation. Paste the link, then choose “Pair this device”.'}</Text>
-              <Text style={{color: '#7e97a5', fontSize: 13 * scale, lineHeight: 20 * scale}}>Pairing connects the devices. To show photos here, share your gallery with this TV from your existing Fotos device.</Text>
+              <Text style={{color: '#edf3ef', fontSize: 19 * scale, fontWeight: '600'}}>{pairingConnected ? 'Select collections on your phone' : pairingError ? 'Please try again' : pairingUrl ? 'Scan this QR code with your phone' : 'Preparing your invitation…'}</Text>
+              <Text style={{color: '#b1c0c8', fontSize: 15 * scale, lineHeight: 22 * scale}}>{pairingConnected ? 'This TV is paired. Choose which photo collections to share in the Fotos app — your photos will appear here automatically.' : pairingError || 'Point your phone’s camera at this code, or open Fotos → Devices → Scan QR. After pairing, select which collections to display on this TV.'}</Text>
+              <Text style={{color: '#7e97a5', fontSize: 13 * scale, lineHeight: 20 * scale}}>{pairingConnected ? 'You can press Done now or wait here for your photos to arrive.' : 'Pairing connects the devices without granting library access until you choose collections in Fotos.'}</Text>
             </View>
           </View>
-          {pairingUrl && <Text numberOfLines={3} selectable={false} style={{fontSize: 11 * scale, lineHeight: 15 * scale, color: '#94a9b5', marginTop: 16 * scale}}>{pairingUrl}</Text>}
+          {pairingUrl && !pairingConnected && <Text numberOfLines={3} selectable={false} style={{fontSize: 11 * scale, lineHeight: 15 * scale, color: '#94a9b5', marginTop: 16 * scale}}>{pairingUrl}</Text>}
           <View style={{flexDirection: 'row', justifyContent: 'flex-end', gap: 12 * scale, marginTop: 22 * scale}}>
             {pairingError && <TvButton label="Try again" onPress={onPair} disabled={pairingBusy} scale={scale} />}
             <TvButton label="Done" onPress={closePairing} preferred scale={scale} />

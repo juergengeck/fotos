@@ -4,7 +4,16 @@ export interface FirePhoto {
   thumbnailUri?: string;
   mediaUri?: string;
   mimeType?: string;
+  favorite?: boolean;
+  /** True when the TV-HD preview bytes are already cached on this device. */
+  hdCached?: boolean;
   takenAt?: string;
+}
+
+export interface FireTvCacheStatus {
+  files: number;
+  bytes: number;
+  budgetBytes: number;
 }
 
 export interface FireTvAppProps {
@@ -14,8 +23,11 @@ export interface FireTvAppProps {
   deviceName: string;
   pairingUrl?: string;
   pairingBusy: boolean;
+  pairingConnected?: boolean;
   pairingError?: string;
+  cacheStats?: FireTvCacheStatus;
   onPair: () => void;
   onClosePairing: () => void;
   onRetry: () => void;
+  onTouchPhoto?: (id: string) => void;
 }
