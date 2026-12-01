@@ -14,6 +14,7 @@ import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react-native';
 import { FotosDeviceSettingsSection } from '../../ios-ui/components/FotosDeviceSettingsSection';
 import { useAuth } from '../../ios-ui/hooks/useAuth';
 import { useFotosRuntime } from '../../src/hooks/use-fotos-runtime';
+import { resolveSettingsIdentitySummary } from '../../src/settings-identity';
 import {
   borderColor,
   cardBackground,
@@ -66,11 +67,11 @@ export default function SettingsScreen() {
   const { snapshot, updateFotosSettings } = useFotosRuntime();
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
 
-  const glueDisplayName =
-    typeof snapshot.glueSection.displayName === 'string' && snapshot.glueSection.displayName.trim()
-      ? snapshot.glueSection.displayName.trim()
-      : null;
-  const glueSyncEnabled = snapshot.glueSection.syncEnabled === true;
+  const identitySummary = resolveSettingsIdentitySummary(
+    snapshot.glueSection,
+    snapshot.publicationIdentity,
+  );
+  const glueSyncEnabled = identitySummary.glueSyncEnabled;
   const glueEntries = Object.entries(snapshot.glueSection);
 
   const handleLogout = () => {
@@ -102,10 +103,10 @@ export default function SettingsScreen() {
         <View style={styles.headerRow}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[styles.sectionTitle, { color: textColor(isDark) }]}>
-              {glueDisplayName ?? 'Identity'}
+              {identitySummary.title}
             </Text>
             <Text style={{ color: mutedTextColor(isDark), fontSize: 13 }}>
-              {glueDisplayName ? 'ONE & glue.one identity' : 'Local ONE identity'}
+              {identitySummary.subtitle}
             </Text>
           </View>
           <View
