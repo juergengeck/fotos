@@ -22,8 +22,8 @@ export interface FotosPairingAcceptResult {
 
 const PERSON_ID_PATTERN = /^[a-f0-9]{64}$/i;
 const FIRE_AUTO_NAME_PATTERN = /^fire-[a-f0-9]{32}(?:@device\.fotos\.one)?$/i;
-const TRUST_WAIT_ATTEMPTS = 12;
-const TRUST_WAIT_INTERVAL_MS = 150;
+const TRUST_WAIT_ATTEMPTS = 8;
+const TRUST_WAIT_INTERVAL_MS = 100;
 
 function detectModeFromPath(pathname: string): FotosPairingMode {
   const normalized = pathname.toLowerCase().replace(/\/+$/, '');
@@ -283,11 +283,14 @@ async function acceptFotosPairingInvitationOnce(
   }
 
   let beforePeerIds = new Set<string>();
-  try {
-    const existingPeers = await model.listTrustedFotosPeers();
-    beforePeerIds = new Set(existingPeers.map(peer => peer.id));
-  } catch {
-    // Non-fatal; we primarily identify the peer via onPairingSuccess.
+  const canCaptureFromPairingEvent = typeof model.connections?.pairing?.onPairingSuccess === 'function';
+  if (!canCaptureFromPairingEvent) {
+    try {
+      const existingPeers = await model.listTrustedFotosPeers();
+      beforePeerIds = new Set(existingPeers.map(peer => peer.id));
+    } catch {
+      // Non-fatal fallback only when onPairingSuccess is unavailable.
+    }
   }
 
   let captured: { peerId: string; peerName?: string } | undefined;

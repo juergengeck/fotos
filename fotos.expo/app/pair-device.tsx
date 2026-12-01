@@ -16,6 +16,8 @@ import { FotosGalleryImage } from '../ios-ui/components/FotosGalleryImage';
 import { FotosQrScannerModal } from '../ios-ui/components/FotosQrScannerModal';
 import { useFotosLibraryAutoSyncStatus } from '../ios-ui/hooks/useFotosLibraryAutoSync';
 import { useFotosGalleryEntries } from '../ios-ui/hooks/useFotosMobileGallery';
+import { getFotosLibraryAutoSync } from '../ios-ui/services/FotosLibraryAutoSync';
+import type { FotosNativeAlbumSummary } from '../ios-ui/services/FotosMediaLibrarySync';
 import {
   buildSelectableFotosCollections,
   computeCollectionShareDiff,
@@ -62,7 +64,6 @@ export default function PairDeviceScreen() {
   const model = useModel();
   const dark = useColorScheme() === 'dark';
   const insets = useSafeAreaInsets();
-  const { library, loading: loadingLibrary, refresh } = useFotosGalleryEntries(model);
   const librarySync = useFotosLibraryAutoSyncStatus(model);
 
   const [activeInvitationUrl, setActiveInvitationUrl] = useState(initialInvitationUrl);
@@ -84,12 +85,23 @@ export default function PairDeviceScreen() {
 
   const [initialSharedIds, setInitialSharedIds] = useState<Set<string>>(() => new Set());
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [nativeAlbums, setNativeAlbums] = useState<ReadonlyMap<string, FotosNativeAlbumSummary>>(() => new Map());
   const [loadingShares, setLoadingShares] = useState(false);
+  const [loadingNativeAlbums, setLoadingNativeAlbums] = useState(false);
   const [savingShares, setSavingShares] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
   const [saveProgress, setSaveProgress] = useState<string | null>(null);
   const initializedPeerRef = useRef<string | null>(null);
   const pairingRunRef = useRef(0);
+
+  const { library, loading: loadingLibrary, refresh } = useFotosGalleryEntries(model, stage.kind !== 'pairing');
+
+  // Pause background full-library indexing while pairing or sharing chosen collections
+  // so time-sensitive handshakes and on-demand album exports own the JS thread and storage.
+  useEffect(() => {
+    if (stage.kind !== 'pairing' && !savingShares) return;
+    return getFotosLibraryAutoSync(model).suspend();
+  }, [model, savingShares, stage.kind]);
 
   useEffect(() => {
     if (initialInvitationUrl && initialInvitationUrl !== activeInvitationUrl) {
@@ -221,9 +233,29 @@ export default function PairDeviceScreen() {
     };
   }, [activePeerId, collectionIdsKey, library.collections, model, stage.kind]);
 
+  useEffect(() => {
+    if (stage.kind !== 'select-collections') return;
+    let cancelled = false;
+    setLoadingNativeAlbums(true);
+    void model
+      .getNativeFotosAlbumSummaries()
+      .then(summaries => {
+        if (!cancelled) setNativeAlbums(summaries);
+      })
+      .catch(() => {
+        if (!cancelled) setNativeAlbums(new Map());
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingNativeAlbums(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [collectionIdsKey, model, stage.kind]);
+
   const selectableCollections = useMemo(
-    () => buildSelectableFotosCollections(library, initialSharedIds),
-    [library, initialSharedIds],
+    () => buildSelectableFotosCollections(library, initialSharedIds, nativeAlbums),
+    [library, initialSharedIds, nativeAlbums],
   );
 
   const shareableCollections = useMemo(
@@ -242,13 +274,13 @@ export default function PairDeviceScreen() {
   );
 
   const selectedPhotoCount = useMemo(
-    () => countSelectedCollectionPhotos(library.collections, selectedIds),
-    [library.collections, selectedIds],
+    () => countSelectedCollectionPhotos(library.collections, selectedIds, nativeAlbums),
+    [library.collections, selectedIds, nativeAlbums],
   );
 
   const selectedTvBytes = useMemo(
-    () => selectedEstimatedBytes(library.collections, selectedIds),
-    [library.collections, selectedIds],
+    () => selectedEstimatedBytes(library.collections, selectedIds, nativeAlbums),
+    [library.collections, selectedIds, nativeAlbums],
   );
 
   const overTvBudget = selectedTvBytes > FIRE_TV_MEDIA_BUDGET_BYTES;
@@ -306,12 +338,13 @@ export default function PairDeviceScreen() {
       for (const collectionId of diff.toShare) {
         completedOps += 1;
         const shareName = library.collections.find(c => c.id === collectionId)?.name ?? collectionId;
-        setSaveProgress(`Preparing HD previews for “${shareName}”…`);
+        setSaveProgress(`Preparing “${shareName}”…`);
         try {
           await model.shareFotosCollection(collectionId, peerId, progress => {
             if (progress.totalCount > 0) {
+              const verb = progress.phase === 'indexing' ? 'Syncing photos' : 'Preparing HD previews';
               setSaveProgress(
-                `Preparing HD previews for “${shareName}” (${progress.processedCount}/${progress.totalCount})…`,
+                `${verb} for “${shareName}” (${progress.processedCount}/${progress.totalCount})…`,
               );
             }
           });
@@ -640,7 +673,7 @@ export default function PairDeviceScreen() {
               </View>
             ) : null}
 
-            {(loadingLibrary || loadingShares) && selectableCollections.length === 0 ? (
+            {(loadingLibrary || loadingShares || loadingNativeAlbums) && selectableCollections.length === 0 ? (
               <View style={styles.loadingBlock}>
                 <ActivityIndicator color={palette.accent} />
                 <Text style={{ color: mutedTextColor(dark), fontSize: 14 }}>
@@ -719,7 +752,7 @@ export default function PairDeviceScreen() {
                           { backgroundColor: mutedCardBackground(dark) },
                         ]}
                       >
-                        {item.coverEntry ? (
+                        {item.coverEntry || item.coverAssetId ? (
                           <FotosGalleryImage
                             item={{
                               asset: item.coverAssetId ? { id: item.coverAssetId } : undefined,

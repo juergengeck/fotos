@@ -16,12 +16,18 @@ import {
 
 const PAGE_SIZE = 90;
 
-export function useFotosGalleryEntries(model: ModelType) {
+export function useFotosGalleryEntries(model: ModelType, enabled = true) {
     const [library, setLibrary] = useState(emptyFotosGallery);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(enabled);
     const [error, setError] = useState<string>();
     const refresh = useRef<() => void>(() => {});
     useEffect(() => {
+        if (!enabled) {
+            refresh.current = () => {};
+            setLoading(false);
+            return;
+        }
+        setLoading(true);
         let disposed = false;
         let pendingMode: 'none' | 'owned' | 'full' = 'none';
         let running = false;
@@ -87,8 +93,11 @@ export function useFotosGalleryEntries(model: ModelType) {
         };
         const invalidateShared = () => {
             shareRevision++;
+            // Clear shared entries synchronously for immediate revocation visibility,
+            // then coalesce the follow-up full read so bursts of pairing/trust writes
+            // do not hammer storage and trust.refreshCaches() mid-handshake.
             setLibrary(current => current.shared.length ? {...current, shared: []} : current);
-            refresh.current();
+            scheduleRefresh('full');
         };
         const stop = observeFotosMobileGallery(
             () => scheduleRefresh('owned'),
@@ -106,7 +115,7 @@ export function useFotosGalleryEntries(model: ModelType) {
             stopKeys();
             stopRights();
         };
-    }, [model]);
+    }, [model, enabled]);
     return {library, loading, error, refresh: useCallback(() => refresh.current(), [])};
 }
 

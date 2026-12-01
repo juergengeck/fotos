@@ -67,6 +67,7 @@ import {
 import {
     FotosMediaLibrarySync,
     type FotosCollectionPreviewProgress,
+    type FotosNativeAlbumSummary,
     type FotosPhotoLibraryPersistedStatus,
     type FotosPhotoLibrarySyncOptions,
     type FotosSharedFileImportSummary,
@@ -804,7 +805,13 @@ export default class Model {
             if (!(await this.listTrustedFotosPeers()).some(peer => peer.id === peerId)) {
                 throw new Error('This peer is no longer trusted to sync.');
             }
-        }, onProgress ? {onProgress} : undefined);
+        }, {allowNetworkAccess: true, ...(onProgress ? {onProgress} : {})});
+    }
+
+    async getNativeFotosAlbumSummaries(): Promise<ReadonlyMap<string, FotosNativeAlbumSummary>> {
+        const service = this.fotosMediaLibrarySync;
+        if (!service) return new Map();
+        return service.getNativeAlbumSummaries();
     }
 
     async listSharedFotosCollectionsForPeer(collectionIds: readonly string[], peerId: string): Promise<Set<string>> {

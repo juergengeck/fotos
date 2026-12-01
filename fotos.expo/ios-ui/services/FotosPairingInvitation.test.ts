@@ -16,7 +16,7 @@ const ENCODED_FRAGMENT = encodeURIComponent(JSON.stringify(SAMPLE_PAYLOAD));
 
 describe('parseFotosPairingInvitationUrl', () => {
   it('parses https partner invitations from Fire TV', () => {
-    const url = `https://fotos.one/invites/invitePartner?invited=true#${ENCODED_FRAGMENT}`;
+    const url = `https://fotos.one/invites/invitePartner?invited=true&connectionMode=primed#${ENCODED_FRAGMENT}`;
     const parsed = parseFotosPairingInvitationUrl(url);
     expect(parsed).toEqual({
       invitationUrl: url,

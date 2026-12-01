@@ -2197,7 +2197,7 @@ export class FotosMediaLibrarySync {
         });
 
         let syncedAny = false;
-        const allowNetworkAccess = options.allowNetworkAccess ?? true;
+        const allowNetworkAccess = options.allowNetworkAccess ?? false;
         if (missingAssetIds.length > 0) {
             const totalCount = missingAssetIds.length;
             let processedCount = 0;
@@ -2241,12 +2241,8 @@ export class FotosMediaLibrarySync {
             if (!/^[a-f0-9]{64}$/.test(peerId) || peerId === owner) throw new Error('Choose a trusted peer.');
             await verifyPeer();
             if (this.requireOwner() !== owner) throw new Error('Your Fotos account changed.');
-            const effectiveOptions: EnsureCollectionPreviewOptions = {
-                ...options,
-                allowNetworkAccess: options.allowNetworkAccess ?? true,
-            };
-            await this.ensureCollectionAlbumAssetsSynced(owner, collectionId, effectiveOptions);
-            await this.buildCollectionPreviewVariants(collectionId, effectiveOptions);
+            await this.ensureCollectionAlbumAssetsSynced(owner, collectionId, options);
+            await this.buildCollectionPreviewVariants(collectionId, options);
             const {manifest} = await this.requireOwnedManifest(owner);
             await shareFotosMobileCollection(owner as SHA256IdHash<Person>, manifest, collectionId, peerId as SHA256IdHash<Person>);
         });
@@ -2298,7 +2294,7 @@ export class FotosMediaLibrarySync {
         let generatedCount = 0;
         let skippedCount = 0;
         const addedEntryHashes: Array<SHA256Hash<FotosEntry>> = [];
-        const report = () => options.onProgress?.({collectionId, phase: 'previews', processedCount, totalCount});
+        const report = () => options.onProgress?.({collectionId, processedCount, totalCount});
         for (const contentHash of photoHashes) {
             try {
                 // Resolve the latest owned version, mirroring syncAsset's read-merge-publish cycle.

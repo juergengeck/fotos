@@ -1,5 +1,6 @@
 import type { FotosCollection, FotosEntry } from '@refinio/fotos.core';
 import type { FotosGalleryLibrary } from './FotosMobileGallery';
+import type { FotosNativeAlbumSummary } from './FotosMediaLibrarySync';
 
 /** Estimated TV storage per shared photo: a 1920px JPEG preview at quality 0.85. */
 export const ESTIMATED_TV_PREVIEW_BYTES = 350 * 1024;
@@ -16,15 +17,9 @@ export function estimateCollectionTvBytes(photoCount: number): number {
 export function selectedEstimatedBytes(
   collections: readonly FotosCollection[],
   selectedIds: ReadonlySet<string>,
+  nativeAlbums?: ReadonlyMap<string, Pick<FotosNativeAlbumSummary, 'assetCount'>>,
 ): number {
-  const hashes = new Set<string>();
-  for (const collection of collections) {
-    if (!selectedIds.has(collection.id)) continue;
-    for (const hash of collection.photoHashes) {
-      hashes.add(hash);
-    }
-  }
-  return hashes.size * ESTIMATED_TV_PREVIEW_BYTES;
+  return countSelectedCollectionPhotos(collections, selectedIds, nativeAlbums) * ESTIMATED_TV_PREVIEW_BYTES;
 }
 
 export function formatEstimatedBytes(bytes: number): string {
@@ -48,6 +43,7 @@ export interface SelectableFotosCollectionItem {
   photoCount: number;
   availableCount: number;
   canShare: boolean;
+  needsSync: boolean;
   alreadyShared: boolean;
   coverEntry?: FotosEntry;
   coverAssetId?: string;
@@ -62,6 +58,7 @@ export interface CollectionShareDiff {
 export function buildSelectableFotosCollections(
   library: FotosGalleryLibrary,
   alreadySharedIds: ReadonlySet<string>,
+  nativeAlbums?: ReadonlyMap<string, Pick<FotosNativeAlbumSummary, 'assetCount' | 'coverAssetId'>>,
 ): SelectableFotosCollectionItem[] {
   const ownedByHash = new Map<string, FotosEntry>();
   for (const entry of library.owned) {
@@ -89,14 +86,22 @@ export function buildSelectableFotosCollections(
           }
         }
       }
-      const photoCount = collection.photoHashes.size;
-      const canShare = photoCount > 0 && availableCount === photoCount;
+      const nativeSummary = nativeAlbums?.get(collection.id);
+      const nativeCount = nativeSummary?.assetCount ?? 0;
+      const indexedCount = collection.photoHashes.size;
+      const photoCount = Math.max(indexedCount, nativeCount);
+      const canShare = (indexedCount > 0 && availableCount === indexedCount) || nativeCount > 0;
+      const needsSync = nativeCount > availableCount;
+      if (!coverAssetId && nativeSummary?.coverAssetId) {
+        coverAssetId = nativeSummary.coverAssetId;
+      }
       return {
         id: collection.id,
         name: collection.name,
         photoCount,
         availableCount,
         canShare,
+        needsSync,
         alreadyShared: alreadySharedIds.has(collection.id),
         ...(coverEntry ? { coverEntry } : {}),
         ...(coverAssetId ? { coverAssetId } : {}),
@@ -140,13 +145,19 @@ export function computeCollectionShareDiff(
 export function countSelectedCollectionPhotos(
   collections: readonly FotosCollection[],
   selectedIds: ReadonlySet<string>,
+  nativeAlbums?: ReadonlyMap<string, Pick<FotosNativeAlbumSummary, 'assetCount'>>,
 ): number {
   const hashes = new Set<string>();
+  let unindexedNativeExtras = 0;
   for (const collection of collections) {
     if (!selectedIds.has(collection.id)) continue;
     for (const hash of collection.photoHashes) {
       hashes.add(hash);
     }
+    const nativeCount = nativeAlbums?.get(collection.id)?.assetCount ?? 0;
+    if (nativeCount > collection.photoHashes.size) {
+      unindexedNativeExtras += nativeCount - collection.photoHashes.size;
+    }
   }
-  return hashes.size;
+  return hashes.size + unindexedNativeExtras;
 }

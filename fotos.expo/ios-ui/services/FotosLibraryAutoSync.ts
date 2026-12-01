@@ -55,6 +55,7 @@ export class FotosLibraryAutoSyncController {
     private generation = 0;
     private ownerId?: string;
     private inFlight?: Promise<void>;
+    private readonly suspensions = new Set<symbol>();
     private readonly listeners = new Set<() => void>();
     private snapshot: FotosLibraryAutoSyncSnapshot = {...INITIAL_SNAPSHOT};
 
@@ -66,6 +67,38 @@ export class FotosLibraryAutoSyncController {
         this.listeners.add(listener);
         return () => { this.listeners.delete(listener); };
     };
+
+    /**
+     * Temporarily pause background library indexing (e.g. during active device pairing
+     * or user-triggered collection sharing) so time-sensitive flows own the JS thread
+     * and ONE.core storage queue. Returns an idempotent disposer that resumes indexing.
+     */
+    suspend(): () => void {
+        const token = Symbol('fotos-library-autosync-suspend');
+        this.suspensions.add(token);
+        if (this.inFlight || this.requested) {
+            this.needsResume = true;
+            this.requested = false;
+            this.update({pending: false});
+        }
+        let released = false;
+        return () => {
+            if (released) return;
+            released = true;
+            this.suspensions.delete(token);
+            if (this.suspensions.size === 0 && !this.backgrounded && this.isEnabled()) {
+                if (this.needsResume || !this.activatedForOwner) {
+                    this.activatedForOwner = true;
+                    this.needsResume = false;
+                    void this.requestSync();
+                }
+            }
+        };
+    }
+
+    private isSuspended(): boolean {
+        return this.suspensions.size > 0;
+    }
 
     /** Called once the root has authenticated and finished runtime startup. Idempotent across re-renders. */
     activate(appState: string | null): Promise<void> {
@@ -200,6 +233,10 @@ export class FotosLibraryAutoSyncController {
 
     private requestSync(): Promise<void> {
         if (!this.isEnabled() || this.backgrounded) return this.inFlight ?? Promise.resolve();
+        if (this.isSuspended()) {
+            this.needsResume = true;
+            return this.inFlight ?? Promise.resolve();
+        }
         this.requested = true;
         this.update({pending: Boolean(this.inFlight)});
         if (!this.inFlight) {
@@ -212,7 +249,7 @@ export class FotosLibraryAutoSyncController {
     }
 
     private async run(): Promise<void> {
-        while (this.requested && this.isEnabled() && !this.backgrounded) {
+        while (this.requested && this.isEnabled() && !this.backgrounded && !this.isSuspended()) {
             this.requested = false;
             const generation = this.generation;
             this.update({
@@ -220,7 +257,7 @@ export class FotosLibraryAutoSyncController {
                 lastStartedAt: Date.now(),
                 lastError: null,
             });
-            const isStale = () => generation !== this.generation || !this.isEnabled() || this.backgrounded;
+            const isStale = () => generation !== this.generation || !this.isEnabled() || this.backgrounded || this.isSuspended();
             const onProgress = (progress: FotosPhotoLibrarySyncProgress) => {
                 if (isStale()) return;
                 this.update({

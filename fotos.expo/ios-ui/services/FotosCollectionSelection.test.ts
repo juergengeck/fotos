@@ -86,6 +86,37 @@ describe('FotosCollectionSelection', () => {
     expect(selectedEstimatedBytes(collections, new Set())).toBe(0);
   });
 
+  it('allows selecting native-bound albums before background indexing finishes using native counts and cover asset', () => {
+    const nativeAlbums = new Map([
+      ['empty', { assetCount: 24, coverAssetId: 'ph-berlin-1' }],
+      ['incomplete', { assetCount: 10, coverAssetId: 'ph-inc-1' }],
+    ]);
+
+    const items = buildSelectableFotosCollections(
+      {
+        owned: [entryA, entryB],
+        shared: [],
+        collections,
+        localHashes: new Map([['asset-1', entryA.contentHash]]),
+      },
+      new Set(),
+      nativeAlbums,
+    );
+
+    const berlin = items.find(item => item.id === 'empty');
+    expect(berlin).toMatchObject({
+      photoCount: 24,
+      availableCount: 0,
+      canShare: true,
+      needsSync: true,
+      coverAssetId: 'ph-berlin-1',
+    });
+    expect(countSelectedCollectionPhotos(collections, new Set(['empty', 'family']), nativeAlbums)).toBe(25);
+    expect(selectedEstimatedBytes(collections, new Set(['empty']), nativeAlbums)).toBe(
+      24 * ESTIMATED_TV_PREVIEW_BYTES,
+    );
+  });
+
   it('formats estimated byte counts for TV display', () => {
     expect(formatEstimatedBytes(0)).toBe('0 B');
     expect(formatEstimatedBytes(512)).toBe('512 B');

@@ -295,8 +295,8 @@ class NativeFireTvBackend implements FireTvBackend {
     if (module?.onContactsChanged) {
       cleanups.push(module.onContactsChanged.listen(() => listener()));
     }
-    if (this.core.leuteModel.onMeLoaded) {
-      cleanups.push(this.core.leuteModel.onMeLoaded.listen(() => listener()));
+    if (this.core.leuteModel.onProfileUpdate) {
+      cleanups.push(this.core.leuteModel.onProfileUpdate.listen(() => listener()));
     }
     return () => { for (const cleanup of cleanups) cleanup(); };
   }

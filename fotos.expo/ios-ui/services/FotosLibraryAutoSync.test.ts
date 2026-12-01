@@ -189,4 +189,40 @@ describe('FotosLibraryAutoSyncController', () => {
             lastError: null,
         });
     });
+
+    it('suspends active background indexing during pairing and automatically resumes once released', async () => {
+        let firstCallCancelled = false;
+        let resolveFirst!: (summary: ReturnType<typeof makeSummary>) => void;
+        let calls = 0;
+        const syncPhotoLibrary = vi.fn(async (options?: {isCancelled?: () => boolean}) => {
+            calls += 1;
+            if (calls === 1) {
+                return await new Promise<ReturnType<typeof makeSummary>>(resolve => {
+                    resolveFirst = summary => {
+                        firstCallCancelled = Boolean(options?.isCancelled?.());
+                        resolve(summary);
+                    };
+                });
+            }
+            return makeSummary();
+        });
+        const controller = new FotosLibraryAutoSyncController(makeRuntime(syncPhotoLibrary));
+
+        const firstPass = controller.activate('active');
+        await Promise.resolve();
+        expect(syncPhotoLibrary).toHaveBeenCalledTimes(1);
+
+        const release = controller.suspend();
+        resolveFirst(makeSummary({cancelled: true}));
+        await firstPass;
+        expect(firstCallCancelled).toBe(true);
+        // Must not restart while still suspended.
+        expect(syncPhotoLibrary).toHaveBeenCalledTimes(1);
+
+        // Releasing suspension resumes the interrupted sync automatically.
+        release();
+        await vi.waitFor(() => {
+            expect(syncPhotoLibrary).toHaveBeenCalledTimes(2);
+        });
+    });
 });
