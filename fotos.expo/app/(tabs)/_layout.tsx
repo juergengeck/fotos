@@ -9,6 +9,7 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      initialRouteName="library"
       screenOptions={{
         headerShown: true,
         lazy: true,

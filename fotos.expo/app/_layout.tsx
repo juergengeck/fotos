@@ -1,14 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Component, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { Stack, useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
+import {
+  Stack,
+  useGlobalSearchParams,
+  useNavigationContainerRef,
+  usePathname,
+  useRootNavigationState,
+  useRouter,
+  type ErrorBoundaryProps,
+} from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Model, ModelProvider, getModel, setGlobalModel } from '../ios-ui';
 import { installCommServerGuard } from '../src/install-commserver-guard';
@@ -31,7 +40,78 @@ import {
 
 const COMM_SERVER_URL = 'wss://api.glue.one/comm';
 
+export const unstable_settings = {
+  initialRouteName: '(tabs)',
+};
+
 installCommServerGuard();
+
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <View
+      style={{
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: palette.surface,
+        padding: 24,
+        gap: 16,
+      }}
+    >
+      <Text style={{ fontSize: 22, fontWeight: '700', color: palette.danger }}>
+        Something went wrong
+      </Text>
+      <ScrollView style={{ maxHeight: 220, width: '100%' }}>
+        <Text selectable style={{ color: palette.textMuted, textAlign: 'center', fontSize: 13 }}>
+          {error?.message || String(error)}
+        </Text>
+      </ScrollView>
+      <Pressable
+        accessibilityRole="button"
+        onPress={retry}
+        style={{
+          borderRadius: 14,
+          backgroundColor: palette.accent,
+          paddingHorizontal: 20,
+          paddingVertical: 12,
+        }}
+      >
+        <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '700' }}>
+          Try Again
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+class RootErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error): { error: Error } {
+    return { error };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('[RootLayout] Uncaught render error:', error);
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <ErrorBoundary
+          error={this.state.error}
+          retry={async () => {
+            this.setState({ error: null });
+          }}
+        />
+      );
+    }
+    return this.props.children;
+  }
+}
 
 interface LoginProps {
   busy: boolean;
@@ -346,12 +426,14 @@ function useAppInit() {
 function ShareSelectionAutoOpener({ model }: { model: Model }) {
   const router = useRouter();
   const pathname = usePathname();
+  const rootNavigationState = useRootNavigationState();
+  const navigationRef = useNavigationContainerRef();
   const { batchId: activeBatchId } = useGlobalSearchParams<{ batchId?: string }>();
   const inbox = useFotosShareInboxAutoDrainStatus(model);
 
   useEffect(() => {
     const batchId = inbox.unviewedBatchId;
-    if (!batchId) {
+    if (!batchId || !rootNavigationState?.key || !navigationRef?.isReady()) {
       return;
     }
     if (pathname === '/share-selection' && activeBatchId === batchId) {
@@ -363,7 +445,7 @@ function ShareSelectionAutoOpener({ model }: { model: Model }) {
     } else {
       router.push({ pathname: '/share-selection', params: { batchId } });
     }
-  }, [activeBatchId, inbox.unviewedBatchId, model, pathname, router]);
+  }, [activeBatchId, inbox.unviewedBatchId, model, navigationRef, pathname, rootNavigationState?.key, router]);
 
   return null;
 }
@@ -456,14 +538,18 @@ export default function RootLayout() {
   }
 
   return (
-    <ModelProvider model={model}>
-      <StatusBar style="auto" />
-      <ShareSelectionAutoOpener model={model} />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="share-selection" options={{ headerShown: false }} />
-        <Stack.Screen name="pair-device" options={{ headerShown: false }} />
-      </Stack>
-    </ModelProvider>
+    <RootErrorBoundary>
+      <ModelProvider model={model}>
+        <StatusBar style="auto" />
+        <ShareSelectionAutoOpener model={model} />
+        <Stack initialRouteName="(tabs)" screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="share-selection" options={{ headerShown: false }} />
+          <Stack.Screen name="pair-device" options={{ headerShown: false }} />
+          <Stack.Screen name="photo/[contentHash]" options={{ headerShown: false }} />
+        </Stack>
+      </ModelProvider>
+    </RootErrorBoundary>
   );
 }
