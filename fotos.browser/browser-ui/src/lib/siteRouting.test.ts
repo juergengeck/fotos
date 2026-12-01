@@ -15,12 +15,22 @@ const fetchSite = (path: string) => worker.fetch(new Request(`https://fotos.one$
 
 describe('marketing and app deployment routing', () => {
     it('serves separate marketing, app, popup and deep-link documents', async () => {
-        for (const [path, body] of [['/', 'marketing'], ['/app/', 'app'], ['/app/faces/a', 'app'], ['/app/invites/inviteDevice', 'app'], ['/app/fotos-id', 'recovery']]) {
+        for (const [path, body] of [['/', 'marketing'], ['/app/', 'app'], ['/app/faces/a', 'app'], ['/app/invites/inviteDevice', 'app'], ['/app/invites/invitePartner', 'app'], ['/app/fotos-id', 'recovery']]) {
             expect(await (await fetchSite(path)).text()).toBe(body);
         }
     });
+    it('serves apple-app-site-association as JSON without HTML fallback', async () => {
+        const response = await worker.fetch(new Request('https://fotos.one/.well-known/apple-app-site-association'), {
+            ASSETS: {
+                fetch: async () => new Response('{"applinks":{"details":[]}}', {headers: {'Content-Type': 'application/octet-stream'}}),
+            },
+        });
+        expect(response.status).toBe(200);
+        expect(response.headers.get('Content-Type')).toBe('application/json');
+        expect(await response.text()).toContain('applinks');
+    });
     it('canonicalizes the app mount and preserves old link parameters', async () => {
-        for (const [path, destination] of [['/app?photo=a', '/app/?photo=a'], ['/?fotosShare=abc', '/app/?fotosShare=abc'], ['/invites/inviteDevice?invited=true', '/app/invites/inviteDevice?invited=true'], ['/fotos-id', '/app/fotos-id']]) {
+        for (const [path, destination] of [['/app?photo=a', '/app/?photo=a'], ['/?fotosShare=abc', '/app/?fotosShare=abc'], ['/invites/inviteDevice?invited=true', '/app/invites/inviteDevice?invited=true'], ['/invites/invitePartner?invited=true', '/app/invites/invitePartner?invited=true'], ['/fotos-id', '/app/fotos-id']]) {
             const response = await fetchSite(path);
             expect(response.status).toBe(308);
             expect(response.headers.get('Location')).toBe(`https://fotos.one${destination}`);

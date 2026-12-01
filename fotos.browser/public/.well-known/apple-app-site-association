@@ -1,0 +1,20 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": ["26W8AC52QS.one.fotos"],
+        "components": [
+          { "/": "/invites/invitePartner" },
+          { "/": "/invites/invitePartner/*" },
+          { "/": "/invites/inviteDevice" },
+          { "/": "/invites/inviteDevice/*" },
+          { "/": "/app/invites/invitePartner" },
+          { "/": "/app/invites/invitePartner/*" },
+          { "/": "/app/invites/inviteDevice" },
+          { "/": "/app/invites/inviteDevice/*" }
+        ]
+      }
+    ]
+  }
+}

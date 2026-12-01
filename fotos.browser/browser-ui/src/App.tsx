@@ -1,5 +1,9 @@
 import { LibraryStart } from './components/LibraryStart';
-import { isDeviceInvitationPath } from './lib/appUrls';
+import {
+    buildMobileAppInvitationUrl,
+    isDeviceInvitationPath,
+    isPartnerInvitationPath,
+} from './lib/appUrls';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Impressum } from '@/components/Impressum';
 import { GalleryBreadcrumbs } from '@/components/GalleryBreadcrumbs';
@@ -409,7 +413,16 @@ export function App({ fotosModel: initialModel }: AppProps) {
     const [headlessUrl, setHeadlessUrl] = useState<string | null>(null);
     const [headlessInput, setHeadlessInput] = useState('');
     const [showHeadlessConnect, setShowHeadlessConnect] = useState(false);
-    const [sidebarTab, setSidebarTab] = useState<SidebarTab>(() => isDeviceInvitationPath(window.location.pathname) ? 'settings' : readStoredSidebarTab() ?? 'browse');
+    const [sidebarTab, setSidebarTab] = useState<SidebarTab>(() => (
+        isDeviceInvitationPath(window.location.pathname) || isPartnerInvitationPath(window.location.pathname)
+            ? 'settings'
+            : readStoredSidebarTab() ?? 'browse'
+    ));
+    const [mobileAppInvitationUrl, setMobileAppInvitationUrl] = useState<string | null>(() => (
+        typeof window === 'undefined' || !isPartnerInvitationPath(window.location.pathname)
+            ? null
+            : buildMobileAppInvitationUrl(window.location)
+    ));
     const [sidebarVisible, setSidebarVisible] = useState(true);
     const [fullscreenGallery, setFullscreenGallery] = useState(false);
     const galleryScrollTopRef = useRef(0);
@@ -4206,6 +4219,34 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                 className="rounded-md bg-[#e94560] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#d13354]"
                             >
                                 Use my ID
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {mobileAppInvitationUrl && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+                    <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#141414] p-5 text-white shadow-2xl">
+                        <div className="text-xs font-semibold uppercase tracking-wider text-[#e94560]">
+                            fotos.one pairing
+                        </div>
+                        <h2 className="mt-1.5 text-lg font-semibold">Open in the Fotos app</h2>
+                        <p className="mt-2 text-xs leading-relaxed text-white/65">
+                            Open this invitation in the fotos.one mobile app to pair with your TV and select which photo collections to share.
+                        </p>
+                        <div className="mt-4 flex flex-col gap-2">
+                            <a
+                                href={mobileAppInvitationUrl}
+                                className="inline-flex items-center justify-center rounded-lg bg-[#e94560] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#d13354]"
+                            >
+                                Open in fotos.one app
+                            </a>
+                            <button
+                                type="button"
+                                onClick={() => setMobileAppInvitationUrl(null)}
+                                className="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+                            >
+                                Continue in browser
                             </button>
                         </div>
                     </div>

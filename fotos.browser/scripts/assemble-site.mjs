@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,11 +9,26 @@ rmSync(output, { recursive: true, force: true });
 mkdirSync(output, { recursive: true });
 cpSync(join(root, 'browser-ui/dist'), join(output, 'app'), { recursive: true });
 for (const file of ['index.html', 'cam.svg', 'sw.js']) cpSync(join(root, 'public', file), join(output, file));
+if (existsSync(join(root, 'public/.well-known'))) {
+    cpSync(join(root, 'public/.well-known'), join(output, '.well-known'), { recursive: true });
+}
 cpSync(join(root, 'browser-ui/public/_worker.js'), join(output, '_worker.js'));
 rmSync(join(output, 'app/_worker.js'), { force: true });
 // Disable Pages' implicit root SPA fallback; the worker handles app routes.
 writeFileSync(join(output, '404.html'), '<!doctype html><title>Not found</title><h1>Not found</h1>');
-writeFileSync(join(output, '_headers'), '/sw.js\n  Cache-Control: no-store\n/app/sw.js\n  Cache-Control: no-cache\n');
+writeFileSync(
+    join(output, '_headers'),
+    [
+        '/sw.js',
+        '  Cache-Control: no-store',
+        '/app/sw.js',
+        '  Cache-Control: no-cache',
+        '/.well-known/apple-app-site-association',
+        '  Content-Type: application/json',
+        '  Cache-Control: no-cache',
+        '',
+    ].join('\n'),
+);
 function stripLargeWasm(directory) {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
         const file = join(directory, entry.name);

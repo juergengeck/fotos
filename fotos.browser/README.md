@@ -41,11 +41,14 @@ cd /Users/gecko/src/fotos/fotos.browser
 ```
 
 The deployment contains the static marketing page at `/` and the browser build at
-`/app/`. App assets, recovery popup, device invitations, PWA scope/start URL and
-share target all live under `/app/`. The Pages worker serves the app shell only
-for app navigations and redirects legacy root app links while preserving their
-query parameters and invitation fragments. `/sw.js` retires the old root-scoped
-worker without deleting local photos, credentials, or IndexedDB storage.
+`/app/`. App assets, recovery popup, device/partner invitations, PWA scope/start URL
+and share target all live under `/app/`. `public/.well-known/apple-app-site-association`
+is copied to `/.well-known/` with `Content-Type: application/json` for iOS Universal
+Links into `fotos.expo`, and `/app/invites/invitePartner` offers a one-tap
+`fotosone://` handoff modal when opened in a mobile browser. The Pages worker serves
+the app shell only for app navigations and redirects legacy root app links while
+preserving their query parameters and invitation fragments. `/sw.js` retires the old
+root-scoped worker without deleting local photos, credentials, or IndexedDB storage.
 
 To assemble a build for inspection without deploying:
 

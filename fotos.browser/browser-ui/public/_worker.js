@@ -25,6 +25,16 @@ export default {
         if (path === '/fotos-id' || path === '/fotos-id.html' || path === '/app/fotos-id.html') {
             return redirect(url, '/app/fotos-id');
         }
+        if (path === '/.well-known/apple-app-site-association') {
+            const aasaResponse = await env.ASSETS.fetch(new Request(url, request));
+            if (aasaResponse.status === 404) {
+                return new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
+            }
+            const headers = new Headers(aasaResponse.headers);
+            headers.set('Content-Type', 'application/json');
+            headers.set('Cache-Control', 'no-cache');
+            return new Response(aasaResponse.body, { status: aasaResponse.status, headers });
+        }
 
         // Only application navigations receive the app shell. Missing assets and
         // unknown marketing URLs must remain real 404s, regardless of Pages' SPA mode.
