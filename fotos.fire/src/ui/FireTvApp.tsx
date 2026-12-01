@@ -1,6 +1,7 @@
 import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
+  Animated,
   BackHandler,
   FlatList,
   Image,
@@ -19,6 +20,7 @@ import {adjacentPhotoId, canShowPhoto, hasHdMedia} from './navigation';
 import type {FirePhoto, FireTvAppProps} from './types';
 
 const SLIDE_DURATION_MS = 8000;
+const VIEWER_HUD_TIMEOUT_MS = 2500;
 
 function TvButton({label, onPress, preferred = false, disabled = false, compact = false, active = false, scale = 1}: {
   label: string;
@@ -130,17 +132,12 @@ const PhotoTile = memo(function PhotoTile({
   </Pressable>;
 });
 
-function formatDate(value?: string): string | undefined {
-  if (!value) return undefined;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? undefined : date.toLocaleDateString(undefined, {year: 'numeric', month: 'long', day: 'numeric'});
-}
-
-function PhotoViewer({photo, index, count, playing, scale, safeX, safeTop, safeBottom, onToggle}: {
+function PhotoViewer({photo, index, count, playing, hudPulse, scale, safeX, safeTop, safeBottom, onToggle}: {
   photo: FirePhoto;
   index: number;
   count: number;
   playing: boolean;
+  hudPulse: number;
   scale: number;
   safeX: number;
   safeTop: number;
@@ -150,13 +147,30 @@ function PhotoViewer({photo, index, count, playing, scale, safeX, safeTop, safeB
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [hdFailed, setHdFailed] = useState(false);
+  const hudOpacity = useRef(new Animated.Value(1)).current;
   const openable = canShowPhoto(photo);
   const showHd = openable && hasHdMedia(photo) && !hdFailed;
   // Progressive fullscreen: HD when cached, otherwise the thumbnail immediately
-  // behind a PREVIEW pill — never a dead-end screen while HD syncs or is over budget.
+  // behind a subtle PREVIEW pill — never a dead-end screen while HD syncs or is over budget.
   const uri = showHd ? photo.mediaUri : photo.thumbnailUri;
-  const date = formatDate(photo.takenAt);
   const label = formatFireTvPhotoLabel(photo.name, photo.takenAt);
+
+  useEffect(() => {
+    hudOpacity.stopAnimation();
+    hudOpacity.setValue(1);
+    const timer = setTimeout(() => {
+      Animated.timing(hudOpacity, {
+        toValue: 0,
+        duration: 350,
+        useNativeDriver: true,
+      }).start();
+    }, VIEWER_HUD_TIMEOUT_MS);
+    return () => {
+      clearTimeout(timer);
+      hudOpacity.stopAnimation();
+    };
+  }, [hudOpacity, hudPulse, photo.id, playing]);
+
   return <Pressable
     style={styles.viewer}
     hasTVPreferredFocus
@@ -174,23 +188,24 @@ function PhotoViewer({photo, index, count, playing, scale, safeX, safeTop, safeB
       }}
     />}
     {openable && !loaded && !failed && <View style={styles.viewerMessage}><ActivityIndicator color="#c5f5ae" size="large" /><Text style={[styles.muted, {fontSize: 17 * scale, marginTop: 16 * scale}]}>Loading photo…</Text></View>}
-    {openable && !showHd && !failed && <View pointerEvents="none" style={{position: 'absolute', top: safeTop, right: safeX, paddingHorizontal: 12 * scale, paddingVertical: 6 * scale, borderRadius: 6 * scale, backgroundColor: '#09111be6'}}>
-      <Text style={{fontSize: 12 * scale, color: '#ffd76a', fontWeight: '700', letterSpacing: 1 * scale}}>PREVIEW · WAITING FOR HD</Text>
-    </View>}
+    {openable && !showHd && !failed && <Animated.View pointerEvents="none" style={{opacity: hudOpacity, position: 'absolute', top: safeTop, right: safeX, paddingHorizontal: 10 * scale, paddingVertical: 4 * scale, borderRadius: 999, backgroundColor: '#09111b99'}}>
+      <Text style={{fontSize: 10 * scale, color: '#ffd76a', fontWeight: '600', letterSpacing: 0.8 * scale}}>PREVIEW</Text>
+    </Animated.View>}
     {(!openable || failed) && <View style={styles.viewerMessage}>
       <Text style={{color: '#f2f5f3', fontSize: 30 * scale, fontWeight: '600'}}>{photo.mimeType?.startsWith('video/') ? 'Video playback unavailable' : 'Photo unavailable'}</Text>
       <Text style={{color: '#b4c1c9', fontSize: 17 * scale, marginTop: 12 * scale, textAlign: 'center'}}>{photo.mimeType?.startsWith('video/') ? 'Open this video on your connected Fotos device.' : failed ? 'This image could not be opened. Try another photo.' : 'The original image is not available on this TV yet.'}</Text>
     </View>}
-    <View pointerEvents="none" style={{position: 'absolute', left: safeX, right: safeX, bottom: safeBottom, gap: 10 * scale}}>
-      <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 24 * scale, backgroundColor: '#09111be8', paddingHorizontal: 16 * scale, paddingVertical: 12 * scale, borderRadius: 10 * scale}}>
-        <View style={{flex: 1, gap: 4 * scale}}>
-          <Text numberOfLines={1} style={{color: '#f5f7f4', fontSize: 19 * scale, fontWeight: '600'}}>{label}</Text>
-          {date && date !== label && <Text style={{color: '#b4c1c9', fontSize: 13 * scale}}>{date}</Text>}
-        </View>
-        <Text style={{fontSize: 14 * scale, color: playing ? '#c5f5ae' : '#b4c1c9'}}>{playing ? 'SLIDESHOW  •  8 SEC' : 'PAUSED'}   {index + 1} / {count}</Text>
+    <Animated.View pointerEvents="none" style={{opacity: hudOpacity, position: 'absolute', left: safeX, right: safeX, bottom: safeBottom, alignItems: 'center'}}>
+      <View style={{flexDirection: 'row', alignItems: 'center', gap: 10 * scale, backgroundColor: '#09111b99', paddingHorizontal: 14 * scale, paddingVertical: 6 * scale, borderRadius: 999, maxWidth: '80%'}}>
+        <Text numberOfLines={1} style={{color: '#e8eeeb', fontSize: 13 * scale, fontWeight: '500', flexShrink: 1}}>{label}</Text>
+        <Text style={{color: '#9eafb9', fontSize: 12 * scale}}>·</Text>
+        <Text style={{color: '#b4c1c9', fontSize: 12 * scale}}>{index + 1} / {count}</Text>
+        {playing && <>
+          <Text style={{color: '#9eafb9', fontSize: 12 * scale}}>·</Text>
+          <Text style={{color: '#c5f5ae', fontSize: 12 * scale, fontWeight: '600'}}>Slideshow</Text>
+        </>}
       </View>
-      <Text style={{color: '#c5ced3', fontSize: 12 * scale, textAlign: 'center'}}>← →  Browse     ·     Select / Play  {playing ? 'Pause' : 'Slideshow'}     ·     Back  Gallery</Text>
-    </View>
+    </Animated.View>
   </Pressable>;
 }
 
@@ -216,6 +231,7 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [hudPulse, setHudPulse] = useState(0);
   const [pairingOpen, setPairingOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | 'favorites'>('all');
   const connectedPeers = useMemo(() => peers.filter(peer => peer.connected), [peers]);
@@ -334,7 +350,12 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
   useTVEventHandler(event => {
     if (showPairing || event.eventKeyAction === 1) return;
     if (event.eventType === 'playPause') {toggleSlideshow(); return;}
-    if (!selected || (event.eventType !== 'left' && event.eventType !== 'right')) return;
+    if (!selected) return;
+    if (event.eventType === 'up' || event.eventType === 'down') {
+      setHudPulse(value => value + 1);
+      return;
+    }
+    if (event.eventType !== 'left' && event.eventType !== 'right') return;
     setPlaying(false);
     const id = adjacentPhotoId(visible, selected.id, event.eventType === 'left' ? -1 : 1);
     if (id) {
@@ -356,6 +377,7 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
       index={selectedIndex}
       count={visible.length}
       playing={playing}
+      hudPulse={hudPulse}
       scale={scale}
       safeX={safeX}
       safeTop={safeTop}
