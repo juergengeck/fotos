@@ -26,6 +26,13 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = (process.env.FOTOS_SITE_URL || `http://127.0.0.1:${server.address().port}`).replace(/\/$/, '');
 const browser = await chromium.launch({headless: true});
 try {
+    const associationResponse = await fetch(`${origin}/.well-known/apple-app-site-association`);
+    assert.equal(associationResponse.status, 200);
+    assert.match(associationResponse.headers.get('content-type'), /application\/json/);
+    const association = await associationResponse.json();
+    assert.ok(association.applinks.details.some(detail =>
+        detail.appIDs?.includes('26W8AC52QS.one.fotos')
+        && detail.components?.some(component => component['/'] === '/invites/invitePartner')));
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -84,13 +91,20 @@ try {
     }
     assert.equal((await fetch(`${origin}/app/assets/missing.js`)).status, 404);
     assert.equal((await fetch(`${origin}/unknown`)).status, 404);
+    const invitationFragment = encodeURIComponent(JSON.stringify({token: 'site-routing-smoke-test'}));
+    await page.goto(`${origin}/invites/invitePartner?invited=true#${invitationFragment}`);
+    await page.getByRole('heading', {name: 'Open in the Fotos app', exact: true}).waitFor({timeout: 30_000});
+    assert.equal(new URL(page.url()).pathname, '/app/invites/invitePartner');
+    assert.equal(new URL(page.url()).hash, `#${invitationFragment}`);
+    assert.equal(await page.getByRole('link', {name: 'Open in fotos.one app', exact: true}).getAttribute('href'),
+        `fotosone://invites/invitePartner?invited=true#${invitationFragment}`);
     await page.goto(`${origin}/app/fotos-id`);
     await page.locator('#root').filter({hasText: /.+/}).waitFor({timeout: 10_000});
     assert.match(await page.title(), /fotos id/);
     await page.goto(origin);
     assert.equal(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? null), null);
     assert.deepEqual(errors, []);
-    console.log('PASS: marketing/app navigation, deep links, recovery popup, manifest, live share upload, service-worker isolation and missing assets');
+    console.log('PASS: marketing/app navigation, native pairing handoff, app association, recovery popup, manifest, live share upload, service-worker isolation and missing assets');
 } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));
