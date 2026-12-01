@@ -18,12 +18,13 @@ export type FireTvSnapshot = Omit<
 
 /** The backend owns native ONE resources; this controller owns their UI lifecycle. */
 export interface FireTvBackend {
-  open(): Promise<void>;
+  open(onProgress?: (stage: string, progress: number) => void): Promise<void>;
   close(): Promise<void>;
   projectPhotos(): Promise<FirePhoto[]>;
   projectPeers?(): Promise<FireTvPeerStatus[]>;
   subscribeChanges(listener: (change: FireTvChange) => void): () => void;
   subscribePeers?(listener: () => void): () => void;
+  subscribeSyncActivity?(listener: (count: number) => void): () => void;
   subscribePairingSuccess?(listener: (token: string) => void): () => void;
   subscribePairingProgress?(listener: (event: {token: string; active: boolean}) => void): () => void;
   setKeyMismatchHandler?(handler: ((request: FireTvKeyMismatchRequest) => Promise<boolean>) | undefined): void;
@@ -59,8 +60,11 @@ export class RuntimeController {
   private peerProjection?: Promise<void>;
   private unsubscribe?: () => void;
   private unsubscribePeers?: () => void;
+  private unsubscribeSyncActivity?: () => void;
   private unsubscribePairing?: () => void;
   private unsubscribePairingProgress?: () => void;
+  private syncIdleTimer?: ReturnType<typeof setTimeout>;
+  private receivedSyncItems = 0;
   private dirty = false;
   private peersDirty = false;
   private disposed = false;
@@ -100,8 +104,13 @@ export class RuntimeController {
 
   private async open(): Promise<void> {
     try {
-      await this.backend.open();
+      await this.backend.open((startupStage, startupProgress) => {
+        if (!this.disposed && this.snapshot.status === 'starting') {
+          this.publish({startupStage, startupProgress});
+        }
+      });
       if (this.disposed) return;
+      this.publish({startupStage: 'Loading your gallery…', startupProgress: 0.9});
       this.unsubscribe = this.backend.subscribeChanges(change => {
         if (change === 'authorization' && this.snapshot.photos.length > 0) {
           // Retire fullscreen and gallery content synchronously. Materializing
@@ -122,6 +131,18 @@ export class RuntimeController {
           return;
         }
         void this.refreshPeers();
+      });
+      this.unsubscribeSyncActivity = this.backend.subscribeSyncActivity?.(count => {
+        if (this.disposed || count <= 0) return;
+        this.receivedSyncItems += count;
+        this.publish({syncActivity: {active: true, receivedCount: this.receivedSyncItems}});
+        if (this.syncIdleTimer) clearTimeout(this.syncIdleTimer);
+        this.syncIdleTimer = setTimeout(() => {
+          this.syncIdleTimer = undefined;
+          if (!this.disposed && this.snapshot.syncActivity?.active) {
+            this.publish({syncActivity: {active: false, receivedCount: this.receivedSyncItems}});
+          }
+        }, 2500);
       });
       this.unsubscribePairingProgress = this.backend.subscribePairingProgress?.(({token, active}) => {
         if (active) {
@@ -216,9 +237,26 @@ export class RuntimeController {
       try {
         const photos = await this.backend.projectPhotos();
         const cacheStats = await this.backend.getCacheStats?.() ?? undefined;
-        if (!this.dirty) this.publish({status: 'ready', photos, cacheStats, error: undefined});
+        if (!this.dirty) {
+          this.publish({
+            status: 'ready',
+            startupStage: undefined,
+            startupProgress: undefined,
+            photos,
+            cacheStats,
+            error: undefined,
+          });
+        }
       } catch (error) {
-        if (!this.dirty) this.publish({status: 'error', error: errorMessage(error), photos: []});
+        if (!this.dirty) {
+          this.publish({
+            status: 'error',
+            startupStage: undefined,
+            startupProgress: undefined,
+            error: errorMessage(error),
+            photos: [],
+          });
+        }
       }
     }
   }
@@ -322,6 +360,13 @@ export class RuntimeController {
     this.unsubscribe = undefined;
     this.unsubscribePeers?.();
     this.unsubscribePeers = undefined;
+    this.unsubscribeSyncActivity?.();
+    this.unsubscribeSyncActivity = undefined;
+    if (this.syncIdleTimer) {
+      clearTimeout(this.syncIdleTimer);
+      this.syncIdleTimer = undefined;
+    }
+    this.receivedSyncItems = 0;
     this.unsubscribePairing?.();
     this.unsubscribePairing = undefined;
     this.unsubscribePairingProgress?.();
@@ -334,7 +379,7 @@ export class RuntimeController {
     await Promise.all([this.projection, this.peerProjection]);
     try {
       await this.backend.close();
-      this.publish({status: 'starting', photos: [], peers: [], error: undefined});
+      this.publish({status: 'starting', startupStage: undefined, startupProgress: undefined, syncActivity: undefined, photos: [], peers: [], error: undefined});
       await this.start();
     } catch (error) {
       this.publish({status: 'error', error: errorMessage(error), photos: []});
@@ -350,6 +395,13 @@ export class RuntimeController {
     this.unsubscribe = undefined;
     this.unsubscribePeers?.();
     this.unsubscribePeers = undefined;
+    this.unsubscribeSyncActivity?.();
+    this.unsubscribeSyncActivity = undefined;
+    if (this.syncIdleTimer) {
+      clearTimeout(this.syncIdleTimer);
+      this.syncIdleTimer = undefined;
+    }
+    this.receivedSyncItems = 0;
     this.unsubscribePairing?.();
     this.unsubscribePairing = undefined;
     this.unsubscribePairingProgress?.();

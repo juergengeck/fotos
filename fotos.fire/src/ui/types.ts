@@ -29,8 +29,15 @@ export interface FireTvPeerStatus {
   connected: boolean;
 }
 
+export interface FireTvSyncActivity {
+  active: boolean;
+  receivedCount: number;
+}
+
 export interface FireTvAppProps {
   status: 'starting' | 'ready' | 'error';
+  startupStage?: string;
+  startupProgress?: number;
   error?: string;
   photos: FirePhoto[];
   peers?: FireTvPeerStatus[];
@@ -41,6 +48,7 @@ export interface FireTvAppProps {
   pairingConnected?: boolean;
   pairingError?: string;
   pairingKeyMismatch?: FireTvKeyMismatchPrompt;
+  syncActivity?: FireTvSyncActivity;
   cacheStats?: FireTvCacheStatus;
   onPair: () => void;
   onClosePairing: () => void;

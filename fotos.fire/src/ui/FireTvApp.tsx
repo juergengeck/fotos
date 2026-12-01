@@ -164,7 +164,7 @@ function formatKeyFingerprint(hex: string): string {
   return `${clean.slice(0, 8)}…${clean.slice(-8)}`;
 }
 
-export function FireTvApp({status, error, photos, peers = [], deviceName, pairingUrl, pairingBusy, pairingFinishing, pairingConnected, pairingError, pairingKeyMismatch, cacheStats, onPair, onClosePairing, onRespondKeyMismatch, onRetry, onTouchPhoto}: FireTvAppProps) {
+export function FireTvApp({status, startupStage, startupProgress, error, photos, peers = [], deviceName, pairingUrl, pairingBusy, pairingFinishing, pairingConnected, pairingError, pairingKeyMismatch, syncActivity, cacheStats, onPair, onClosePairing, onRespondKeyMismatch, onRetry, onTouchPhoto}: FireTvAppProps) {
   const {width, height} = useWindowDimensions();
   const scale = Math.min(width / 960, height / 540);
   const safe = 48 * scale;
@@ -272,8 +272,14 @@ export function FireTvApp({status, error, photos, peers = [], deviceName, pairin
       {photos.length > 0 ? <>
         <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 * scale}}>
           <View style={{gap: 4 * scale, flex: 1}}>
-            <Text style={{color: '#eef3ef', fontSize: 19 * scale, fontWeight: '600'}}>{filter === 'favorites' ? 'Favorites' : 'Your gallery'} <Text style={{color: '#8c9ca7', fontWeight: '400'}}> / {visible.length}</Text></Text>
-            <Text style={{color: '#8c9ca7', fontSize: 12 * scale}}>{status === 'error' ? error || 'Connection interrupted. Your downloaded photos are still here.' : status === 'starting' ? 'Connecting to your Fotos library…' : 'Choose a photo to fill the screen.'}</Text>
+            <View style={{flexDirection: 'row', alignItems: 'center', gap: 10 * scale}}>
+              <Text style={{color: '#eef3ef', fontSize: 19 * scale, fontWeight: '600'}}>{filter === 'favorites' ? 'Favorites' : 'Your gallery'} <Text style={{color: '#8c9ca7', fontWeight: '400'}}> / {visible.length}</Text></Text>
+              {syncActivity?.active && <View style={{flexDirection: 'row', alignItems: 'center', gap: 6 * scale, paddingHorizontal: 10 * scale, paddingVertical: 4 * scale, borderRadius: 999, backgroundColor: '#183426', borderWidth: scale, borderColor: '#4d8a64'}}>
+                <ActivityIndicator size="small" color="#c5f5ae" />
+                <Text style={{color: '#d7f5e3', fontSize: 12 * scale, fontWeight: '600'}}>Syncing · {syncActivity.receivedCount}</Text>
+              </View>}
+            </View>
+            <Text style={{color: '#8c9ca7', fontSize: 12 * scale}}>{status === 'error' ? error || 'Connection interrupted. Your downloaded photos are still here.' : status === 'starting' ? (startupStage || 'Connecting to your Fotos library…') : syncActivity?.active && hdPhotos.length < visible.length ? `Receiving shared photos · ${hdPhotos.length} of ${visible.length} HD ready` : 'Choose a photo to fill the screen.'}</Text>
           </View>
           <View style={{flexDirection: 'row', gap: 10 * scale, alignItems: 'center'}}>
             {favorites.length > 0 && <>
@@ -304,29 +310,38 @@ export function FireTvApp({status, error, photos, peers = [], deviceName, pairin
         {status === 'starting' ? <>
           <ActivityIndicator color="#c5f5ae" size="large" />
           <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600', marginTop: 22 * scale}}>Opening your library</Text>
-          <Text style={{color: '#9eafb9', fontSize: 17 * scale, marginTop: 10 * scale}}>Getting Fotos ready on this TV…</Text>
+          <Text style={{color: '#9eafb9', fontSize: 17 * scale, marginTop: 10 * scale}}>{startupStage || 'Getting Fotos ready on this TV…'}</Text>
+          <View style={{width: 340 * scale, height: 6 * scale, borderRadius: 999, backgroundColor: '#1d2d38', overflow: 'hidden', marginTop: 18 * scale}}>
+            <View style={{width: `${Math.round(Math.max(0.08, Math.min(1, startupProgress ?? 0.15)) * 100)}%`, height: '100%', borderRadius: 999, backgroundColor: '#c5f5ae'}} />
+          </View>
         </> : status === 'error' ? <>
           <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600'}}>Fotos could not connect</Text>
           <Text style={{color: '#b4c1c9', fontSize: 17 * scale, marginTop: 12 * scale, textAlign: 'center', maxWidth: 610 * scale}}>{error || 'Please try connecting again.'}</Text>
           <View style={{marginTop: 24 * scale}}><TvButton label="Try again" onPress={onRetry} preferred scale={scale} /></View>
         </> : peers.length > 0 ? <>
           <View style={{width: 66 * scale, height: 54 * scale, borderWidth: 2 * scale, borderColor: connectedPeers.length > 0 ? '#7fa88f' : '#51695c', backgroundColor: connectedPeers.length > 0 ? '#183426' : '#16252f', borderRadius: 10 * scale, justifyContent: 'center', alignItems: 'center', marginBottom: 22 * scale}}>
-            <Text style={{color: '#c5f5ae', fontSize: 27 * scale, fontWeight: '700'}}>✓</Text>
+            {syncActivity?.active ? <ActivityIndicator color="#c5f5ae" size="small" /> : <Text style={{color: '#c5f5ae', fontSize: 27 * scale, fontWeight: '700'}}>✓</Text>}
           </View>
           <Text style={{color: '#f2f5f3', fontSize: 31 * scale, fontWeight: '600', textAlign: 'center'}}>
-            {connectedPeers.length > 0
-              ? `Connected to ${primaryPeer?.name || 'Fotos'}`
-              : `Paired with ${primaryPeer?.name || 'Fotos'}`}
+            {syncActivity?.active
+              ? 'Receiving shared photos…'
+              : connectedPeers.length > 0
+                ? `Connected to ${primaryPeer?.name || 'Fotos'}`
+                : `Paired with ${primaryPeer?.name || 'Fotos'}`}
           </Text>
           <Text style={{color: '#a9b8c0', fontSize: 17 * scale, lineHeight: 26 * scale, textAlign: 'center', maxWidth: 640 * scale, marginTop: 14 * scale}}>
-            {connectedPeers.length > 0
-              ? 'Select photo collections to share in the Fotos app on your phone.\nYour shared photos will appear here automatically.'
-              : 'Open Fotos on your paired device and choose photo collections to share.\nThis TV will receive them automatically as soon as your device connects.'}
+            {syncActivity?.active
+              ? `Syncing encrypted photo metadata and previews (${syncActivity.receivedCount} items received). Your gallery will appear automatically.`
+              : connectedPeers.length > 0
+                ? 'Select photo collections to share in the Fotos app on your phone.\nYour shared photos will appear here automatically.'
+                : 'Open Fotos on your paired device and choose photo collections to share.\nThis TV will receive them automatically as soon as your device connects.'}
           </Text>
           <Text style={{color: '#708794', fontSize: 13 * scale, marginTop: 20 * scale}}>
-            {connectedPeers.length > 0
-              ? 'Live encrypted connection active · Waiting for shared collections'
-              : 'Waiting for your paired Fotos device to come online…'}
+            {syncActivity?.active
+              ? `Live encrypted sync active · ${syncActivity.receivedCount} items synced`
+              : connectedPeers.length > 0
+                ? 'Live encrypted connection active · Waiting for shared collections'
+                : 'Waiting for your paired Fotos device to come online…'}
           </Text>
         </> : <>
           <View style={{width: 66 * scale, height: 54 * scale, borderWidth: 2 * scale, borderColor: '#51695c', borderRadius: 10 * scale, justifyContent: 'center', alignItems: 'center', marginBottom: 22 * scale}}><Text style={{color: '#c5f5ae', fontSize: 29 * scale}}>＋</Text></View>

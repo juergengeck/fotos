@@ -206,7 +206,7 @@ export interface FotosNativeAlbumSummary {
 
 export interface FotosCollectionPreviewProgress {
     collectionId: string;
-    phase?: 'indexing' | 'previews';
+    phase?: 'indexing' | 'previews' | 'publishing';
     processedCount: number;
     totalCount: number;
 }
@@ -1855,6 +1855,78 @@ export class FotosMediaLibrarySync {
         }
     }
 
+    private async readVersionedObjectWithHash<T>(idHash: string): Promise<{obj: T; hash: string} | null> {
+        try {
+            const existing = await this.deps.getObjectByIdHash(idHash);
+            if (!existing?.obj) return null;
+            return {obj: existing.obj as T, hash: String(existing.hash ?? '')};
+        } catch (error) {
+            if (error instanceof Error && error.name === 'FileNotFoundError') return null;
+            throw error;
+        }
+    }
+
+    /**
+     * Resolve owned FotosEntry objects for a target set of content hashes in O(|targets|)
+     * via direct id-hash lookups instead of scanning the entire library manifest.
+     * Falls back to a batched manifest scan only for any target whose owned version hash
+     * is not the current version head.
+     */
+    private async resolveOwnedEntriesForContentHashes(
+        manifest: FotosManifest,
+        contentHashes: Iterable<string>,
+    ): Promise<Map<string, FotosEntry>> {
+        const targets = Array.from(new Set(contentHashes)).filter(Boolean);
+        const resolved = new Map<string, FotosEntry>();
+        if (targets.length === 0 || manifest.entries.size === 0) return resolved;
+
+        const unresolved = new Set<string>();
+        for (let offset = 0; offset < targets.length; offset += 16) {
+            const chunk = targets.slice(offset, offset + 16);
+            await Promise.all(chunk.map(async contentHash => {
+                try {
+                    const entryIdHash = await this.deps.calculateIdHashOfObj({
+                        $type$: 'FotosEntry',
+                        contentHash,
+                    }) as SHA256IdHash<FotosEntry>;
+                    const existing = await this.readVersionedObjectWithHash<FotosEntry>(entryIdHash);
+                    if (
+                        existing?.obj?.$type$ === 'FotosEntry'
+                        && existing.hash
+                        && manifest.entries.has(existing.hash as SHA256Hash<FotosEntry>)
+                    ) {
+                        resolved.set(contentHash, existing.obj);
+                        return;
+                    }
+                } catch {
+                    // Fall through to manifest fallback if needed.
+                }
+                unresolved.add(contentHash);
+            }));
+        }
+
+        if (unresolved.size === 0) return resolved;
+
+        const entryRefs = [...manifest.entries];
+        for (let offset = 0; offset < entryRefs.length && unresolved.size > 0; offset += 32) {
+            const loaded = await Promise.all(entryRefs.slice(offset, offset + 32).map(async hash => {
+                try {
+                    const entry = await getObject(hash) as FotosEntry | undefined;
+                    return entry?.$type$ === 'FotosEntry' ? entry : undefined;
+                } catch {
+                    return undefined;
+                }
+            }));
+            for (const entry of loaded) {
+                if (entry && unresolved.has(entry.contentHash)) {
+                    resolved.set(entry.contentHash, entry);
+                    unresolved.delete(entry.contentHash);
+                }
+            }
+        }
+        return resolved;
+    }
+
     private requireOwner(): string {
         const owner = this.deps.getOwnerId();
         if (!owner) throw new Error('Fotos acquisition requires the local owner identity');
@@ -2151,22 +2223,6 @@ export class FotosMediaLibrarySync {
             }
         }
 
-        const ownedHashes = new Set<string>();
-        const entryRefs = [...manifest.entries];
-        for (let offset = 0; offset < entryRefs.length; offset += 32) {
-            const loaded = await Promise.all(entryRefs.slice(offset, offset + 32).map(async hash => {
-                try {
-                    const entry = await getObject(hash) as FotosEntry | undefined;
-                    return entry?.$type$ === 'FotosEntry' ? entry.contentHash : undefined;
-                } catch {
-                    return undefined;
-                }
-            }));
-            for (const contentHash of loaded) {
-                if (contentHash) ownedHashes.add(contentHash);
-            }
-        }
-
         const native = getFotosPhotoKit();
         const releaseCursor = (cursor: string) => native.releaseCursor(cursor);
         const albumAssetIds: string[] = [];
@@ -2191,9 +2247,14 @@ export class FotosMediaLibrarySync {
         }
         if (albumAssetIds.length === 0) return;
 
+        const knownAlbumHashes = albumAssetIds
+            .map(assetId => this.albumAssetHashes.get(assetId))
+            .filter((hash): hash is string => Boolean(hash));
+        const ownedEntries = await this.resolveOwnedEntriesForContentHashes(manifest, knownAlbumHashes);
+
         const missingAssetIds = albumAssetIds.filter(assetId => {
             const contentHash = this.albumAssetHashes.get(assetId);
-            return !contentHash || !ownedHashes.has(contentHash);
+            return !contentHash || !ownedEntries.has(contentHash);
         });
 
         let syncedAny = false;
@@ -2243,8 +2304,10 @@ export class FotosMediaLibrarySync {
             if (this.requireOwner() !== owner) throw new Error('Your Fotos account changed.');
             await this.ensureCollectionAlbumAssetsSynced(owner, collectionId, options);
             await this.buildCollectionPreviewVariants(collectionId, options);
+            options.onProgress?.({collectionId, phase: 'publishing', processedCount: 0, totalCount: 1});
             const {manifest} = await this.requireOwnedManifest(owner);
             await shareFotosMobileCollection(owner as SHA256IdHash<Person>, manifest, collectionId, peerId as SHA256IdHash<Person>);
+            options.onProgress?.({collectionId, phase: 'publishing', processedCount: 1, totalCount: 1});
         });
     }
 
@@ -2277,46 +2340,43 @@ export class FotosMediaLibrarySync {
             }
         }
         if (!photoHashes) throw new Error('This Fotos collection is unavailable.');
-        const ownedHashes = new Set<string>();
-        for (const hash of manifest.entries) {
-            let entry: FotosEntry | undefined;
-            try {
-                entry = await getObject(hash) as FotosEntry | undefined;
-            } catch {
-                continue;
-            }
-            if (entry?.$type$ === 'FotosEntry' && photoHashes.has(entry.contentHash)) {
-                ownedHashes.add(entry.contentHash);
-            }
-        }
-        const totalCount = photoHashes.size;
+        const ownedEntries = await this.resolveOwnedEntriesForContentHashes(manifest, photoHashes);
+        const targets = [...photoHashes];
+        const totalCount = targets.length;
         let processedCount = 0;
         let generatedCount = 0;
         let skippedCount = 0;
         const addedEntryHashes: Array<SHA256Hash<FotosEntry>> = [];
         const report = () => options.onProgress?.({collectionId, processedCount, totalCount});
-        for (const contentHash of photoHashes) {
-            try {
-                // Resolve the latest owned version, mirroring syncAsset's read-merge-publish cycle.
-                const entryIdHash = await this.deps.calculateIdHashOfObj({$type$: 'FotosEntry', contentHash}) as SHA256IdHash<FotosEntry>;
-                const owned = ownedHashes.has(contentHash) ? await this.readVersionedObject<FotosEntry>(entryIdHash) : null;
-                const added = await this.ensureEntryPreviewVariant(native, owned ?? undefined, {
-                    allowNetworkAccess: options.allowNetworkAccess ?? false,
-                });
-                if (added) {
-                    generatedCount += 1;
-                    addedEntryHashes.push(added);
-                } else {
+        const allowNetworkAccess = options.allowNetworkAccess ?? false;
+        const concurrency = Math.min(4, Math.max(1, targets.length));
+        let cursor = 0;
+        const worker = async (): Promise<void> => {
+            while (!this.closed) {
+                const index = cursor++;
+                if (index >= targets.length) break;
+                const contentHash = targets[index];
+                try {
+                    const owned = ownedEntries.get(contentHash);
+                    const added = await this.ensureEntryPreviewVariant(native, owned, {
+                        allowNetworkAccess,
+                    });
+                    if (added) {
+                        generatedCount += 1;
+                        addedEntryHashes.push(added);
+                    } else {
+                        skippedCount += 1;
+                    }
+                } catch (error) {
+                    console.warn('[FotosPhotoKit] TV preview generation skipped a photo', error);
                     skippedCount += 1;
+                } finally {
+                    processedCount += 1;
+                    report();
                 }
-            } catch (error) {
-                console.warn('[FotosPhotoKit] TV preview generation skipped a photo', error);
-                skippedCount += 1;
-            } finally {
-                processedCount += 1;
-                report();
             }
-        }
+        };
+        await Promise.all(Array.from({length: concurrency}, () => worker()));
         if (addedEntryHashes.length > 0) {
             await this.addEntriesToManifest(addedEntryHashes);
         }

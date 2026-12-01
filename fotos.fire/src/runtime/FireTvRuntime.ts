@@ -84,8 +84,9 @@ class NativeFireTvBackend implements FireTvBackend {
     totalDiskBytes: () => Paths.totalDiskSpace,
   }, hash => readBlobAsArrayBuffer(hash as SHA256Hash<BLOB>));
 
-  async open(): Promise<void> {
+  async open(onProgress?: (stage: string, progress: number) => void): Promise<void> {
     if (this.initialized) return;
+    onProgress?.('Opening secure storage…', 0.12);
     await this.cache.restore();
     const identity = await loadDeviceIdentity(SecureStore, getRandomBytesAsync);
     this.one = new MultiUser({
@@ -101,6 +102,7 @@ class NativeFireTvBackend implements FireTvBackend {
     const instanceId = getInstanceIdHash();
     const ownerId = getInstanceOwnerIdHash();
     if (!instanceId || !ownerId) throw new Error('ONE did not publish the Fire TV identity');
+    onProgress?.('Checking gallery schema…', 0.3);
     await admitRuntimeSchema((await getObjectByIdHash(instanceId)).obj, fireOneCoreConfig, {
       hashRecipe: calculateHashOfObj,
       publish: additions => updateInstance({
@@ -143,10 +145,13 @@ class NativeFireTvBackend implements FireTvBackend {
     const connection = new ConnectionModule('wss://api.glue.one/comm', 'https://fotos.one');
     connection.setGlueContentSyncEnabled(false);
     connection.setManagedOutgoingConnections(true);
+    // Start commserver/incoming routes in the background so cached gallery photos
+    // appear immediately instead of blocking startup on network handshakes.
+    connection.setDeferredIncomingRouteStart(true);
     // Defer the expensive PersonalTrust write (~12s on Fire TV Stick ARMv7) out of
     // onPairingSuccess so the peer receives `success` well before its 30s protocol
     // read timeout. We still establish 'trusted' inside onPairingAcknowledged,
-    // before onPrimedPairingConnection / onPairingAcknowledgementCommitted start CHUM.
+    // before onPairingAcknowledgementCommitted starts CHUM.
     connection.setPairingTrustPolicy(() => undefined);
     connection.setKeyMismatchHandler(async (remotePersonId, message, remoteRoutePublicKey, remotePersonPublicKey, context) => {
       if (!this.keyMismatchHandler) return false;
@@ -162,6 +167,7 @@ class NativeFireTvBackend implements FireTvBackend {
     const instance = new InstanceModule();
     await instance.setLocalInstance(instanceId, 'fire',
       ['settings', 'secrets', 'devices', 'connections', 'trust'], DEVICE_NAME);
+    onProgress?.('Starting identity & sync services…', 0.5);
     this.registry = await initializeModuleGraph({
       registry: new ModuleRegistry(operationRegistry),
       modules: [new CoreModule('wss://api.glue.one/comm', undefined, {initialProfileName: DEVICE_NAME}), new TrustModule(),
@@ -202,11 +208,16 @@ class NativeFireTvBackend implements FireTvBackend {
         },
       );
     }
-    await this.ensureDeviceProfileName();
-    await this.core.leuteModel.trust.refreshCaches();
+    onProgress?.('Preparing trusted library…', 0.8);
+    // CoreModule.leuteModel.init() already loaded TrustedKeysManager caches.
+    // Only pay the ~8s full cache rebuild if we actually mutated a legacy device profile.
+    const profileUpdated = await this.ensureDeviceProfileName();
+    if (profileUpdated) {
+      await this.core.leuteModel.trust.refreshCaches();
+    }
   }
 
-  private async ensureDeviceProfileName(): Promise<void> {
+  private async ensureDeviceProfileName(): Promise<boolean> {
     try {
       const me = await this.core.leuteModel.me();
       const profile = await me.mainProfile();
@@ -216,12 +227,16 @@ class NativeFireTvBackend implements FireTvBackend {
       if (names.length === 0) {
         profile.personDescriptions.push({$type$: 'PersonName', name: DEVICE_NAME});
         await profile.saveAndLoad();
+        return true;
       } else if (names.every(entry => /^Fire-[a-f0-9]{32}$/i.test(entry.name.trim()))) {
         for (const entry of names) entry.name = DEVICE_NAME;
         await profile.saveAndLoad();
+        return true;
       }
+      return false;
     } catch {
       // Non-fatal: pairing still succeeds even if updating a legacy display name fails.
+      return false;
     }
   }
 
@@ -367,6 +382,22 @@ class NativeFireTvBackend implements FireTvBackend {
     return () => { for (const cleanup of cleanups) cleanup(); };
   }
 
+  subscribeSyncActivity(listener: (count: number) => void): () => void {
+    const cleanups = [
+      onChumObjectImported.addListener(event => {
+        if (classifyFotosArrival(event.imported)) listener(1);
+      }),
+      onChumImportBatch.addListener(event => {
+        let count = 0;
+        for (const imported of event.batch.imported) {
+          if (classifyFotosArrival(imported)) count += 1;
+        }
+        if (count > 0) listener(count);
+      }),
+    ];
+    return () => { for (const cleanup of cleanups) cleanup(); };
+  }
+
   subscribePairingSuccess(listener: (token: string) => void): () => void {
     const module = this.registry?.getModule<ConnectionModule>('ConnectionModule');
     const pairing = module?.connectionsModel?.pairing;
@@ -447,11 +478,11 @@ class NativeFireTvBackend implements FireTvBackend {
   async createPairingInvitation(): Promise<string> {
     const module = this.registry?.getModule<ConnectionModule>('ConnectionModule');
     if (!module?.connectionPlan) throw new Error('Pairing is unavailable before the connection module is ready');
-    // Primed pairing hands the already-authenticated WebSocket directly to CHUM
-    // instead of closing it and redialing over commserver right after pairing.
+    // Standard IoP opens a full-content CHUM lane right after pairing.
+    // Primed pairing routes are classified as infrastructureOnly (phone-book mode)
+    // by ConnectionModule, which stalls photo sync until a separate CHUM lane opens.
     const response = await module.connectionPlan.createPairingInvitation({
       mode: 'IoP',
-      connectionMode: 'primed',
     });
     if (!response.success || !response.invitation?.url) {
       throw new Error(response.error || 'The connection module did not return a pairing invitation');

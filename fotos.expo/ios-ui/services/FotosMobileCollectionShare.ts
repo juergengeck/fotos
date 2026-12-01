@@ -43,10 +43,52 @@ async function resolveCollectionEntries(
     }
 
     const references: Array<{hash: SHA256Hash<FotosEntry>; entry: FotosEntry}> = [];
-    for (const hash of owned.entries) {
-        const entry = await getObjectWithType(hash, 'FotosEntry');
-        if (members.has(entry.contentHash)) references.push({hash, entry});
+    const unresolved = new Set<string>(members);
+    const memberList = [...members];
+
+    // Fast path: resolve only this collection's members in O(|collection|) via id-hash
+    // lookup and confirm membership in owned.entries (O(1)) instead of scanning the entire library.
+    for (let offset = 0; offset < memberList.length; offset += 16) {
+        const chunk = memberList.slice(offset, offset + 16);
+        await Promise.all(chunk.map(async contentHash => {
+            try {
+                const entryIdHash = await calculateIdHashOfObj({$type$: 'FotosEntry', contentHash});
+                const stored = await getObjectByIdHash(entryIdHash as SHA256IdHash<FotosEntry>);
+                if (
+                    stored?.obj?.$type$ === 'FotosEntry'
+                    && stored.hash
+                    && owned.entries.has(stored.hash as SHA256Hash<FotosEntry>)
+                ) {
+                    references.push({hash: stored.hash as SHA256Hash<FotosEntry>, entry: stored.obj});
+                    unresolved.delete(contentHash);
+                }
+            } catch {
+                // Fall back to manifest entry scan for any entry whose owned hash isn't head.
+            }
+        }));
     }
+
+    if (unresolved.size > 0 && owned.entries.size > 0) {
+        const entryRefs = [...owned.entries];
+        for (let offset = 0; offset < entryRefs.length && unresolved.size > 0; offset += 32) {
+            const chunk = entryRefs.slice(offset, offset + 32);
+            const loaded = await Promise.all(chunk.map(async hash => {
+                try {
+                    const entry = await getObjectWithType(hash, 'FotosEntry');
+                    return {hash, entry};
+                } catch {
+                    return undefined;
+                }
+            }));
+            for (const item of loaded) {
+                if (item && unresolved.has(item.entry.contentHash)) {
+                    references.push(item);
+                    unresolved.delete(item.entry.contentHash);
+                }
+            }
+        }
+    }
+
     const selected = projectFotosEntryReferences(references);
     if (!allowEmpty && selected.length !== members.size) {
         throw new Error('Some collection photos are unavailable in your library.');
@@ -75,7 +117,7 @@ export async function listFotosCollectionIdsSharedWithPeer(
     recipient: SHA256IdHash<Person>,
 ): Promise<Set<string>> {
     const shared = new Set<string>();
-    for (const collectionId of collectionIds) {
+    await Promise.all(collectionIds.map(async collectionId => {
         const id = buildFotosShareCertificateId(String(owner), String(recipient), {
             kind: 'collection',
             id: collectionId,
@@ -92,7 +134,7 @@ export async function listFotosCollectionIdsSharedWithPeer(
         } catch {
             // No certificate yet for this collection/recipient pair.
         }
-    }
+    }));
     return shared;
 }
 

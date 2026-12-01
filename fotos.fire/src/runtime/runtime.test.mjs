@@ -849,3 +849,37 @@ test('paired peers and live connection status stay projected after pairing modal
 
   await runtime.dispose();
 });
+
+test('startup progress and incoming sync activity are reflected in snapshot and cleared cleanly', async () => {
+  const openGate = deferred();
+  let onSync;
+  const stages = [];
+  const runtime = new RuntimeController(backend({
+    open: async onProgress => {
+      onProgress?.('Opening secure storage…', 0.2);
+      onProgress?.('Starting identity & sync services…', 0.6);
+      await openGate.promise;
+    },
+    subscribeSyncActivity: listener => { onSync = listener; return () => { onSync = undefined; }; },
+  }));
+  runtime.subscribe(snapshot => {
+    if (snapshot.startupStage) stages.push([snapshot.startupStage, snapshot.startupProgress]);
+  });
+  const starting = runtime.start();
+  await flush();
+  assert.deepEqual(stages, [
+    ['Opening secure storage…', 0.2],
+    ['Starting identity & sync services…', 0.6],
+  ]);
+  openGate.resolve();
+  await starting;
+  assert.equal(runtime.getSnapshot().status, 'ready');
+  assert.equal(runtime.getSnapshot().startupStage, undefined);
+
+  onSync?.(3);
+  onSync?.(5);
+  assert.deepEqual(runtime.getSnapshot().syncActivity, {active: true, receivedCount: 8});
+
+  await runtime.dispose();
+  assert.equal(onSync, undefined);
+});

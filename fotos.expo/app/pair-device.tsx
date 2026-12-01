@@ -50,6 +50,15 @@ type FlowStage =
   | { kind: 'select-collections'; peerId: string; peerName: string; newlyPaired: boolean }
   | { kind: 'shared'; peerId: string; peerName: string; sharedCount: number; revokedCount: number };
 
+interface ShareProgressState {
+  collectionName: string;
+  collectionIndex: number;
+  collectionTotal: number;
+  phase: 'indexing' | 'previews' | 'publishing' | 'revoking';
+  processedCount: number;
+  totalCount: number;
+}
+
 export default function PairDeviceScreen() {
   const params = useLocalSearchParams<{
     invitationUrl?: string;
@@ -90,9 +99,22 @@ export default function PairDeviceScreen() {
   const [loadingNativeAlbums, setLoadingNativeAlbums] = useState(false);
   const [savingShares, setSavingShares] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
-  const [saveProgress, setSaveProgress] = useState<string | null>(null);
+  const [saveProgress, setSaveProgress] = useState<ShareProgressState | null>(null);
+  const [pairingElapsedSec, setPairingElapsedSec] = useState(0);
   const initializedPeerRef = useRef<string | null>(null);
   const pairingRunRef = useRef(0);
+
+  useEffect(() => {
+    if (stage.kind !== 'pairing') {
+      setPairingElapsedSec(0);
+      return;
+    }
+    setPairingElapsedSec(0);
+    const interval = setInterval(() => {
+      setPairingElapsedSec(prev => prev + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [stage.kind]);
 
   const { library, loading: loadingLibrary, refresh } = useFotosGalleryEntries(model, stage.kind !== 'pairing');
 
@@ -338,15 +360,25 @@ export default function PairDeviceScreen() {
       for (const collectionId of diff.toShare) {
         completedOps += 1;
         const shareName = library.collections.find(c => c.id === collectionId)?.name ?? collectionId;
-        setSaveProgress(`Preparing “${shareName}”…`);
+        const collectionIndex = completedOps;
+        setSaveProgress({
+          collectionName: shareName,
+          collectionIndex,
+          collectionTotal: totalOps,
+          phase: 'previews',
+          processedCount: 0,
+          totalCount: 0,
+        });
         try {
           await model.shareFotosCollection(collectionId, peerId, progress => {
-            if (progress.totalCount > 0) {
-              const verb = progress.phase === 'indexing' ? 'Syncing photos' : 'Preparing HD previews';
-              setSaveProgress(
-                `${verb} for “${shareName}” (${progress.processedCount}/${progress.totalCount})…`,
-              );
-            }
+            setSaveProgress({
+              collectionName: shareName,
+              collectionIndex,
+              collectionTotal: totalOps,
+              phase: progress.phase ?? 'previews',
+              processedCount: progress.processedCount,
+              totalCount: progress.totalCount,
+            });
           });
           updatedShared.add(collectionId);
         } catch (error) {
@@ -356,12 +388,19 @@ export default function PairDeviceScreen() {
 
       for (const collectionId of diff.toRevoke) {
         completedOps += 1;
-        setSaveProgress(`Updating ${completedOps} of ${totalOps}…`);
+        const name = library.collections.find(c => c.id === collectionId)?.name ?? collectionId;
+        setSaveProgress({
+          collectionName: name,
+          collectionIndex: completedOps,
+          collectionTotal: totalOps,
+          phase: 'revoking',
+          processedCount: 0,
+          totalCount: 1,
+        });
         try {
           await model.revokeFotosCollectionForPeer(collectionId, peerId);
           updatedShared.delete(collectionId);
         } catch (error) {
-          const name = library.collections.find(c => c.id === collectionId)?.name ?? collectionId;
           errors.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
@@ -408,7 +447,13 @@ export default function PairDeviceScreen() {
 
   const hasChanges = diff.toShare.length > 0 || diff.toRevoke.length > 0;
   const actionButtonLabel = (() => {
-    if (savingShares) return saveProgress ?? 'Sharing…';
+    if (savingShares) {
+      if (!saveProgress) return 'Sharing…';
+      if (saveProgress.phase === 'indexing') return 'Syncing collection photos…';
+      if (saveProgress.phase === 'publishing') return 'Publishing to Fire TV…';
+      if (saveProgress.phase === 'revoking') return 'Updating TV shares…';
+      return 'Preparing TV HD previews…';
+    }
     if (stage.kind !== 'select-collections') return 'Done';
     if (!hasChanges) {
       return selectedIds.size > 0 ? 'Done' : 'Select a Collection';
@@ -481,8 +526,27 @@ export default function PairDeviceScreen() {
           <Text style={[styles.heroTitle, { color: textColor(dark) }]}>
             Connecting to your Fire TV…
           </Text>
+          <View style={styles.pairingProgressWrap}>
+            <View style={[styles.progressTrack, { backgroundColor: mutedCardBackground(dark) }]}>
+              <View
+                style={[
+                  styles.progressFill,
+                  {
+                    width: `${Math.min(92, Math.max(18, Math.round(18 + pairingElapsedSec * 5)))}%`,
+                  },
+                ]}
+              />
+            </View>
+            <Text style={[styles.progressMeta, { color: mutedTextColor(dark) }]}>
+              {pairingElapsedSec < 3
+                ? 'Step 1 of 3 · Reaching Fire TV relay…'
+                : pairingElapsedSec < 8
+                  ? 'Step 2 of 3 · Exchanging encrypted keys…'
+                  : `Step 3 of 3 · Waiting for Fire TV to finish securing (${pairingElapsedSec}s)…`}
+            </Text>
+          </View>
           <Text style={[styles.statusText, { color: mutedTextColor(dark) }]}>
-            Completing encrypted pairing. If your TV asks to confirm a new device key, select “Trust new key” with your TV remote.
+            If your TV asks to confirm a new device key, select “Trust new key” with your TV remote.
           </Text>
         </View>
       ) : stage.kind === 'error' ? (
@@ -700,6 +764,18 @@ export default function PairDeviceScreen() {
                       : 'Syncing your photo library and albums. They will appear here automatically.')
                     : 'Sync your photo library or create a collection from your gallery, then return to Devices to select collections for this TV.'}
                 </Text>
+                {librarySync.running && librarySync.discoveredCount > 0 ? (
+                  <View style={[styles.progressTrack, { backgroundColor: mutedCardBackground(dark) }]}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        {
+                          width: `${Math.min(100, Math.round((librarySync.processedCount / librarySync.discoveredCount) * 100))}%`,
+                        },
+                      ]}
+                    />
+                  </View>
+                ) : null}
                 {!librarySync.running ? (
                   <Pressable
                     accessibilityRole="button"
@@ -806,16 +882,58 @@ export default function PairDeviceScreen() {
               },
             ]}
           >
-            <Text style={{ color: mutedTextColor(dark), fontSize: 13, textAlign: 'center' }}>
-              {selectedIds.size > 0
-                ? `${selectedIds.size} ${selectedIds.size === 1 ? 'collection' : 'collections'} selected · ${selectedPhotoCount} ${selectedPhotoCount === 1 ? 'photo' : 'photos'} · ${formatEstimatedBytes(selectedTvBytes)} on TV`
-                : `Select collections to show on ${stage.peerName}`}
-            </Text>
-            {overTvBudget ? (
-              <Text style={{ color: mutedTextColor(dark), fontSize: 12, textAlign: 'center' }}>
-                Over 512 MB — favorites and recent photos stay in HD; older photos browse via thumbnails.
-              </Text>
-            ) : null}
+            {savingShares && saveProgress ? (() => {
+              const phaseTitle =
+                saveProgress.phase === 'indexing'
+                  ? 'Syncing photos'
+                  : saveProgress.phase === 'publishing'
+                    ? `Publishing to ${stage.peerName}`
+                    : saveProgress.phase === 'revoking'
+                      ? `Removing from ${stage.peerName}`
+                      : 'Preparing TV HD previews';
+              const hasCounts = saveProgress.totalCount > 0 && (saveProgress.phase === 'indexing' || saveProgress.phase === 'previews');
+              const pct = hasCounts
+                ? Math.min(100, Math.round((saveProgress.processedCount / saveProgress.totalCount) * 100))
+                : saveProgress.phase === 'publishing'
+                  ? (saveProgress.processedCount > 0 ? 100 : 88)
+                  : 35;
+              const multiPrefix = saveProgress.collectionTotal > 1
+                ? `(${saveProgress.collectionIndex}/${saveProgress.collectionTotal}) `
+                : '';
+              return (
+                <View
+                  style={[
+                    styles.shareProgressBox,
+                    { backgroundColor: mutedCardBackground(dark), borderColor: borderColor(dark) },
+                  ]}
+                >
+                  <View style={styles.shareProgressHeader}>
+                    <Text numberOfLines={1} style={[styles.shareProgressTitle, { color: textColor(dark) }]}>
+                      {`${multiPrefix}${phaseTitle} · ${saveProgress.collectionName}`}
+                    </Text>
+                    <Text style={[styles.shareProgressCount, { color: palette.accentStrong }]}>
+                      {hasCounts ? `${saveProgress.processedCount}/${saveProgress.totalCount} · ${pct}%` : `${pct}%`}
+                    </Text>
+                  </View>
+                  <View style={[styles.progressTrack, { backgroundColor: borderColor(dark) }]}>
+                    <View style={[styles.progressFill, { width: `${pct}%` }]} />
+                  </View>
+                </View>
+              );
+            })() : (
+              <>
+                <Text style={{ color: mutedTextColor(dark), fontSize: 13, textAlign: 'center' }}>
+                  {selectedIds.size > 0
+                    ? `${selectedIds.size} ${selectedIds.size === 1 ? 'collection' : 'collections'} selected · ${selectedPhotoCount} ${selectedPhotoCount === 1 ? 'photo' : 'photos'} · ${formatEstimatedBytes(selectedTvBytes)} on TV`
+                    : `Select collections to show on ${stage.peerName}`}
+                </Text>
+                {overTvBudget ? (
+                  <Text style={{ color: mutedTextColor(dark), fontSize: 12, textAlign: 'center' }}>
+                    Over 512 MB — favorites and recent photos stay in HD; older photos browse via thumbnails.
+                  </Text>
+                ) : null}
+              </>
+            )}
             <Pressable
               accessibilityRole="button"
               disabled={actionButtonDisabled}
@@ -1038,5 +1156,48 @@ const styles = StyleSheet.create({
     color: palette.danger,
     fontSize: 13,
     lineHeight: 18,
+  },
+  pairingProgressWrap: {
+    width: '100%',
+    maxWidth: 300,
+    gap: 8,
+    marginTop: 4,
+  },
+  progressTrack: {
+    width: '100%',
+    height: 6,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: palette.accent,
+  },
+  progressMeta: {
+    fontSize: 12,
+    textAlign: 'center',
+  },
+  shareProgressBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  shareProgressHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  shareProgressTitle: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  shareProgressCount: {
+    fontSize: 12,
+    fontWeight: '700',
   },
 });
