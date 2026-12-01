@@ -50,9 +50,9 @@ Fotos accepts Fire TV and peer pairing invitations (`https://fotos.one/invites/.
 - The in-app QR scanner (`Devices → Scan QR code`, powered by `expo-camera`).
 - Manual paste (`Devices → Paste invite`).
 
-`app/+native-intent.tsx` and the root linking handler in `app/_layout.tsx` preserve the
-invitation `#fragment` (including across cold launch or sign-in) and route to
-`app/pair-device.tsx`. After IoP pairing completes, `/pair-device` immediately opens
+`app/+native-intent.tsx` preserves the invitation `#fragment` and routes cold and
+warm links through Expo Router to `app/pair-device.tsx`. The root layout leaves
+pairing-link navigation to the router so one scan starts one pairing screen. After IoP pairing completes, `/pair-device` immediately opens
 multi-select collection sharing for the paired TV, showing active shares and supporting
 both sharing and per-peer revocation. Paired TVs remain accessible under
 `Devices → Paired TVs & Sharing Peers` to adjust collections later. See
