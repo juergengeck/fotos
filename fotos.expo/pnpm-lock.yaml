@@ -13,7 +13,7 @@ overrides:
   '@glueone/glue.core': file:./vendor/glueone-glue.core-1.0.0-3724afd4eaf53962.tgz
   '@refinio/meaning.core': file:./vendor/refinio-meaning.core-0.1.0-e6a215b7c3749d99.tgz
   '@refinio/one.core': file:./vendor/refinio-one.core-0.6.1-beta-4-98319d6ddd2aa744.tgz
-  '@refinio/one.core-expo': file:./vendor/refinio-one.core-expo-0.1.0-e829077e6f124a0a.tgz
+  '@refinio/one.core-expo': file:./vendor/refinio-one.core-expo-0.1.0-f1396bdf35cbffb1.tgz
   '@refinio/one.models': file:./vendor/refinio-one.models-14.1.0-beta-8-6b0c6983229f008a.tgz
   '@refinio/api': file:./vendor/refinio-api-0.1.0-213974c663231678.tgz
   '@refinio/settings.core': file:./vendor/refinio-settings.core-0.1.0-a8dc501eddd5bcdf.tgz
@@ -111,8 +111,8 @@ importers:
         specifier: file:vendor/refinio-one.core-0.6.1-beta-4-98319d6ddd2aa744.tgz
         version: file:vendor/refinio-one.core-0.6.1-beta-4-98319d6ddd2aa744.tgz
       '@refinio/one.core-expo':
-        specifier: file:vendor/refinio-one.core-expo-0.1.0-e829077e6f124a0a.tgz
-        version: file:vendor/refinio-one.core-expo-0.1.0-e829077e6f124a0a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-98319d6ddd2aa744.tgz)(expo-crypto@57.0.4(expo@57.0.33))(expo-file-system@57.0.7(expo@57.0.33)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3)))(expo-secure-store@57.0.4(expo@57.0.33))(expo@57.0.33)
+        specifier: file:vendor/refinio-one.core-expo-0.1.0-f1396bdf35cbffb1.tgz
+        version: file:vendor/refinio-one.core-expo-0.1.0-f1396bdf35cbffb1.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-98319d6ddd2aa744.tgz)(expo-crypto@57.0.4(expo@57.0.33))(expo-file-system@57.0.7(expo@57.0.33)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3)))(expo-secure-store@57.0.4(expo@57.0.33))(expo@57.0.33)
       '@refinio/one.models':
         specifier: file:vendor/refinio-one.models-14.1.0-beta-8-6b0c6983229f008a.tgz
         version: file:vendor/refinio-one.models-14.1.0-beta-8-6b0c6983229f008a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-98319d6ddd2aa744.tgz)
@@ -1705,8 +1705,8 @@ packages:
     peerDependencies:
       expo: '*'
 
-  '@refinio/one.core-expo@file:vendor/refinio-one.core-expo-0.1.0-e829077e6f124a0a.tgz':
-    resolution: {integrity: sha512-/nC1PkDk53yJSsVx9JY8HSDtqn0OnXOuPwcXy0gC+5o100D7D0W1lKm5uNRvZjUZAqWyA+Yr8rfDByAjokoqNw==, tarball: file:vendor/refinio-one.core-expo-0.1.0-e829077e6f124a0a.tgz}
+  '@refinio/one.core-expo@file:vendor/refinio-one.core-expo-0.1.0-f1396bdf35cbffb1.tgz':
+    resolution: {integrity: sha512-cQfQpurne3QCzghYT6hmcEriOiyrRPKv11jVv+gSWkvyU/Ts1rzugc8ftHKAPUBJo8EVdXhMHdMLKx6FgnPgRA==, tarball: file:vendor/refinio-one.core-expo-0.1.0-f1396bdf35cbffb1.tgz}
     version: 0.1.0
     peerDependencies:
       '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-98319d6ddd2aa744.tgz
@@ -6967,7 +6967,7 @@ snapshots:
     dependencies:
       expo: 57.0.33(@babel/core@7.29.0)(@expo/metro-runtime@57.0.18)(expo-router@57.0.31)(react-dom@19.2.3(react@19.2.3))(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.0(@babel/core@7.29.0)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
 
-  '@refinio/one.core-expo@file:vendor/refinio-one.core-expo-0.1.0-e829077e6f124a0a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-98319d6ddd2aa744.tgz)(expo-crypto@57.0.4(expo@57.0.33))(expo-file-system@57.0.7(expo@57.0.33)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3)))(expo-secure-store@57.0.4(expo@57.0.33))(expo@57.0.33)':
+  '@refinio/one.core-expo@file:vendor/refinio-one.core-expo-0.1.0-f1396bdf35cbffb1.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-98319d6ddd2aa744.tgz)(expo-crypto@57.0.4(expo@57.0.33))(expo-file-system@57.0.7(expo@57.0.33)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3)))(expo-secure-store@57.0.4(expo@57.0.33))(expo@57.0.33)':
     dependencies:
       '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-98319d6ddd2aa744.tgz
       expo: 57.0.33(@babel/core@7.29.0)(@expo/metro-runtime@57.0.18)(expo-router@57.0.31)(react-dom@19.2.3(react@19.2.3))(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.0(@babel/core@7.29.0)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
