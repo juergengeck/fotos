@@ -284,6 +284,8 @@ function LoginScreen({ busy: localBusy, notice, onLogin, onGlueAuth, hasLocalIns
 function useAppInit() {
   const [model, setModel] = useState<Model | null>(null);
   const [initializing, setInitializing] = useState(true);
+  const [startupStage, setStartupStage] = useState('Restoring saved session…');
+  const [startupProgress, setStartupProgress] = useState(0.08);
   const [authenticated, setAuthenticated] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loginNotice, setLoginNotice] = useState<string | null>(null);
@@ -300,6 +302,12 @@ function useAppInit() {
     if (existingModel) return existingModel;
 
     const nextModel = new Model(COMM_SERVER_URL);
+    nextModel.onStartupProgress((stage, progress) => {
+      if (mountedRef.current) {
+        setStartupStage(stage);
+        setStartupProgress(progress);
+      }
+    });
     nextModel.onOneModelsReady(() => {
       if (mountedRef.current) {
         setAuthenticated(true);
@@ -335,6 +343,8 @@ function useAppInit() {
         if (existingModel) setModel(existingModel);
         await restoreGlueSession(async saved => {
           if (!mountedRef.current) return;
+          setStartupStage('Opening secure storage…');
+          setStartupProgress(0.2);
           const activeModel = ensureModel();
           // Reopening must never create a new account when local data is missing.
           try {
@@ -414,6 +424,8 @@ function useAppInit() {
     hasLocalInstance,
     model,
     initializing,
+    startupStage,
+    startupProgress,
     authenticated,
     error,
     loginNotice,
@@ -454,6 +466,8 @@ export default function RootLayout() {
   const {
     model,
     initializing,
+    startupStage,
+    startupProgress,
     authenticated,
     error,
     loginNotice,
@@ -504,6 +518,7 @@ export default function RootLayout() {
   }
 
   if (initializing) {
+    const pct = Math.max(5, Math.min(100, Math.round(startupProgress * 100)));
     return (
       <View
         style={{
@@ -511,13 +526,36 @@ export default function RootLayout() {
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: palette.surface,
-          gap: 16,
+          paddingHorizontal: 36,
+          gap: 14,
         }}
       >
         <ActivityIndicator size="large" color={palette.accent} />
-        <Text style={{ color: palette.textMuted, fontSize: 15 }}>
-          Starting fotos runtime...
+        <Text style={{ color: palette.text, fontSize: 16, fontWeight: '600' }}>
+          Starting fotos.one
         </Text>
+        <Text style={{ color: palette.textMuted, fontSize: 14, textAlign: 'center' }}>
+          {startupStage}
+        </Text>
+        <View
+          style={{
+            width: '100%',
+            maxWidth: 260,
+            height: 6,
+            borderRadius: 999,
+            backgroundColor: palette.surfaceMuted,
+            overflow: 'hidden',
+          }}
+        >
+          <View
+            style={{
+              width: `${pct}%`,
+              height: '100%',
+              borderRadius: 999,
+              backgroundColor: palette.accent,
+            }}
+          />
+        </View>
       </View>
     );
   }

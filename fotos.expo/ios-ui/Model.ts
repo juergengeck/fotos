@@ -116,6 +116,7 @@ function getDefaultModelOptions(): ResolvedModelOptions {
  */
 export default class Model {
     public onOneModelsReady = new OEvent<() => void>();
+    public onStartupProgress = new OEvent<(stage: string, progress: number) => void>();
     public onTopicsChanged = new OEvent<() => void>();
     public onContactsChanged = new OEvent<() => void>();
     public onConnectionsChanged = new OEvent<() => void>();
@@ -148,6 +149,7 @@ export default class Model {
     private _devicesPlan: DevicesPlan | null = null;
     private _fotosMediaLibrarySync: FotosMediaLibrarySync | null = null;
     private settingsUnsubscribe: (() => void) | null = null;
+    private connectionsStateUnsubscribe: (() => void) | null = null;
     private lastDiscoveryEnabled: boolean | null = null;
     private pendingGlueEnrollment: GlueEnrollmentReceipt | null = null;
 
@@ -241,7 +243,9 @@ export default class Model {
         }
 
         try {
+            const initStartedAt = Date.now();
             console.log('[Model] ===== Initializing all modules =====');
+            this.onStartupProgress.emit('Loading settings…', 0.35);
 
             this.moduleRegistry = await this.initializeRuntime();
             this.bindInitializedModules(this.moduleRegistry);
@@ -253,18 +257,25 @@ export default class Model {
             // Configure InstanceModule with local instance info
             this.configureInstanceModule();
 
-            // PHASE 5: Post-init lifecycle
-            await this.postInit(instanceName);
+            // PHASE 5: Synchronous fast post-init wiring
+            this.onStartupProgress.emit('Opening library…', 0.92);
+            this.postInitSync();
 
-            // Mark as initialized
+            // Mark as initialized so UI opens immediately without waiting on
+            // background network/discovery/journal tasks.
             this.initialized = true;
             console.log(`[Model] Owner ID: ${this.ownerId?.substring(0, 8)}...`);
+            console.log(`[Model][perf] init total: ${Date.now() - initStartedAt}ms`);
 
-            // Materialize CHUM routes for trusted paired IoP peers (e.g. Fire TV) in
-            // the background so restarts reconnect automatically without re-pairing.
-            void this.enableTrustedFotosPeerConnections();
+            // Materialize CHUM routes for trusted paired IoP peers (e.g. Fire TV) once
+            // background ConnectionsModel.init completes.
+            this.scheduleTrustedFotosPeerConnections();
+
+            // Run non-critical journal/discovery setup in the background.
+            void this.runDeferredPostInit(instanceName);
 
             // Emit onOneModelsReady event
+            this.onStartupProgress.emit('Ready', 1);
             this.onOneModelsReady.emit();
 
             console.log('[Model] ===== Initialization complete =====');
@@ -303,6 +314,7 @@ export default class Model {
             },
             storageFunction: storeVersionedObject,
             beforeInit: async registry => {
+                this.onStartupProgress.emit('Preparing local transports…', 0.45);
                 if (this.currentPlatformCapabilities.supportsUdpHandshake) {
                     const ownerId = getInstanceOwnerIdHash();
                     const instanceId = getInstanceIdHash();
@@ -322,6 +334,7 @@ export default class Model {
                     connection.setLocalDiscoveryProvider(
                         new iOSMDNSDiscoveryAdapter(await this.buildMDNSConfig()), discoveryEnabled);
                 }
+                this.onStartupProgress.emit('Initializing identity & trust…', 0.62);
             },
         });
     }
@@ -479,27 +492,24 @@ export default class Model {
     // =========================================================================
 
     /**
-     * Post-initialization tasks after all modules are ready.
-     * Creates assemblies, starts listeners, initializes discovery.
+     * Synchronous post-init wiring required immediately before emitting ready.
      */
-    private async postInit(instanceName?: string): Promise<void> {
-        console.log('[Model] Phase 5: Post-init...');
-
+    private postInitSync(): void {
         this.directTransports?.start(this.trustModel);
-
-        // Create retroactive Assemblies for Instance and Owner
-        await this.createInstanceAssemblies(instanceName);
-
-        // Wire up event emitters from ConnectionModule to Model
         this.wireConnectionEvents();
         this.wireDiscoverySettings();
+    }
 
-        // Initialize discovery collection adapter
-        console.log('[Model] Initializing discovery collection adapter...');
+    /**
+     * Non-critical post-init tasks run in the background after the UI opens.
+     */
+    private async runDeferredPostInit(instanceName?: string): Promise<void> {
+        if (!this.initialized) return;
+        console.log('[Model] Deferred post-init starting in background...');
+        await this.createInstanceAssemblies(instanceName);
+        if (!this.initialized) return;
         await this.initializeDiscoveryCollection();
-        console.log('[Model] Discovery collection adapter initialized');
-
-        console.log('[Model] Phase 5 complete');
+        console.log('[Model] Deferred post-init complete');
     }
 
     /**
@@ -622,12 +632,14 @@ export default class Model {
         for (const cleanup of [
             () => this._fotosMediaLibrarySync?.dispose(),
             () => this.discoveryCollectionAdapter?.shutdown(),
+            () => this.connectionsStateUnsubscribe?.(),
             () => this.settingsUnsubscribe?.(),
             () => this.directTransports?.stop(),
             () => this.moduleRegistry?.shutdownAll(),
         ]) {
             try { await cleanup(); } catch (error) { errors.push(error); }
         }
+        this.connectionsStateUnsubscribe = null;
         this.settingsUnsubscribe = null;
         this.discoveryCollectionAdapter = null;
         this.directTransports = null;
@@ -839,6 +851,28 @@ export default class Model {
             await connections.enableConnectionsToPerson(peerId as SHA256IdHash<Person>);
         } catch (error) {
             console.warn(`[Model] Failed to activate CHUM route for peer ${peerId.substring(0, 8)}:`, error);
+        }
+    }
+
+    private scheduleTrustedFotosPeerConnections(): void {
+        this.connectionsStateUnsubscribe?.();
+        this.connectionsStateUnsubscribe = null;
+        const connections = this.modules.get('connection')?.connectionsModel;
+        if (!connections) return;
+        if (connections.state?.currentState === 'Initialised') {
+            void this.enableTrustedFotosPeerConnections();
+            return;
+        }
+        if (typeof connections.state?.onEnterState === 'function') {
+            const unsubscribe = connections.state.onEnterState((state: string) => {
+                if (state !== 'Initialised') return;
+                unsubscribe();
+                if (this.connectionsStateUnsubscribe === unsubscribe) {
+                    this.connectionsStateUnsubscribe = null;
+                }
+                void this.enableTrustedFotosPeerConnections();
+            });
+            this.connectionsStateUnsubscribe = unsubscribe;
         }
     }
 
