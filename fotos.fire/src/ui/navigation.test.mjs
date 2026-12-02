@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {adjacentPhotoId, canShowPhoto, hasHdMedia} from './navigation.ts';
+import {adjacentPhotoId, canShowPhoto, hasHdMedia, resolveTvRemoteAction} from './navigation.ts';
 
 const photos = [
   {id: 'a', name: 'First', mediaUri: 'file:///first.jpg', mimeType: 'image/jpeg'},
@@ -47,4 +47,30 @@ test('viewer opens on HD or thumbnail, while hasHdMedia stays HD-only', () => {
   assert.equal(hasHdMedia(photos[2]), false);
   assert.equal(hasHdMedia({id: 'x', name: 'Unknown', mediaUri: 'file:///asset'}), true);
   assert.equal(hasHdMedia({id: 'x', name: 'Thumbnail only', thumbnailUri: 'file:///preview.jpg', mimeType: 'image/jpeg'}), false);
+});
+
+test('resolveTvRemoteAction handles Android TV ACTION_UP (1), tvOS (-1/undefined), and ignores duplicate ACTION_DOWN (0)', () => {
+  // Default Android TV / Fire TV dispatches normal presses with eventKeyAction = 1 (ACTION_UP).
+  assert.equal(resolveTvRemoteAction({eventType: 'left', eventKeyAction: 1}), 'previous');
+  assert.equal(resolveTvRemoteAction({eventType: 'right', eventKeyAction: 1}), 'next');
+  assert.equal(resolveTvRemoteAction({eventType: 'rewind', eventKeyAction: 1}), 'previous');
+  assert.equal(resolveTvRemoteAction({eventType: 'fastForward', eventKeyAction: 1}), 'next');
+  assert.equal(resolveTvRemoteAction({eventType: 'playPause', eventKeyAction: 1}), 'toggleSlideshow');
+  assert.equal(resolveTvRemoteAction({eventType: 'up', eventKeyAction: 1}), 'showHud');
+  assert.equal(resolveTvRemoteAction({eventType: 'down', eventKeyAction: 1}), 'showHud');
+
+  // If enableKeyDownEvents is ever enabled, ACTION_DOWN (0) is ignored so each tap fires once.
+  assert.equal(resolveTvRemoteAction({eventType: 'left', eventKeyAction: 0}), null);
+  assert.equal(resolveTvRemoteAction({eventType: 'right', eventKeyAction: 0}), null);
+  assert.equal(resolveTvRemoteAction({eventType: 'playPause', eventKeyAction: 0}), null);
+
+  // Long-press repeats step on ACTION_DOWN (0) and ignore release (1).
+  assert.equal(resolveTvRemoteAction({eventType: 'longLeft', eventKeyAction: 0}), 'previous');
+  assert.equal(resolveTvRemoteAction({eventType: 'longRight', eventKeyAction: 0}), 'next');
+  assert.equal(resolveTvRemoteAction({eventType: 'longLeft', eventKeyAction: 1}), null);
+  assert.equal(resolveTvRemoteAction({eventType: 'longRight', eventKeyAction: 1}), null);
+
+  // tvOS emits -1 or undefined.
+  assert.equal(resolveTvRemoteAction({eventType: 'left', eventKeyAction: -1}), 'previous');
+  assert.equal(resolveTvRemoteAction({eventType: 'right'}), 'next');
 });

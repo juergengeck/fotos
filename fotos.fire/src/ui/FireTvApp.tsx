@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import {PairingCode} from './PairingCode';
 import {TV_COLUMNS, computeFireTvViewportMetrics, formatFireTvPhotoLabel} from './layout';
-import {adjacentPhotoId, canShowPhoto, hasHdMedia} from './navigation';
+import {adjacentPhotoId, canShowPhoto, hasHdMedia, resolveTvRemoteAction} from './navigation';
 import type {FirePhoto, FireTvAppProps} from './types';
 
 const SLIDE_DURATION_MS = 8000;
@@ -348,16 +348,26 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
   }, [closePairing, closeViewer, selectedId, showPairing]);
 
   useTVEventHandler(event => {
-    if (showPairing || event.eventKeyAction === 1) return;
-    if (event.eventType === 'playPause') {toggleSlideshow(); return;}
+    if (showPairing) return;
+    const action = resolveTvRemoteAction(event);
+    if (!action) return;
+    if (action === 'toggleSlideshow') {toggleSlideshow(); return;}
+    if (action === 'playSlideshow') {
+      if (!playing && playable.length > 0) {
+        if (!selected || !canShowPhoto(selected)) setSelectedId(playable[0].id);
+        setPlaying(true);
+      }
+      return;
+    }
+    if (action === 'pauseSlideshow') {setPlaying(false); return;}
     if (!selected) return;
-    if (event.eventType === 'up' || event.eventType === 'down') {
+    if (action === 'showHud') {
       setHudPulse(value => value + 1);
       return;
     }
-    if (event.eventType !== 'left' && event.eventType !== 'right') return;
+    if (action !== 'previous' && action !== 'next') return;
     setPlaying(false);
-    const id = adjacentPhotoId(visible, selected.id, event.eventType === 'left' ? -1 : 1);
+    const id = adjacentPhotoId(visible, selected.id, action === 'previous' ? -1 : 1);
     if (id) {
       setSelectedId(id);
       setLastSelectedId(id);
