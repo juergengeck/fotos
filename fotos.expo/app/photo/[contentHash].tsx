@@ -1,5 +1,19 @@
-import {useEffect, useRef, useState} from 'react';
-import {Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme} from 'react-native';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+    FlatList,
+    Image,
+    Modal,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
+    useColorScheme,
+    useWindowDimensions,
+    type NativeScrollEvent,
+    type NativeSyntheticEvent,
+} from 'react-native';
 import {useLocalSearchParams, useRouter} from 'expo-router';
 import {File, Paths} from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
@@ -13,6 +27,12 @@ import {useFotosGalleryEntries} from '../../ios-ui/hooks/useFotosMobileGallery';
 import {getFotosPhotoKit, type FotosPhotoKitOriginal} from '../../ios-ui/services/FotosPhotoKit';
 import {getFotosFaceNames, readFotosMobileFaceDetections} from '../../ios-ui/services/FotosMobileFaces';
 import {buildEntryFromAsset, isEditableFotosCollection} from '../../ios-ui/services/FotosMediaLibrarySync';
+import {
+    clampLightboxIndex,
+    getFotosLightboxQueue,
+    resolveFotosLightboxSession,
+    type FotosLightboxItem,
+} from '../../ios-ui/services/FotosLightboxQueue';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {mutedTextColor, palette, screenBackground, textColor} from '../../src/theme';
 
@@ -28,7 +48,41 @@ export default function PhotoLightbox() {
     const model = useModel();
     const dark = useColorScheme() === 'dark';
     const insets = useSafeAreaInsets();
+    const {width: windowWidth} = useWindowDimensions();
+    const pageWidth = Math.max(1, windowWidth);
     const {library, loading, error: libraryError} = useFotosGalleryEntries(model);
+
+    // Capture the queue snapshot on open so library refreshes keep the same swipe sequence.
+    const queueSnapshotRef = useRef<readonly FotosLightboxItem[]>(getFotosLightboxQueue());
+    const session = useMemo(
+        () => resolveFotosLightboxSession(queueSnapshotRef.current, {
+            contentHash: contentHash ?? 'local',
+            assetId,
+            title,
+        }, library),
+        [assetId, contentHash, library, title],
+    );
+
+    const listRef = useRef<FlatList<FotosLightboxItem>>(null);
+    const [activeIndex, setActiveIndex] = useState(session.initialIndex);
+    const initializedRouteKeyRef = useRef(`${contentHash ?? ''}:${assetId ?? ''}`);
+    useEffect(() => {
+        const routeKey = `${contentHash ?? ''}:${assetId ?? ''}`;
+        if (initializedRouteKeyRef.current !== routeKey) {
+            initializedRouteKeyRef.current = routeKey;
+            setActiveIndex(session.initialIndex);
+            listRef.current?.scrollToIndex({index: session.initialIndex, animated: false});
+        } else {
+            setActiveIndex(current => clampLightboxIndex(current, session.items.length));
+        }
+    }, [assetId, contentHash, session.initialIndex, session.items.length]);
+
+    const safeIndex = clampLightboxIndex(activeIndex, session.items.length);
+    const activeItem = session.items[safeIndex];
+    const activeContentHash = activeItem?.contentHash ?? contentHash ?? 'local';
+    const activeAssetId = activeItem?.assetId ?? (session.items.length <= 1 ? assetId : undefined);
+    const activeTitle = activeItem?.title ?? title;
+
     const [details, setDetails] = useState(false);
     const [local, setLocal] = useState<FotosPhotoKitOriginal>();
     const [networkAccess, setNetworkAccess] = useState(false);
@@ -42,13 +96,24 @@ export default function PhotoLightbox() {
     const [faceAnalysis, setFaceAnalysis] = useState<{entry: FotosEntry; detections: FotosFaceDetections}>();
     const files = useRef(new Set<File>());
     const alive = useRef(true);
-    const ownedEntry = library.owned.find(item => item.contentHash === contentHash);
-    const entry = ownedEntry ?? library.shared.find(item => item.contentHash === contentHash);
+
+    const ownedEntry = library.owned.find(item => item.contentHash === activeContentHash);
+    const entry = ownedEntry ?? library.shared.find(item => item.contentHash === activeContentHash) ?? activeItem?.entry;
     const currentEntry = useRef(entry);
     currentEntry.current = entry;
-    const collections = library.collections.filter(collection => collection.photoHashes.has(contentHash));
-    const hash = local?.status === 'available' ? local.contentHash : contentHash === 'local' ? undefined : contentHash;
-    const name = entry?.originalFilename ?? local?.asset.filename ?? title ?? 'Photo';
+    const collections = library.collections.filter(collection => collection.photoHashes.has(activeContentHash));
+    const hash = local?.status === 'available' ? local.contentHash : activeContentHash === 'local' ? undefined : activeContentHash;
+    const name = entry?.originalFilename ?? local?.asset.filename ?? activeTitle ?? 'Photo';
+
+    // Reset per-photo transient state whenever the user swipes to another photo.
+    useEffect(() => {
+        setLocal(undefined);
+        setNetworkAccess(false);
+        setTraces(undefined);
+        setFaceAnalysis(undefined);
+        setMessage(undefined);
+        setShowCollections(false);
+    }, [activeContentHash, activeAssetId]);
 
     useEffect(() => {
         alive.current = true;
@@ -63,18 +128,18 @@ export default function PhotoLightbox() {
     }, []);
 
     useEffect(() => {
-        if (!assetId || (!details && !networkAccess)) return;
+        if (!activeAssetId || (!details && !networkAccess)) return;
         let disposed = false;
         void (async () => {
             try {
-                const result = await getFotosPhotoKit().inspectOriginal(assetId, networkAccess);
+                const result = await getFotosPhotoKit().inspectOriginal(activeAssetId, networkAccess);
                 if (!disposed) setLocal(result);
             } catch (error) {
                 if (!disposed) setMessage(error instanceof Error ? error.message : String(error));
             }
         })();
         return () => { disposed = true; };
-    }, [assetId, details, networkAccess]);
+    }, [activeAssetId, details, networkAccess]);
 
     useEffect(() => {
         setTraces(undefined);
@@ -169,25 +234,43 @@ export default function PhotoLightbox() {
     }
 
     async function addToLibrary() {
-        if (!assetId || busy) return;
+        if (!activeAssetId || busy) return;
         setBusy(true);
         setMessage(undefined);
         try {
-            const summary = await model.syncPhotoLibraryAssetsById([assetId], networkAccess);
+            const summary = await model.syncPhotoLibraryAssetsById([activeAssetId], networkAccess);
             if (!alive.current) return;
-            const saved = summary.syncedEntries.find(item => item.assetId === assetId);
+            const saved = summary.syncedEntries.find(item => item.assetId === activeAssetId);
             if (!saved) {
                 const reason = summary.deferredAssets.length ? 'Load the original from iCloud to add it to Fotos.' : 'This photo could not be added to Fotos.';
                 setMessage(summary.issues[0]?.reason ?? reason);
                 return;
             }
-            router.replace({pathname: '/photo/[contentHash]', params: {contentHash: saved.contentHash, assetId, title: name}});
+            setMessage('Added to Fotos.');
         } catch (error) {
             if (alive.current) setMessage(error instanceof Error ? error.message : String(error));
         } finally {
             if (alive.current) setBusy(false);
         }
     }
+
+    const handleMomentumScrollEnd = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const nextIndex = clampLightboxIndex(
+            Math.round(event.nativeEvent.contentOffset.x / pageWidth),
+            session.items.length,
+        );
+        setActiveIndex(nextIndex);
+    }, [pageWidth, session.items.length]);
+
+    const getItemLayout = useCallback((_: ArrayLike<FotosLightboxItem> | null | undefined, index: number) => ({
+        length: pageWidth,
+        offset: pageWidth * index,
+        index,
+    }), [pageWidth]);
+
+    const handleScrollToIndexFailed = useCallback((info: {index: number}) => {
+        listRef.current?.scrollToOffset({offset: info.index * pageWidth, animated: false});
+    }, [pageWidth]);
 
     const photoDetails = entry ?? (local?.status === 'available' ? buildEntryFromAsset(local) : undefined);
     const names = getFotosFaceNames(faceAnalysis?.entry === entry ? faceAnalysis?.detections : undefined);
@@ -198,10 +281,39 @@ export default function PhotoLightbox() {
         ['Latitude', photoDetails?.exifGpsLat ?? local?.asset.location?.latitude], ['Longitude', photoDetails?.exifGpsLon ?? local?.asset.location?.longitude],
         ['Albums', collections.map(collection => collection.name).join(', ') || undefined],
         ['Tags', photoDetails?.tags?.size ? [...photoDetails.tags].sort().join(', ') : undefined],
-        ['Local gallery locator', assetId], ['Faces detected', entry?.faceCount],
+        ['Local gallery locator', activeAssetId], ['Faces detected', entry?.faceCount],
         ['People', names.join(', ') || undefined],
     ];
     const preview = original && original.entry === entry && entry.mime.startsWith('image/') ? original.uri : undefined;
+
+    const renderPage = useCallback(({item, index}: {item: FotosLightboxItem; index: number}) => {
+        const isCurrent = index === safeIndex;
+        const pagePreview = isCurrent ? preview : undefined;
+        return (
+            <View style={{width: pageWidth, flex: 1}}>
+                <ScrollView
+                    style={styles.viewer}
+                    contentContainerStyle={styles.viewerContent}
+                    minimumZoomScale={1}
+                    maximumZoomScale={4}
+                    centerContent
+                    bouncesZoom
+                    showsVerticalScrollIndicator={false}
+                    showsHorizontalScrollIndicator={false}
+                >
+                    {pagePreview ? (
+                        <Image style={StyleSheet.absoluteFill} source={{uri: pagePreview}} resizeMode="contain" />
+                    ) : (
+                        <FotosGalleryImage
+                            item={{asset: item.assetId ? {id: item.assetId} : undefined, entry: item.entry}}
+                            resizeMode="contain"
+                            allowNetworkAccess={isCurrent && networkAccess}
+                        />
+                    )}
+                </ScrollView>
+            </View>
+        );
+    }, [networkAccess, pageWidth, preview, safeIndex]);
 
     return (
         <View style={[styles.screen, {paddingTop: insets.top, paddingBottom: insets.bottom}]}>
@@ -209,28 +321,44 @@ export default function PhotoLightbox() {
                 <Pressable accessibilityRole="button" accessibilityLabel="Back to library" onPress={() => router.canGoBack() ? router.back() : router.replace('/library')}>
                     <ArrowLeft size={24} color="white" />
                 </Pressable>
-                <Text numberOfLines={1} style={styles.title}>{name}</Text>
+                <View style={styles.titleBlock}>
+                    <Text numberOfLines={1} style={styles.title}>{name}</Text>
+                    {session.items.length > 1 ? (
+                        <Text style={styles.counter}>{safeIndex + 1} / {session.items.length}</Text>
+                    ) : null}
+                </View>
                 <Pressable accessibilityRole="button" accessibilityLabel="Photo details" onPress={() => setDetails(true)}>
                     <Info size={24} color="white" />
                 </Pressable>
             </View>
-            <ScrollView style={styles.viewer} contentContainerStyle={styles.viewerContent}
-                minimumZoomScale={1} maximumZoomScale={4} centerContent bouncesZoom
-                showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-                {preview ? <Image style={StyleSheet.absoluteFill} source={{uri: preview}} resizeMode="contain" /> : (
-                    <FotosGalleryImage item={{asset: assetId ? {id: assetId} : undefined, entry}} resizeMode="contain" allowNetworkAccess={networkAccess} />
-                )}
-            </ScrollView>
+            <FlatList
+                ref={listRef}
+                style={styles.pager}
+                data={session.items}
+                keyExtractor={(item, index) => `${item.id}:${index}`}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                initialScrollIndex={session.initialIndex}
+                getItemLayout={getItemLayout}
+                onScrollToIndexFailed={handleScrollToIndexFailed}
+                onMomentumScrollEnd={handleMomentumScrollEnd}
+                initialNumToRender={1}
+                maxToRenderPerBatch={2}
+                windowSize={3}
+                extraData={`${safeIndex}:${preview ?? ''}:${networkAccess}`}
+                renderItem={renderPage}
+            />
             <View style={styles.footer}>
-                {model.platformCapabilities.currentPlatform === 'ios' && assetId && !networkAccess && local?.status !== 'available' ? (
+                {model.platformCapabilities.currentPlatform === 'ios' && activeAssetId && !networkAccess && local?.status !== 'available' ? (
                     <Pressable accessibilityRole="button" onPress={() => setNetworkAccess(true)}><Text style={styles.footerText}>Load from iCloud</Text></Pressable>
                 ) : null}
-                {!assetId && entry && !preview ? (
+                {!activeAssetId && entry && !preview ? (
                     <Pressable accessibilityRole="button" disabled={busy} onPress={() => void loadOriginal(false)}>
                         <Text style={styles.footerText}>{busy ? 'Loading original…' : 'Load original'}</Text>
                     </Pressable>
                 ) : null}
-                {!assetId && !entry ? <Text style={styles.footerText}>{libraryError ?? (loading ? 'Loading photo…' : 'Photo unavailable')}</Text> : null}
+                {!activeAssetId && !entry ? <Text style={styles.footerText}>{libraryError ?? (loading ? 'Loading photo…' : 'Photo unavailable')}</Text> : null}
                 {message ? <Text style={styles.footerText}>{message}</Text> : null}
             </View>
             <Modal visible={details} onRequestClose={() => setDetails(false)} animationType="slide" presentationStyle="pageSheet">
@@ -287,12 +415,12 @@ export default function PhotoLightbox() {
                         </View>
                     ) : null}
                     {ownedEntry ? <FotosCollectionShare collections={collections} dark={dark} /> : null}
-                    {assetId && !ownedEntry && !loading ? (
+                    {activeAssetId && !ownedEntry && !loading ? (
                         <Pressable accessibilityRole="button" disabled={busy} onPress={() => void addToLibrary()}>
                             <Text style={styles.action}>{busy ? 'Adding to Fotos…' : 'Add to Fotos'}</Text>
                         </Pressable>
                     ) : null}
-                    {!assetId && entry && model.platformCapabilities.currentPlatform === 'ios' ? (
+                    {!activeAssetId && entry && model.platformCapabilities.currentPlatform === 'ios' ? (
                         <Pressable accessibilityRole="button" disabled={busy} onPress={() => void loadOriginal(true)} style={styles.save}>
                             <Download size={19} color={palette.accent} />
                             <Text style={styles.action}>{busy ? 'Loading original…' : 'Save to Apple Photos'}</Text>
@@ -308,7 +436,10 @@ export default function PhotoLightbox() {
 const styles = StyleSheet.create({
     screen: {flex: 1, backgroundColor: '#0b0b0b'},
     bar: {flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18, minHeight: 48},
-    title: {flex: 1, textAlign: 'center', color: 'white', fontSize: 16, fontWeight: '600'},
+    titleBlock: {flex: 1, alignItems: 'center'},
+    title: {textAlign: 'center', color: 'white', fontSize: 16, fontWeight: '600'},
+    counter: {color: '#a1a1aa', fontSize: 12, marginTop: 1},
+    pager: {flex: 1},
     viewer: {flex: 1},
     viewerContent: {flexGrow: 1},
     footer: {alignItems: 'center', padding: 12, gap: 8},

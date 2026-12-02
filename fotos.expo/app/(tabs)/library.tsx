@@ -21,6 +21,7 @@ import {FotosTimelineScrubber} from '../../ios-ui/components/FotosTimelineScrubb
 import {useFotosLibraryAutoSyncStatus} from '../../ios-ui/hooks/useFotosLibraryAutoSync';
 import {useFotosMobileGallery} from '../../ios-ui/hooks/useFotosMobileGallery';
 import {useFotosShareInboxAutoDrainStatus} from '../../ios-ui/hooks/useFotosShareInboxAutoDrain';
+import {setFotosLightboxQueue} from '../../ios-ui/services/FotosLightboxQueue';
 import type {FotosGalleryItem} from '../../ios-ui/services/FotosMobileGallery';
 import {
     buildFotosTimelineLayout,
@@ -98,6 +99,10 @@ export default function LibraryScreen() {
     const searchPeople = filter === 'People' || Boolean(search.trim());
     const gallery = useFotosMobileGallery(model, searchPeople);
     const rows = useMemo(() => makeRows(gallery.items, filter, search, gallery.people), [gallery.items, filter, search, gallery.people]);
+    const visiblePhotos = useMemo(
+        () => rows.flatMap(row => (row.kind === 'photos' ? row.items : [])),
+        [rows],
+    );
     const error = gallery.localError ?? gallery.entryError;
     const indexingEmpty = librarySync.running && (filter === 'Albums' || filter === 'People' || gallery.items.length === 0);
     const loading = gallery.loadingEntries || gallery.loadingPhotos || indexingEmpty || (searchPeople && !gallery.people);
@@ -245,10 +250,13 @@ export default function LibraryScreen() {
                         <View style={styles.photoRow}>
                             {item.items.map(photo => (
                                 <Pressable key={photo.id} accessibilityRole="button" accessibilityLabel={photo.name}
-                                    onPress={() => router.push({pathname: '/photo/[contentHash]', params: {
-                                        contentHash: photo.entry?.contentHash ?? (photo.id === photo.asset?.id ? 'local' : photo.id),
-                                        assetId: photo.asset?.id, title: photo.name,
-                                    }})}
+                                    onPress={() => {
+                                        setFotosLightboxQueue(visiblePhotos);
+                                        router.push({pathname: '/photo/[contentHash]', params: {
+                                            contentHash: photo.entry?.contentHash ?? (photo.id === photo.asset?.id ? 'local' : photo.id),
+                                            assetId: photo.asset?.id, title: photo.name,
+                                        }});
+                                    }}
                                     style={[styles.tile, {backgroundColor: mutedCardBackground(dark)}]}>
                                     <FotosGalleryImage item={photo} />
                                     <View style={styles.badges} pointerEvents="none">
