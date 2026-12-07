@@ -1,6 +1,6 @@
 import '@refinio/one.core/lib/system/load-nodejs.js';
 
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {GalleryTrieManager, type GalleryIndexEntry} from './gallery-trie.js';
 
 interface TestPhoto extends GalleryIndexEntry {
@@ -56,6 +56,42 @@ describe('GalleryTrieManager', () => {
         expect(groups.map(group => group.date)).toEqual(['2026-03-10', '2026-03-08']);
         expect(groups[0].entries.map(entry => entry.hash)).toEqual(['photo-b', 'photo-c']);
         expect(groups[1].entries.map(entry => entry.hash)).toEqual(['photo-a']);
+    });
+
+    it('walks only populated UTC capture paths across widely separated sparse dates', async () => {
+        const manager = new GalleryTrieManager<TestPhoto>('gallery-sparse');
+        const entries = [
+            {...PHOTOS[0], capturedAt: '1900-01-01T23:30:00-02:00'},
+            {...PHOTOS[1], capturedAt: '2100-05-01T00:30:00+02:00'},
+            {...PHOTOS[2], capturedAt: '2100-04-30T23:00:00Z'},
+        ];
+        await manager.replaceEntries(entries);
+        const trie = await (manager as unknown as {multiTrie: {getTrie(name: string): Promise<{getNode(hash: string): unknown}>}}).multiTrie.getTrie('capture-time');
+        const readNode = vi.spyOn(trie, 'getNode');
+        const list = vi.spyOn(manager, 'listEntries');
+        const groups = await manager.getCaptureDayGroups();
+        expect(groups.map(group => group.date)).toEqual(['2100-04-30', '1900-01-02']);
+        expect(groups[0].entries.map(photo => photo.hash)).toEqual(['photo-c', 'photo-b']);
+        expect(readNode).toHaveBeenCalledTimes(7); // root and two populated year/month/day branches
+        expect(list).not.toHaveBeenCalled();
+    });
+
+    it('reuses projections for metadata changes while refreshing returned entries and tie order', async () => {
+        const manager = new GalleryTrieManager<TestPhoto>('gallery-reuse');
+        await manager.replaceEntries(PHOTOS);
+        const rebuild = vi.spyOn(manager as unknown as {rebuild(): Promise<void>}, 'rebuild');
+        const changed = PHOTOS.map(photo => ({...photo, name: `${photo.name} renamed`}));
+        await manager.replaceEntries(changed);
+        expect(rebuild).not.toHaveBeenCalled();
+        expect((await manager.getCaptureDayGroups())[0].entries[0]).toBe(changed[1]);
+        await manager.upsertEntry({...changed[0], name: 'Again'});
+        expect(rebuild).not.toHaveBeenCalled();
+        await manager.replaceEntries(changed.map(photo => photo.hash === 'photo-a'
+            ? {...photo, capturedAt: '2027-01-01'} : photo));
+        expect(rebuild).toHaveBeenCalledOnce();
+        expect((await manager.getCaptureDayGroups())[0].date).toBe('2027-01-01');
+        await manager.removeEntry('photo-a');
+        expect((await manager.getCaptureDayGroups()).flatMap(group => group.entries).map(photo => photo.hash)).not.toContain('photo-a');
     });
 
     it('queries nested folder paths through the folder trie', async () => {

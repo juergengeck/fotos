@@ -167,10 +167,22 @@ function normalizeRange(from: Date, to: Date): {from: Date; to: Date} {
         : {from: to, to: from};
 }
 
+/** Only fields consumed by trie insertion belong in the projection revision. */
+function projectionRevision(entry: GalleryIndexEntry): string {
+    return JSON.stringify([
+        resolveCaptureDate(entry)?.getTime(), resolveUpdatedDate(entry)?.getTime(),
+        normalizeFolderPath(entry.folderPath ?? entry.sourcePath?.split('/').slice(0, -1).join('/')),
+        normalizeFacetKeys(entry.tagKeys).sort(), normalizeFacetKeys(entry.personKeys).sort(),
+        normalizeFacetKeys(entry.faceGroupKeys).sort(), (entry.faceCount ?? 0) > 0,
+    ]);
+}
+
 export class GalleryTrieManager<TEntry extends GalleryIndexEntry = GalleryIndexEntry> {
     private readonly trieId: string;
     private entriesByHash = new Map<string, TEntry>();
     private sequenceByHash = new Map<string, number>();
+    private projectionRevisions = new Map<string, string>();
+    private projectionsDirty = false;
     private multiTrie: MultiTrie;
 
     constructor(trieId = 'gallery') {
@@ -181,14 +193,20 @@ export class GalleryTrieManager<TEntry extends GalleryIndexEntry = GalleryIndexE
     async replaceEntries(entries: Iterable<TEntry>): Promise<void> {
         this.entriesByHash = new Map();
         this.sequenceByHash = new Map();
+        const previousRevisions = this.projectionRevisions;
+        this.projectionRevisions = new Map();
 
         let sequence = 0;
         for (const entry of entries) {
             this.entriesByHash.set(entry.hash, entry);
             this.sequenceByHash.set(entry.hash, sequence++);
+            this.projectionRevisions.set(entry.hash, projectionRevision(entry));
         }
 
-        await this.rebuild();
+        if (this.projectionsDirty || previousRevisions.size !== this.projectionRevisions.size
+            || [...this.projectionRevisions].some(([hash, revision]) => previousRevisions.get(hash) !== revision)) {
+            await this.rebuild();
+        }
     }
 
     async upsertEntry(entry: TEntry): Promise<void> {
@@ -196,12 +214,16 @@ export class GalleryTrieManager<TEntry extends GalleryIndexEntry = GalleryIndexE
             this.sequenceByHash.set(entry.hash, this.sequenceByHash.size);
         }
         this.entriesByHash.set(entry.hash, entry);
-        await this.rebuild();
+        const revision = projectionRevision(entry);
+        const changed = this.projectionRevisions.get(entry.hash) !== revision;
+        this.projectionRevisions.set(entry.hash, revision);
+        if (changed || this.projectionsDirty) await this.rebuild();
     }
 
     async removeEntry(hash: string): Promise<void> {
         const removed = this.entriesByHash.delete(hash);
         this.sequenceByHash.delete(hash);
+        this.projectionRevisions.delete(hash);
         if (removed) {
             await this.rebuild();
         }
@@ -221,43 +243,29 @@ export class GalleryTrieManager<TEntry extends GalleryIndexEntry = GalleryIndexE
     }
 
     async getCaptureDayGroups(): Promise<Array<GalleryTimelineDay<TEntry>>> {
-        const datedEntries = this.listEntries().filter(entry => resolveCaptureDate(entry) !== null);
-        if (datedEntries.length === 0) {
-            return [];
-        }
-
-        const oldest = resolveCaptureDate(datedEntries[datedEntries.length - 1])!;
-        const newest = resolveCaptureDate(datedEntries[0])!;
-        const dayPaths = timePathLeafKeys(oldest, newest, `${this.trieId}:capture`, 'day').reverse();
+        const trie = await this.multiTrie.getTrie('capture-time');
+        const root = trie.getRoot();
         const groups: Array<GalleryTimelineDay<TEntry>> = [];
+        if (!root) return groups;
 
-        for (const path of dayPaths) {
-            const rawHashes = await this.multiTrie.collectEntriesAtPath('capture-time', path);
-            if (rawHashes.length === 0) {
-                continue;
+        // The capture trie has year/month/day paths. Visit only addressed nodes;
+        // empty calendar intervals cost no work and cannot truncate the timeline.
+        const visit = (hash: Hash, path: string[]) => {
+            const node = trie.getNode(hash);
+            if (!node) throw new Error(`Missing capture-time trie node: ${hash}`);
+            if (path.length === 3) {
+                const entries = [...node.entries]
+                    .map(entryHash => this.entriesByHash.get(entryHash))
+                    .filter((entry): entry is TEntry => entry !== undefined)
+                    .sort((left, right) => compareEntries(this.sequenceByHash, left, right));
+                if (entries.length) groups.push({date: extractDayKey(path), entries});
+                return;
             }
-
-            const seen = new Set<string>();
-            const entries = rawHashes
-                .map(hash => this.entriesByHash.get(hash as string))
-                .filter((entry): entry is TEntry => entry !== undefined)
-                .filter(entry => {
-                    if (seen.has(entry.hash)) {
-                        return false;
-                    }
-                    seen.add(entry.hash);
-                    return true;
-                })
-                .sort((left, right) => compareEntries(this.sequenceByHash, left, right));
-
-            if (entries.length > 0) {
-                groups.push({
-                    date: extractDayKey(path),
-                    entries,
-                });
+            for (const [chunk, childHash] of [...node.children].sort(([left], [right]) => right.localeCompare(left))) {
+                visit(childHash, [...path, chunk]);
             }
-        }
-
+        };
+        visit(root, []);
         return groups;
     }
 
@@ -416,6 +424,7 @@ export class GalleryTrieManager<TEntry extends GalleryIndexEntry = GalleryIndexE
     }
 
     private async rebuild(): Promise<void> {
+        this.projectionsDirty = true;
         this.multiTrie = this.createMultiTrie();
         const syncTrie = await this.multiTrie.getTrie('sync');
         const captureTrie = await this.multiTrie.getTrie('capture-time');
@@ -471,6 +480,7 @@ export class GalleryTrieManager<TEntry extends GalleryIndexEntry = GalleryIndexE
                 await detectedFaceTrie.insert(entryHash, {hasDetectedFaces: true});
             }
         }
+        this.projectionsDirty = false;
     }
 
     private async getEntriesForFacet(slot: GalleryBrowseSlot, chunks: string[]): Promise<TEntry[]> {
