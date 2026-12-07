@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
+import {validateAppBookCatalog} from '@refinio/source.core/app-book';
 import {
   FOTOS_APP_BOOK_DOCUMENTS,
+  FOTOS_APP_BOOK_CATALOG,
   FOTOS_APP_BOOK_JOURNEYS,
   FOTOS_APP_BOOK_NAME,
   FOTOS_APP_BOOK_PROJECTION_ID,
@@ -27,6 +29,37 @@ function resolveSourceRef(ref: string): string | null {
 }
 
 describe('Fotos App Book catalog', () => {
+  it('publishes the retained product flows through the native platform catalog', () => {
+    expect(() => validateAppBookCatalog(FOTOS_APP_BOOK_CATALOG)).not.toThrow();
+    expect(FOTOS_APP_BOOK_CATALOG.book.name).toBe(FOTOS_APP_BOOK_NAME);
+    expect(FOTOS_APP_BOOK_CATALOG.journeys).toBe(FOTOS_APP_BOOK_JOURNEYS);
+    expect(FOTOS_APP_BOOK_CATALOG.documents.map(document => document.name))
+      .toEqual(FOTOS_APP_BOOK_DOCUMENTS.map(document => document.name));
+    expect(FOTOS_APP_BOOK_CATALOG.flowBindings.map(binding => binding.flowId))
+      .toEqual(FOTOS_APP_FLOWS.map(flow => flow.id));
+    expect(FOTOS_APP_BOOK_CATALOG.journeys.some(journey => journey.id.includes('spatial'))).toBe(false);
+
+    const manifest = JSON.parse(fs.readFileSync(path.join(fotosRepoRoot, 'fotos.core/package.json'), 'utf8'));
+    expect(manifest.appBook).toEqual({
+      name: FOTOS_APP_BOOK_NAME,
+      module: manifest.exports['./app-book'].import,
+    });
+    expect(manifest.devDependencies['@refinio/source.core']).toBe('workspace:*');
+    expect(manifest.dependencies['@refinio/source.core']).toBeUndefined();
+  });
+
+  it('retains runnable producer evidence with resolvable source references', () => {
+    for (const binding of FOTOS_APP_BOOK_CATALOG.flowBindings) {
+      for (const evidence of binding.evidence) {
+        expect(evidence.command.trim()).not.toBe('');
+        expect(fs.existsSync(path.join(fotosRepoRoot, evidence.cwd))).toBe(true);
+        for (const ref of evidence.sourceRefs) {
+          expect(fs.existsSync(resolveSourceRef(ref)!)).toBe(true);
+        }
+      }
+    }
+  });
+
   it('exposes canonical book identity and unique chapter documents', () => {
     expect(FOTOS_APP_BOOK_NAME).toBe('fotos');
     expect(FOTOS_APP_BOOK_TITLE).toBe('Fotos');

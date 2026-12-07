@@ -3,6 +3,8 @@ import {
   FOTOS_APP_FLOWS,
   type FotosAppFlowSeed,
 } from './fotos-app-flow-catalog.js';
+import type {AppBookCatalog} from '@refinio/source.core/app-book';
+import {FOTOS_APP_FLOW_EVIDENCE} from './fotos-app-book-evidence.js';
 
 export const FOTOS_APP_BOOK_NAME = 'fotos';
 export const FOTOS_APP_BOOK_TITLE = 'Fotos';
@@ -21,6 +23,73 @@ export type FotosAppBookJourneySeed = FotosAppFlowSeed;
 
 export const FOTOS_APP_BOOK_DOCUMENTS: readonly FotosAppBookDocumentSeed[] = [
   {
+    name: 'fotos.app.current-flow-review',
+    title: 'Reopen Library and inspect sharing',
+    body: `# Reopen Library and inspect sharing
+
+Source review: 2026-12-05. Mobile and Fire TV changes in the working tree are not
+new hardware measurements or release evidence.
+
+## How does Library reopen without waiting for a full local index?
+
+\`FotosMobileGallery\` resolves the current owned manifest, hydrates its derived
+snapshot, and reuses the projection only when owner and exact manifest hash match.
+Changed roots read referenced entries and collections in batches of 16 and yield
+between uncached batches. Native PhotoKit pages render alongside this work.
+The owned cache never authorizes incoming shares: those still pass verification.
+Missing children leave a provisional visible projection that is neither memoized
+nor saved as complete. Arrival-driven refresh retries missing refs under the same
+exact manifest hash. Restored snapshots must cover every manifest entry and
+collection ref before reuse, so previously saved partial snapshots also heal.
+Entry variant refs remain present while variant objects or BLOB bytes arrive.
+An unavailable visible preview retries on its exact thumbnail, variant or
+original BLOB arrival; unrelated arrivals do not restart preview reads or discard
+a complete owned projection.
+
+\`\`\`mermaid
+flowchart TD
+  Open[Open Library] --> Manifest[Resolve current owned manifest]
+  Open --> Native[Page native photos]
+  Manifest --> Match{Owner and exact hash match?}
+  Match -->|Yes and complete| Reuse[Reuse owned projection]
+  Match -->|No or incomplete| Read[Read referenced objects]
+  Read --> Complete{All child refs available?}
+  Complete -->|Yes| Save[Memoize and save snapshot]
+  Complete -->|No| Partial[Display provisional result; retry missing refs on refresh]
+  Reuse --> Merge[Merge gallery]
+  Save --> Merge
+  Partial --> Merge
+  Native --> Merge
+  Verify[Verify inbound scope authority] --> Merge
+\`\`\`
+
+## What have I shared, and what was shared with me?
+
+Library's Shared overview separates outbound collections and recipient names
+from inbound scopes and issuer names. Selecting one opens its photos and previews;
+outbound management returns to Select Collections for the chosen peer. Devices
+shows sharing state and transport details. Settings exposes additional photo
+selection and trusted-sharing controls.
+
+\`\`\`mermaid
+flowchart LR
+  Shared[Shared overview] --> Out[Outbound collections and recipients]
+  Shared --> In[Verified inbound scopes and issuers]
+  Out --> Photos[Open scope photos]
+  In --> Photos
+  Out --> Manage[Manage selected peer's collections]
+  Manage --> Commit[Publish grant or revocation]
+\`\`\`
+
+The cache and overview unit tests verify their producers. They do not prove
+device launch latency or a complete phone-to-TV delivery. The separate ONE
+Platform App Book owns storage, sharing, Plan discovery and device matching;
+Fotos owns photo selection and scope authority. The product Book keeps identity
+\`fotos\`; the browser's \`fotos.one\` catalog keeps its existing identity and its
+unbound spatial-disclosure proposal. Gallery-invitation protocol evidence still
+requires its live services.`,
+  },
+  {
     name: 'fotos.app.people-purpose',
     title: 'People and purpose',
     body: `# People and purpose
@@ -32,35 +101,22 @@ silent relay servers.
 
 ## People and surfaces
 
-- **Owner / Publisher (\`fotos.expo\`, \`fotos.browser\`)**: Owns the photo library,
-  indexes local PhotoKit / MediaStore assets, chooses exactly which collections or
-  galleries to share, and can revoke any peer at any time.
-- **TV Viewer (\`fotos.fire\`)**: Pairs a Fire TV Stick or Android TV with one QR
-  scan and displays only cryptographically verified active scopes within a
-  flash-safe byte budget.
-- **Recipient / Guest (\`fotos.expo\`, \`fotos.browser\`)**: Receives shared scopes
-  peer-to-peer and can inspect why any scope is active, revoked, or invalid.
+- **Owner / Publisher (\`fotos.expo\`, \`fotos.browser\`)**: Owns the photo library, indexes local PhotoKit / MediaStore assets, chooses exactly which collections or galleries to share, and can revoke any peer at any time.
+- **TV Viewer (\`fotos.fire\`)**: Pairs a Fire TV Stick or Android TV with one QR scan and displays only cryptographically verified active scopes within a flash-safe byte budget.
+- **Recipient / Guest (\`fotos.expo\`, \`fotos.browser\`)**: Receives shared scopes peer-to-peer and can inspect why any scope is active, revoked, or invalid.
 
 ## Product vocabulary
 
-- **Owner Library (\`FotosManifest\`)**: The owner's durable photo entries,
-  albums/collections, and local locators.
-- **Share Scope (\`FotosShareManifest\`)**: A producer-owned, access-controlled
-  subset of entries (gallery, collection, or person) with deterministic child
-  closure.
-- **Share Authority (\`FotosShareCertificate\` + \`FotosShareCertificateChain\`)**:
-  Signed active or revoked lifecycle proof per \`(issuer, subject, scope)\`.
-- **Media Variant (\`FotosMediaVariant\`)**: Role-typed image derivative
-  (\`thumbnail\` 512px, \`preview\` 1920px TV-HD, or \`original\`).
+- **Owner Library (\`FotosManifest\`)**: The owner's durable photo entries, albums/collections, and local locators.
+- **Share Scope (\`FotosShareManifest\`)**: A producer-owned, access-controlled subset of entries (gallery, collection, or person) with deterministic child closure.
+- **Share Authority (\`FotosShareCertificate\` + \`FotosShareCertificateChain\`)**: Signed active or revoked lifecycle proof per \`(issuer, subject, scope)\`.
+- **Media Variant (\`FotosMediaVariant\`)**: Role-typed image derivative (\`thumbnail\` 512px, \`preview\` 1920px TV-HD, or \`original\`).
 
 ## Promises
 
 - Pairing authenticates devices and **never** grants photo access by itself.
-- Revocation fails closed: displayed photos clear synchronously on arrival and
-  older active versions can never cross a newer signed revocation.
-- Flow management is explicit: background indexing, CHUM streaming, signature
-  verification, and UI projection coordinate through named flow controllers so
-  foreground user actions never stall.`,
+- Revocation fails closed: displayed photos clear synchronously on arrival and older active versions can never cross a newer signed revocation.
+- Flow management is explicit: background indexing, CHUM streaming, signature verification, and UI projection coordinate through named flow controllers so foreground user actions never stall.`,
   },
   {
     name: 'fotos.app.user-journeys',
@@ -148,34 +204,15 @@ the dynamic flash budget before publishing a UI snapshot.`,
 
 ## Runtime module graphs
 
-- **\`fotos.expo\`**: \`CoreModule\`, \`TrustModule\`, \`IssuerKeyLifecycleModule\`,
-  \`InstanceAuthorityModule\`, \`PersonalTrustModule\`, \`JournalModule\`,
-  \`ChatModule\`, \`ConnectionModule\` (deferred incoming routes), \`DeviceModule\`,
-  \`InstanceModule\`. Non-critical journal assemblies and mDNS discovery run in
-  \`runDeferredPostInit\` after \`onOneModelsReady\`.
-- **\`fotos.fire\`**: Same shared ONE trust/pairing graph with
-  \`glueContentSyncEnabled = false\`, \`managedOutgoingConnections = true\`,
-  \`deferredIncomingRouteStart = true\`, and deferred post-acknowledgement
-  \`PersonalTrust\` write so pairing never times out on ARMv7.
+- **\`fotos.expo\`**: \`CoreModule\`, \`TrustModule\`, \`IssuerKeyLifecycleModule\`, \`InstanceAuthorityModule\`, \`PersonalTrustModule\`, \`JournalModule\`, \`ChatModule\`, \`ConnectionModule\` (deferred incoming routes), \`DeviceModule\`, \`InstanceModule\`. Non-critical journal assemblies and mDNS discovery run in \`runDeferredPostInit\` after \`onOneModelsReady\`.
+- **\`fotos.fire\`**: Same shared ONE trust/pairing graph with \`glueContentSyncEnabled = false\`, \`managedOutgoingConnections = true\`, \`deferredIncomingRouteStart = true\`, and deferred post-acknowledgement \`PersonalTrust\` write so pairing never times out on ARMv7.
 
 ## Flow governance rules (anti-hack invariants)
 
-1. **Coalesce at flow boundaries, never poll in loops.** Every arrival stream
-   (\`onChumImportBatch\`, \`onVersionedObj\`, trust events, peer updates) feeds a
-   single stateful scheduler with explicit precedence:
-   \`revocation > authority commit > settled media batch\`.
-2. **Never contend with active network handshakes or BLOB streams.** Pairing
-   pauses projection scans; active CHUM media bursts update lightweight sync
-   progress counters and defer heavy projection until an authority root commits
-   or the batch settles.
-3. **Never pay O(library) on O(collection) or O(1) user actions.**
-   - Opening Select Collections reads only \`FotosCollection\` + 1 cover each.
-   - Opening a photo on Fire TV updates LRU timestamps in memory/index without
-     running \`projectPhotos()\`.
-   - Warm signature verification hits \`(signatureHash, trustVerificationEpoch)\`.
-4. **Measure every flow on real hardware.** No performance change is accepted
-   without before/after \`[FotosFlow][perf]\` traces on Fire TV Stick (\`AFTKM\`)
-   and iPhone.`,
+1. **Coalesce at flow boundaries, never poll in loops.** Every arrival stream (\`onChumImportBatch\`, \`onVersionedObj\`, trust events, peer updates) feeds a single stateful scheduler with explicit precedence: \`revocation > authority commit > settled media batch\`.
+2. **Never contend with active network handshakes or BLOB streams.** Pairing pauses projection scans; active CHUM media bursts update lightweight sync progress counters and defer heavy projection until an authority root commits or the batch settles.
+3. **Never pay O(library) on O(collection) or O(1) user actions.** Opening Select Collections reads only \`FotosCollection\` + 1 cover each. Opening a photo on Fire TV updates LRU timestamps in memory/index without running \`projectPhotos()\`. Warm signature verification hits \`(signatureHash, trustVerificationEpoch)\`.
+4. **Measure every flow on real hardware.** No performance change is accepted without before/after \`[FotosFlow][perf]\` traces on Fire TV Stick (\`AFTKM\`) and iPhone.`,
   },
   FOTOS_APP_FLOW_DOCUMENT,
   {
@@ -186,11 +223,8 @@ the dynamic flash budget before publishing a UI snapshot.`,
 Every flow in \`FOTOS_APP_FLOWS\` carries a latency budget and maps to structured
 \`[FotosFlow][perf]\` instrumentation logs recorded on real hardware:
 
-- **Fire TV Stick (\`AFTKM\`, \`armeabi-v7a\`)**: Cold launch, module graph breakdown,
-  initial cached gallery render, live 20-photo CHUM sync & projection, D-pad
-  navigation & fullscreen open.
-- **iPhone (\`fotos.expo\`)**: Cold launch to Library, Select Collections load,
-  collection preview preparation + share commit, live CHUM export.
+- **Fire TV Stick (\`AFTKM\`, \`armeabi-v7a\`)**: Cold launch, module graph breakdown, initial cached gallery render, live 20-photo CHUM sync & projection, D-pad navigation & fullscreen open.
+- **iPhone (\`fotos.expo\`)**: Cold launch to Library, Select Collections load, collection preview preparation + share commit, live CHUM export.
 
 Live measured baselines and post-fix results are maintained in
 \`docs/FOTOS-APP-BOOK.md\`.`,
@@ -198,6 +232,55 @@ Live measured baselines and post-fix results are maintained in
 ];
 
 export const FOTOS_APP_BOOK_JOURNEYS: readonly FotosAppBookJourneySeed[] = FOTOS_APP_FLOWS;
+
+/** Native platform catalog. The older chapter/flow exports remain available to
+ * product readers; this is the same intent with materializable evidence refs. */
+export const FOTOS_APP_BOOK_CATALOG: AppBookCatalog = {
+  book: {
+    name: FOTOS_APP_BOOK_NAME,
+    title: FOTOS_APP_BOOK_TITLE,
+    kind: 'workspace',
+    description: 'Own a photo library, choose peer share scopes, and view verified photos on mobile, browser and TV.',
+    lifecycleStage: 'source',
+    status: 'available',
+    availabilityPayload: 'local',
+    availabilitySourceRef: 'workspace://fotos/app',
+    uses: ['@refinio/one.core', '@refinio/fotos.core', '@refinio/source.core'],
+    sourceRefs: [
+      'repo://fotos/docs/FOTOS-APP-BOOK.md',
+      'repo://fotos/fotos.core/src/app-book/fotos-app-book-catalog.ts',
+      'repo://one/packages/one.headless/ONE-APP-BOOK.md',
+    ],
+    entryIds: [
+      ...FOTOS_APP_BOOK_DOCUMENTS.map(document => document.name),
+      ...FOTOS_APP_BOOK_JOURNEYS.map(journey => journey.id),
+    ],
+  },
+  documents: FOTOS_APP_BOOK_DOCUMENTS.map(document => ({
+    ...document,
+    sourceRefs: [
+      'repo://fotos/docs/FOTOS-APP-BOOK.md',
+      'repo://fotos/fotos.core/src/app-book/fotos-app-book-catalog.ts',
+      'repo://fotos/fotos.core/src/app-book/fotos-app-flow-catalog.ts',
+    ],
+  })),
+  journeys: FOTOS_APP_BOOK_JOURNEYS,
+  flowBindings: FOTOS_APP_BOOK_JOURNEYS.map(journey => {
+    const evidence = FOTOS_APP_FLOW_EVIDENCE[journey.id];
+    if (!evidence?.length) throw new Error(`[fotos] Missing App Book evidence for ${journey.id}`);
+    return {
+      id: `${journey.id}.binding`,
+      flowId: journey.id,
+      workspaceId: 'fotos',
+      scope: 'product',
+      status: 'active',
+      allowedStarterRefs: journey.actorRoles.map(role => `role:${role}`),
+      toolRequirementRefs: [],
+      outputDestinationRefs: ['evidence:flow-run'],
+      evidence,
+    };
+  }),
+};
 
 export {
   FOTOS_APP_FLOW_DOCUMENT,

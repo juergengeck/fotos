@@ -35,6 +35,9 @@
     "path": "../../one/packages/provenance.core/tsconfig.json"
   },
   {
+    "path": "../../one/packages/source.core/tsconfig.json"
+  },
+  {
     "path": "../../one/packages/sync.core/tsconfig.json"
   },
   {

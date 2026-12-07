@@ -207,8 +207,7 @@ App-to-triggered flow map
       → [planFireTvMaterialization: Thumbnail → Favorite → Collection → LRU]
       → [Materialize admitted BLOBs into Paths.cache/fotos.fire.media; evict unauthorized]
       → [Publish FireTvSnapshot to React UI only when photo list or cache actually changed]
-\`\`\`
-`,
+\`\`\``,
 } as const;
 
 export const FOTOS_APP_FLOWS: readonly FotosAppFlowSeed[] = [
@@ -309,8 +308,15 @@ export const FOTOS_APP_FLOWS: readonly FotosAppFlowSeed[] = [
         id: 'merge-one-gallery',
         title: 'Merge ONE owned entries and verified shared scopes',
         actorRole: 'fotos.expo',
-        intent: 'Read owned manifest with bounded immutable object cache and coalesce gallery refreshes across sync bursts.',
+        intent: 'Resolve the current owned manifest; reuse the persisted owned projection only for the same owner, exact manifest hash, and complete entry/collection ref coverage. Display incomplete results provisionally without memoizing or saving them; retry missing refs on arrival-driven refresh even if the manifest hash is unchanged. Verify inbound scopes independently and coalesce gallery refreshes across sync bursts.',
         expectedOutputs: ['Merged FotosGalleryItem[] grouped by calendar day'],
+      },
+      {
+        id: 'inspect-sharing-overview',
+        title: 'Inspect outbound collections and inbound shared scopes',
+        actorRole: 'owner',
+        intent: 'Use the Shared overview to identify recipients and issuers, open scoped photo previews, and return to Select Collections to manage an outbound peer grant.',
+        expectedOutputs: ['Separate outbound and inbound scope summaries with human names and bounded previews'],
       },
       {
         id: 'filter-and-scrub',
@@ -327,6 +333,7 @@ export const FOTOS_APP_FLOWS: readonly FotosAppFlowSeed[] = [
     verificationChecks: [
       'Filtering and timeline scrubbing run without storage I/O.',
       'Revocation removes shared items from Library immediately.',
+      'A missing entry or collection arriving under the same exact manifest completes a provisional projection, including after restoring an older partial snapshot; complete snapshots still hit the warm/cold cache.',
     ],
     latencyBudgetMs: {
       target: 300,
@@ -337,6 +344,8 @@ export const FOTOS_APP_FLOWS: readonly FotosAppFlowSeed[] = [
       'repo://fotos/fotos.expo/app/(tabs)/library.tsx',
       'repo://fotos/fotos.expo/ios-ui/hooks/useFotosMobileGallery.ts',
       'repo://fotos/fotos.expo/ios-ui/services/FotosMobileGallery.ts',
+      'repo://fotos/fotos.expo/ios-ui/services/FotosStartupCache.ts',
+      'repo://fotos/fotos.expo/ios-ui/services/FotosSharingOverview.ts',
       'repo://fotos/fotos.expo/ios-ui/services/FotosTimelineScrubberModel.ts',
     ],
   },

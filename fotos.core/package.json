@@ -68,6 +68,10 @@
     "dist",
     "src"
   ],
+  "appBook": {
+    "name": "fotos",
+    "module": "./dist/app-book/fotos-app-book-catalog.js"
+  },
   "scripts": {
     "build": "tsc --build",
     "clean": "rm -rf dist",
@@ -85,6 +89,7 @@
     "@refinio/provenance.core": "workspace:*"
   },
   "devDependencies": {
+    "@refinio/source.core": "workspace:*",
     "@refinio/sync.core": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "^5.4.0",
