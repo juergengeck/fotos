@@ -12,7 +12,7 @@ fotos is a browser/PWA photo library that lets users attach local folders, gener
 The product has three surfaces:
 - `fotos.browser`: primary fotos.one PWA and sync client.
 - `fotos.html`: portable fallback viewer and plugin entrypoint for `one/` folders.
-- Shared packages: `fotos.core`, `fotos.ui`, and `fotos.gallery` for ingest, analysis, gallery state, recipes, and UI primitives.
+- Shared packages: `fotos.core`, `fotos.ui`, and ONE’s `@refinio/gallery.ui` for ingest, analysis, gallery state, recipes, and UI primitives.
 
 ## 2. Goals
 

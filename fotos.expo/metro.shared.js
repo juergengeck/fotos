@@ -15,7 +15,6 @@ config.watchFolders = [
   vgerRoot,
   oneRoot,
   path.resolve(fotosRoot, 'fotos.ui'),
-  path.resolve(fotosRoot, 'fotos.gallery'),
   ...(projectRoot === expoRoot ? [] : [expoRoot]),
 ];
 
@@ -65,13 +64,13 @@ const nodeOnlyStub = path.resolve(__dirname, 'stubs/node-only-stub.js');
 const WORKSPACE_PREFIX_ALIASES = {
   '@vger/vger.ui/': path.resolve(oneRoot, 'packages/vger.ui/src/'),
   '@refinio/fotos.ui/': path.resolve(fotosRoot, 'fotos.ui/src/'),
-  '@refinio/fotos.gallery/': path.resolve(fotosRoot, 'fotos.gallery/src/'),
+  '@refinio/gallery.ui/': path.resolve(oneRoot, 'packages/gallery.ui/src/'),
 };
 const WORKSPACE_EXACT_ALIASES = {
   '@vger/vger.ui/native/devices': path.resolve(oneRoot, 'packages/vger.ui/src/components/device/DevicesManager.native.tsx'),
   '@vger/vger.ui': path.resolve(oneRoot, 'packages/vger.ui'),
   '@refinio/fotos.ui': path.resolve(fotosRoot, 'fotos.ui/src/index.ts'),
-  '@refinio/fotos.gallery': path.resolve(fotosRoot, 'fotos.gallery/src/index.ts'),
+  '@refinio/gallery.ui': path.resolve(oneRoot, 'packages/gallery.ui/src/index.ts'),
 };
 const VENDORED_EXACT_ALIASES = {
   '@refinio/one.core-expo/load-expo': path.resolve(projectRoot, 'node_modules/@refinio/one.core-expo/dist/load-expo.js'),
@@ -115,7 +114,7 @@ config.resolver.extraNodeModules = {
   '@refinio/one.core-expo/load-expo': path.resolve(oneRoot, 'packages/one.core-expo/src/load-expo.ts'),
   '@refinio/meaning.core': path.resolve(oneRoot, 'packages/meaning.core'),
   '@refinio/fotos.ui': path.resolve(fotosRoot, 'fotos.ui/src'),
-  '@refinio/fotos.gallery': path.resolve(fotosRoot, 'fotos.gallery/src'),
+  '@refinio/gallery.ui': path.resolve(oneRoot, 'packages/gallery.ui/src'),
   '@shopify/flash-list': path.resolve(projectRoot, 'node_modules/@shopify/flash-list'),
   'scrypt-js': path.resolve(oneRoot, 'packages/one.core-expo/node_modules/scrypt-js'),
   ...canonicalModules,
