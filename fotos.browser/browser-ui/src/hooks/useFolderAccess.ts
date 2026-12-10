@@ -19,6 +19,8 @@ import type {
     GallerySurfaceProfile,
 } from '@refinio/fotos.core';
 import { copyFilesToDirectory, ingestDirectory, matchesOriginalContentHash, type IngestProgress, type FaceWorkerHandle } from '@/lib/browserIngest';
+import {generateMediaThumbnail} from '@/lib/mediaThumbnail';
+import {readGalleryThumbnail, storeGalleryThumbnail} from '@/lib/galleryThumbnailCache';
 import {parseFotosEntryByteSize} from '../../../../fotos.core/src/ingest/index-html.js';
 import {readFotosIndexWithExactByteSizes} from '@/lib/fotosIndexByteSizeMigration';
 import { createFaceWorker } from '@/lib/faceWorkerClient';
@@ -598,20 +600,13 @@ async function materializeRemoteFotosEntry(
     entry: FotosEntry,
 ): Promise<{
     photo: PhotoEntry;
-    cacheEntries: Array<[key: string, url: string]>;
     analysis: RemoteAnalysis;
 }> {
-    const thumbUrl = await extractThumbUrlFromEntry(entry);
     const analysis = await extractRemoteAnalysis(
         entry,
         await calculateIdHashOfObj(entry as any) as SHA256IdHash<FotosEntry>,
     );
-    const cacheEntries: Array<[key: string, url: string]> = [];
     const remoteSourceKey = `remote:${entry.contentHash}`;
-
-    if (thumbUrl && remoteSourceKey) {
-        cacheEntries.push([remoteSourceKey, thumbUrl]);
-    }
 
     const capturedAt = entry.capturedAt
         ?? buildExifFromFotosEntry(entry)?.date
@@ -627,12 +622,13 @@ async function materializeRemoteFotosEntry(
     return {
         photo: {
             hash: entry.contentHash,
+            contentHash: entry.contentHash,
             name: remoteName,
             managed: 'metadata',
             sourcePath: remoteSourceKey,
             ...(folderPath ? { folderPath } : {}),
             ...(entry.mime ? { mimeType: entry.mime } : {}),
-            ...(thumbUrl ? { thumb: remoteSourceKey } : {}),
+            ...(entry.thumb ? {thumb: `remote-thumb:${entry.thumb}`} : {}),
             tags: [...new Set([...(entry.tags ?? []), ...(folderPath ? [folderPath.split('/')[0]!] : [])])],
             capturedAt,
             updatedAt,
@@ -642,7 +638,6 @@ async function materializeRemoteFotosEntry(
             faces: faceInfoFromRemoteAnalysis(entry, analysis.faces),
             ...(analysis.semantic ? {semantic: analysis.semantic} : {}),
         },
-        cacheEntries,
         analysis,
     };
 }
@@ -1688,6 +1683,12 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
     const previousAllowsLocalFaceEnrichmentRef = useRef(allowsLocalFaceEnrichment);
     // Exact admitted snapshots feed original reads; version heads may arrive later.
     const remoteOriginalEntriesRef = useRef<Map<string, FotosEntry>>(new Map());
+    const thumbnailRequestsRef = useRef(new Map<string, Promise<string | null>>());
+    const thumbnailUrlKeysRef = useRef(new Map<string, string>());
+    const receivedScopeRef = useRef<ReadonlyMap<string, FotosEntry> | null>(null);
+    receivedScopeRef.current = useMemo(() => options.receivedEntries
+        ? new Map(options.receivedEntries.map(entry => [entry.contentHash, entry]))
+        : null, [options.receivedEntries]);
     const managedFolders = useMemo<ManagedFolder[]>(() => folders.map(folder => ({
         id: folder.id,
         name: folder.label,
@@ -1699,6 +1700,10 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         return () => {
             faceWorkerRef.current?.terminate();
             semanticWorkerRef.current?.terminate();
+            thumbnailRequestsRef.current.clear();
+            thumbnailUrlKeysRef.current.clear();
+            for (const url of new Set(urlCacheRef.current.values())) URL.revokeObjectURL(url);
+            urlCacheRef.current.clear();
             const mobileInput = mobileInputRef.current;
             if (mobileInput?.parentNode) {
                 mobileInput.parentNode.removeChild(mobileInput);
@@ -1800,11 +1805,32 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
 
     // Both initial manifest projection and live imports use the same materializer.
     const receiveFotosEntry = useCallback(async (entry: FotosEntry) => {
+        const scopedEntries = receivedScopeRef.current;
+        if (scopedEntries) {
+            const scoped = scopedEntries.get(entry.contentHash);
+            if (!scoped) return;
+            // Live events retry the exact admitted manifest snapshot, including late BLOB arrival.
+            entry = scoped;
+        }
         if (!/^[a-f0-9]{64}$/.test(entry.contentHash)) throw new Error('Invalid received Fotos content hash');
         const rootHandle = rootHandleRef.current;
+        const contentHash = entry.contentHash;
+        const thumb = entry.thumb;
+        const remotePath = `remote:${contentHash}`;
+        const previousAdmission = remoteOriginalEntriesRef.current.get(remotePath);
+        if (previousAdmission && previousAdmission.thumb !== thumb) {
+            for (const [key, url] of thumbnailUrlKeysRef.current) {
+                if (!key.startsWith(`${remotePath}:thumbnail:`)) continue;
+                URL.revokeObjectURL(url);
+                thumbnailUrlKeysRef.current.delete(key);
+                urlCacheRef.current.delete(key);
+            }
+        }
+        remoteOriginalEntriesRef.current.set(remotePath, entry);
         const materialized = await materializeRemoteFotosEntry(entry);
-        remoteOriginalEntriesRef.current.set(`remote:${entry.contentHash}`, entry);
-        let shouldKeepRemoteAssets = false;
+        if (remoteOriginalEntriesRef.current.get(remotePath) !== entry
+            || (receivedScopeRef.current && receivedScopeRef.current.get(contentHash) !== entry)
+            || entry.contentHash !== contentHash || entry.thumb !== thumb) return;
         let shouldOpenRemoteGallery = false;
         let shouldWriteFilesystemFaces = false;
         let shouldWriteFilesystemSemantic = false;
@@ -1814,7 +1840,6 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
             const prev = entriesRef.current;
             const idx = prev.findIndex(p => (p.contentHash ?? p.hash) === entry.contentHash);
             if (idx < 0) {
-                shouldKeepRemoteAssets = true;
                 shouldOpenRemoteGallery = !rootHandle;
                 console.log(
                     `[fotos-sync] Remote photo imported: ${materialized.photo.name}`,
@@ -1830,18 +1855,20 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
                 : photo.faces;
             const nextPhoto: PhotoEntry = {
                 ...photo,
+                contentHash: photo.contentHash ?? materialized.photo.contentHash,
                 capturedAt: photo.capturedAt ?? materialized.photo.capturedAt,
-                updatedAt: materialized.photo.updatedAt ?? photo.updatedAt,
+                updatedAt: entry.updatedAt ?? photo.updatedAt ?? materialized.photo.updatedAt,
                 exif: photo.exif ?? materialized.photo.exif,
                 folderPath: photo.folderPath ?? materialized.photo.folderPath,
                 mimeType: photo.mimeType ?? materialized.photo.mimeType,
-                thumb: photo.thumb ?? materialized.photo.thumb,
+                thumb: isRemoteGalleryEntry(photo) ? materialized.photo.thumb : photo.thumb,
                 sourcePath: photo.sourcePath ?? materialized.photo.sourcePath,
                 faces: nextFaces,
                 semantic: photo.semantic ?? materialized.photo.semantic,
             };
 
-            const changed = nextPhoto.capturedAt !== photo.capturedAt
+            const changed = nextPhoto.contentHash !== photo.contentHash
+                || nextPhoto.capturedAt !== photo.capturedAt
                 || nextPhoto.updatedAt !== photo.updatedAt
                 || nextPhoto.exif !== photo.exif
                 || nextPhoto.folderPath !== photo.folderPath
@@ -1851,10 +1878,12 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
                 || nextPhoto.faces !== photo.faces
                 || nextPhoto.semantic !== photo.semantic;
             if (!changed) {
-                return prev;
+                if (!isRemoteGalleryEntry(photo)) return prev;
+                const retried = [...prev];
+                retried[idx] = {...photo};
+                return retried;
             }
 
-            shouldKeepRemoteAssets = true;
             if (rootHandle && nextPhoto.faces !== photo.faces && materialized.analysis.faces) {
                 shouldWriteFilesystemFaces = true;
                 filesystemPhoto = nextPhoto;
@@ -1875,18 +1904,6 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         })();
         entriesRef.current = nextEntries;
         setEntries(nextEntries);
-
-        if (shouldKeepRemoteAssets) {
-            for (const [key, url] of materialized.cacheEntries) {
-                const previousUrl = urlCacheRef.current.get(key);
-                if (previousUrl) URL.revokeObjectURL(previousUrl);
-                urlCacheRef.current.set(key, url);
-            }
-        } else {
-            for (const [, url] of materialized.cacheEntries) {
-                URL.revokeObjectURL(url);
-            }
-        }
 
         if (shouldOpenRemoteGallery) {
             setFolderName(currentFolderName => currentFolderName ?? 'shared');
@@ -1925,6 +1942,25 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
     // transport replay or unscoped storage enumeration is needed to restore them.
     useEffect(() => {
         let cancelled = false;
+        const scope = receivedScopeRef.current;
+        if (scope) {
+            for (const path of remoteOriginalEntriesRef.current.keys()) {
+                if (scope.has(path.slice('remote:'.length))) continue;
+                remoteOriginalEntriesRef.current.delete(path);
+                for (const [key, url] of thumbnailUrlKeysRef.current) {
+                    if (!key.startsWith(`${path}:thumbnail:`)) continue;
+                    URL.revokeObjectURL(url);
+                    thumbnailUrlKeysRef.current.delete(key);
+                    urlCacheRef.current.delete(key);
+                }
+            }
+            const retained = entriesRef.current.filter(photo => !isRemoteGalleryEntry(photo)
+                || scope.has(photo.contentHash ?? photo.hash));
+            if (retained.length !== entriesRef.current.length) {
+                entriesRef.current = retained;
+                setEntries(retained);
+            }
+        }
         void (async () => {
             for (const entry of options.receivedEntries ?? []) {
                 if (cancelled) return;
@@ -2317,6 +2353,10 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
     }, [entries, runBackgroundSemanticPass]);
 
     const clearUrlCache = useCallback(() => {
+        thumbnailRequestsRef.current.clear();
+        for (const key of thumbnailUrlKeysRef.current.keys()) {
+            if (!key.startsWith('remote:')) thumbnailUrlKeysRef.current.delete(key);
+        }
         for (const [key, url] of urlCacheRef.current.entries()) {
             if (key.startsWith('remote:') || key.startsWith('remote-face:')) {
                 continue;
@@ -2837,11 +2877,18 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
                     if (cachedUrl) {
                         URL.revokeObjectURL(cachedUrl);
                         urlCacheRef.current.delete(cacheKey);
+                        thumbnailUrlKeysRef.current.delete(cacheKey);
                     }
                 }
             }
         }
 
+        for (const [key, url] of thumbnailUrlKeysRef.current) {
+            if (!key.startsWith(`${removed.id}:`)) continue;
+            URL.revokeObjectURL(url);
+            urlCacheRef.current.delete(key);
+            thumbnailUrlKeysRef.current.delete(key);
+        }
         const remaining = previousRecords.filter(record => record.id !== folderId);
         const nextCurrentId = removed.isCurrent
             ? remaining[remaining.length - 1]?.id ?? null
@@ -2962,16 +3009,19 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
                 if (cachedUrl) {
                     URL.revokeObjectURL(cachedUrl);
                     urlCacheRef.current.delete(cacheKey);
+                    thumbnailUrlKeysRef.current.delete(cacheKey);
                 }
             }
         }
 
         for (const [key, cachedUrl] of Array.from(urlCacheRef.current.entries())) {
-            if (!key.startsWith(`remote-face:${removedPhoto.hash}:`)) {
+            if (!key.startsWith(`remote-face:${removedPhoto.hash}:`)
+                && !key.startsWith(`${ownerFolder?.id ?? `remote:${removedPhoto.contentHash ?? removedPhoto.hash}`}:thumbnail:${removedPhoto.hash}:`)) {
                 continue;
             }
             URL.revokeObjectURL(cachedUrl);
             urlCacheRef.current.delete(key);
+            thumbnailUrlKeysRef.current.delete(key);
         }
 
         const handle = ownerFolder?.handle ?? rootHandleRef.current;
@@ -3152,11 +3202,153 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         runBackgroundFacePass,
     ]);
 
+    const readFile = useCallback(async (relativePath: string): Promise<File> => {
+        if (relativePath.startsWith('remote:')) {
+            const match = /^remote:([a-f0-9]{64})$/.exec(relativePath);
+            if (!match) throw new Error('Invalid remote Fotos source path');
+            const entry = remoteOriginalEntriesRef.current.get(relativePath);
+            const scopedEntry = receivedScopeRef.current?.get(match[1]);
+            if (!entry || entry.contentHash !== match[1]
+                || (receivedScopeRef.current && scopedEntry !== entry)) throw new Error('Remote Fotos original has no matching admitted entry');
+            const name = basenameFromPath(entry.sourcePath);
+            if (!name || !entry.mime?.trim()) throw new Error('Remote Fotos original metadata is missing its filename or MIME type');
+            const {content} = await readFotosOriginal(entry);
+            if (remoteOriginalEntriesRef.current.get(relativePath) !== entry || entry.contentHash !== match[1]
+                || (receivedScopeRef.current && receivedScopeRef.current.get(match[1]) !== entry)) throw new Error('Remote Fotos original admission changed');
+            return new File([content], name, {type: entry.mime});
+        }
+        const handle = findFolderForPath(relativePath)?.handle ?? rootHandleRef.current;
+        if (!handle) throw new Error('No folder open');
+        return readFileFromHandle(handle, relativePath);
+    }, [findFolderForPath]);
+
+    const getThumbUrl = useCallback((entry: PhotoEntry): Promise<string | null> => {
+        const remote = isRemoteGalleryEntry(entry);
+        if (!remote && (entry.thumb?.startsWith('blob:') || entry.thumb?.startsWith('data:'))) {
+            return Promise.resolve(entry.thumb);
+        }
+        const admitted = remote ? remoteOriginalEntriesRef.current.get(entry.sourcePath ?? '') : undefined;
+        const admittedHash = admitted?.contentHash;
+        const admittedThumb = admitted?.thumb;
+        const isCurrentRemote = () => !remote || Boolean(admitted
+            && remoteOriginalEntriesRef.current.get(entry.sourcePath ?? '') === admitted
+            && (!receivedScopeRef.current || receivedScopeRef.current.get(admittedHash!) === admitted)
+            && admitted.contentHash === admittedHash && admitted.thumb === admittedThumb
+            && entry.sourcePath === `remote:${admittedHash}`
+            && (entry.contentHash ?? entry.hash) === admittedHash
+            && entry.thumb === (admittedThumb ? `remote-thumb:${admittedThumb}` : undefined));
+        if (!isCurrentRemote()) return Promise.resolve(null);
+        const folder = findFolderForEntry(entry)
+            ?? (entry.sourcePath ? findFolderForPath(entry.sourcePath) : null)
+            ?? (entry.thumb ? findFolderForPath(entry.thumb) : null);
+        const owner = remote ? `remote:${entry.contentHash ?? entry.hash}` : folder?.id;
+        // Never resolve an unowned local photo against another folder's current handle.
+        if (!owner || (folder && entryFolderIdsRef.current.get(entryFolderKey(entry)) !== folder.id)) return Promise.resolve(null);
+        const derivedKey = `${owner}:thumbnail:${entry.hash}:${entry.contentHash ?? ''}:${entry.sourcePath ?? ''}:${entry.thumb ?? ''}`;
+        const persistentIdentity = /^[a-f0-9]{64}$/.test(entry.contentHash ?? '') ? derivedKey : null;
+        const storedKey = entry.thumb ? (remote ? `${derivedKey}:stored` : `${folder!.id}:${entry.thumb}`) : null;
+        const cached = storedKey ? urlCacheRef.current.get(storedKey) : undefined;
+        if (cached) {
+            if (storedKey && thumbnailUrlKeysRef.current.has(storedKey)) {
+                thumbnailUrlKeysRef.current.delete(storedKey);
+                thumbnailUrlKeysRef.current.set(storedKey, cached);
+            }
+            return Promise.resolve().then(() => isCurrentRemote()
+                && (!folder || entryFolderIdsRef.current.get(entryFolderKey(entry)) === folder.id) ? cached : null);
+        }
+        const key = derivedKey;
+        const pending = thumbnailRequestsRef.current.get(key);
+        if (pending) return pending;
+        let request!: Promise<string | null>;
+        request = (async () => {
+            let blob: Blob | null = null;
+            let generated = false;
+            let remoteUrl: string | null = null;
+            if (remote && admitted?.thumb) {
+                remoteUrl = await extractThumbUrlFromEntry(admitted) || null;
+                if (!isCurrentRemote() || thumbnailRequestsRef.current.get(key) !== request) {
+                    if (remoteUrl) URL.revokeObjectURL(remoteUrl);
+                    return null;
+                }
+            }
+            if (entry.thumb && folder) {
+                try {blob = await readFileFromHandle(folder.handle, entry.thumb);} catch (error) {
+                    // Read permission failures must remain retryable and never start source work.
+                    if (!(error instanceof DOMException) || error.name !== 'NotFoundError') return null;
+                }
+            }
+            if (!blob && !remoteUrl) {
+                generated = true;
+                if (!entry.sourcePath) return null;
+                // Permission checks never request a prompt during scrolling.
+                const permissions = folder?.handle as (FileSystemDirectoryHandle & {
+                    queryPermission?: (options: {mode: 'read'}) => Promise<PermissionState>;
+                }) | undefined;
+                if (permissions?.queryPermission && await permissions.queryPermission({mode: 'read'}) !== 'granted') return null;
+                const derived = urlCacheRef.current.get(derivedKey);
+                if (derived) {
+                    if (!isCurrentRemote() || thumbnailRequestsRef.current.get(key) !== request) return null;
+                    thumbnailUrlKeysRef.current.delete(derivedKey);
+                    thumbnailUrlKeysRef.current.set(derivedKey, derived);
+                    return derived;
+                }
+                blob = persistentIdentity ? await readGalleryThumbnail(persistentIdentity) : null;
+                if (!blob) {
+                    const original = remote
+                        ? await readFile(entry.sourcePath)
+                        : entry.contentHash
+                            ? await readFileFromHandle(folder!.handle, entry.sourcePath)
+                            : await readAnalysisSourceFile(folder!.handle, entry);
+                    if (!remote && entry.contentHash
+                        && !await matchesOriginalContentHash(await original.arrayBuffer(), entry.contentHash)) return null;
+                    blob = await generateMediaThumbnail(original);
+                    if (persistentIdentity) void storeGalleryThumbnail(persistentIdentity, blob);
+                }
+            }
+            // A cleared cache, removed folder, or deleted entry must not regain a URL after its read completes.
+            if (thumbnailRequestsRef.current.get(key) !== request) return null;
+            if (folder && entryFolderIdsRef.current.get(entryFolderKey(entry)) !== folder.id) return null;
+            if (!isCurrentRemote()) {
+                if (remoteUrl) URL.revokeObjectURL(remoteUrl);
+                return null;
+            }
+            const url = remoteUrl ?? URL.createObjectURL(blob!);
+            const urlKey = generated ? derivedKey : storedKey!;
+            urlCacheRef.current.set(urlKey, url);
+            thumbnailUrlKeysRef.current.set(urlKey, url);
+            while (thumbnailUrlKeysRef.current.size > 512) {
+                const [expiredKey, expiredUrl] = thumbnailUrlKeysRef.current.entries().next().value!;
+                thumbnailUrlKeysRef.current.delete(expiredKey);
+                if (urlCacheRef.current.get(expiredKey) === expiredUrl) urlCacheRef.current.delete(expiredKey);
+                URL.revokeObjectURL(expiredUrl);
+            }
+            return url;
+        })().catch(() => null).finally(() => {
+            if (thumbnailRequestsRef.current.get(key) === request) thumbnailRequestsRef.current.delete(key);
+        });
+        thumbnailRequestsRef.current.set(key, request);
+        return request;
+    }, [findFolderForEntry, findFolderForPath, readFile]);
+
     const getFileUrl = useCallback(async (relativePath: string): Promise<string> => {
         if (relativePath.startsWith('blob:') || relativePath.startsWith('data:')) {
             return relativePath;
         }
 
+        if (relativePath.startsWith('remote:')) {
+            const admitted = remoteOriginalEntriesRef.current.get(relativePath);
+            if (!admitted || relativePath !== `remote:${admitted.contentHash}`) throw new Error('Remote Fotos preview has no matching admitted entry');
+            const contentHash = admitted.contentHash;
+            const thumb = admitted.thumb;
+            const url = await getThumbUrl({hash: contentHash, contentHash,
+                sourcePath: relativePath, ...(admitted.thumb ? {thumb: `remote-thumb:${admitted.thumb}`} : {}),
+                name: basenameFromPath(admitted.sourcePath) ?? 'photo', managed: 'metadata', tags: [],
+                addedAt: admitted.updatedAt ?? '', size: admitted.size});
+            if (remoteOriginalEntriesRef.current.get(relativePath) !== admitted
+                || admitted.contentHash !== contentHash || admitted.thumb !== thumb) throw new Error('Remote Fotos preview admission changed');
+            if (!url) throw new Error('Remote Fotos preview is not available yet');
+            return url;
+        }
         const folder = findFolderForPath(relativePath);
         const cacheKey = folder ? `${folder.id}:${relativePath}` : relativePath;
         const cached = urlCacheRef.current.get(cacheKey) ?? urlCacheRef.current.get(relativePath);
@@ -3168,48 +3360,7 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         const url = URL.createObjectURL(file);
         urlCacheRef.current.set(cacheKey, url);
         return url;
-    }, [findFolderForPath]);
-
-    const getThumbUrl = useCallback(async (entry: PhotoEntry): Promise<string | null> => {
-        if (!entry.thumb) return null;
-
-        if (entry.thumb.startsWith('blob:') || entry.thumb.startsWith('data:')) {
-            return entry.thumb;
-        }
-
-        const folder = findFolderForEntry(entry) ?? findFolderForPath(entry.thumb);
-        const cacheKey = folder ? `${folder.id}:${entry.thumb}` : entry.thumb;
-        const cached = urlCacheRef.current.get(cacheKey) ?? urlCacheRef.current.get(entry.thumb);
-        if (cached) return cached;
-
-        const handle = folder?.handle ?? rootHandleRef.current;
-        if (!handle) return null;
-
-        try {
-            const file = await readFileFromHandle(handle, entry.thumb);
-            const url = URL.createObjectURL(file);
-            urlCacheRef.current.set(cacheKey, url);
-            return url;
-        } catch {
-            return null;
-        }
-    }, [findFolderForEntry, findFolderForPath]);
-
-    const readFile = useCallback(async (relativePath: string): Promise<File> => {
-        if (relativePath.startsWith('remote:')) {
-            const match = /^remote:([a-f0-9]{64})$/.exec(relativePath);
-            if (!match) throw new Error('Invalid remote Fotos source path');
-            const entry = remoteOriginalEntriesRef.current.get(relativePath);
-            if (!entry || entry.contentHash !== match[1]) throw new Error('Remote Fotos original has no matching admitted entry');
-            const name = basenameFromPath(entry.sourcePath);
-            if (!name || !entry.mime?.trim()) throw new Error('Remote Fotos original metadata is missing its filename or MIME type');
-            const {content} = await readFotosOriginal(entry);
-            return new File([content], name, {type: entry.mime});
-        }
-        const handle = findFolderForPath(relativePath)?.handle ?? rootHandleRef.current;
-        if (!handle) throw new Error('No folder open');
-        return readFileFromHandle(handle, relativePath);
-    }, [findFolderForPath]);
+    }, [findFolderForPath, getThumbUrl]);
 
     const ensureSyncedToOneCore = useCallback(async (
         contentHashes?: readonly string[],
