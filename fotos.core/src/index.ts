@@ -196,6 +196,7 @@ export {
     FotosShareManifestRecipe,
     FotosShareCertificateRecipe,
     FotosShareCertificateChainRecipe,
+    FotosShareIndexRecipe,
     FotosSharePinProofRecipe,
 } from './recipes/FotosRecipes.js';
 export {
@@ -209,7 +210,9 @@ export {
     buildFotosShareManifestId,
     buildFotosShareCertificateId,
     buildFotosShareCertificateChainId,
+    buildFotosShareIndexId,
     createFotosShareCertificateChain,
+    createFotosShareIndex,
     createFotosShareManifest,
     createActiveFotosShareCertificate,
     createRevokedFotosShareCertificate,
@@ -223,6 +226,7 @@ export type {
     FotosShareManifest,
     FotosShareCertificate,
     FotosShareCertificateChain,
+    FotosShareIndex,
     FotosSharePinProof,
     FotosShareScopeKind,
     FotosShareCertificateStatus,

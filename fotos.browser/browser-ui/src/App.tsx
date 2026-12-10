@@ -99,16 +99,16 @@ import {
 import type { FotosEntry, FotosShareScope } from '@refinio/fotos.core';
 import {
     FOTOS_SHARE_PIN_MAX_ATTEMPTS,
+    buildFotosSharePinProofId,
     isFotosSharePinFormat,
     type FotosSharePinProof,
 } from '@refinio/fotos.core';
 import {createAccess} from '@refinio/one.core/lib/access.js';
 import {getObjectWithType} from '@refinio/one.core/lib/storage-unversioned-objects.js';
-import {storeVersionedObject} from '@refinio/one.core/lib/storage-versioned-objects.js';
-import {getAllEntries} from '@refinio/one.core/lib/reverse-map-query.js';
 import {
     getObjectByIdHash,
     onVersionedObj,
+    storeVersionedObject,
 } from '@refinio/one.core/lib/storage-versioned-objects.js';
 import {calculateIdHashOfObj} from '@refinio/one.core/lib/util/object.js';
 import {getInstanceIdHash} from '@refinio/one.core/lib/instance.js';
@@ -675,7 +675,8 @@ export function App({ fotosModel: initialModel }: AppProps) {
         const unsubscribe = onVersionedObj.addListener(result => {
             const type = (result as {obj?: {$type$?: string}}).obj?.$type$;
             if (
-                type === 'FotosShareCertificate'
+                type === 'FotosShareIndex'
+                || type === 'FotosShareCertificate'
                 || type === 'FotosShareCertificateChain'
                 || type === 'FotosShareManifest'
             ) void refresh();
@@ -683,7 +684,8 @@ export function App({ fotosModel: initialModel }: AppProps) {
         const unsubscribeImported = onChumObjectImported.addListener(event => {
             if (event.imported.kind !== 'object') return;
             if (
-                event.imported.type === 'FotosShareCertificate'
+                event.imported.type === 'FotosShareIndex'
+                || event.imported.type === 'FotosShareCertificate'
                 || event.imported.type === 'FotosShareCertificateChain'
                 || event.imported.type === 'FotosShareManifest'
                 || event.imported.type === 'Signature'
@@ -693,7 +695,8 @@ export function App({ fotosModel: initialModel }: AppProps) {
             if (event.batch.imported.some(imported => (
                 imported.kind === 'object'
                 && (
-                    imported.type === 'FotosShareCertificate'
+                    imported.type === 'FotosShareIndex'
+                    || imported.type === 'FotosShareCertificate'
                     || imported.type === 'FotosShareCertificateChain'
                     || imported.type === 'FotosShareManifest'
                     || imported.type === 'Signature'
@@ -1638,33 +1641,37 @@ export function App({ fotosModel: initialModel }: AppProps) {
         if (!senderId || pendingGalleryInviteTokensRef.current.size === 0) {
             return;
         }
-        let proofHashes: Array<string>;
-        try {
-            proofHashes = await getAllEntries(senderId as any, 'FotosSharePinProof') as Array<string>;
-        } catch {
-            return;
-        }
-        for (const proofHash of proofHashes) {
-            let proof: FotosSharePinProof;
+        for (const [token, pending] of Array.from(pendingGalleryInviteTokensRef.current.entries())) {
+            if (!pending.remotePersonId) continue;
+            let stored: {obj: FotosSharePinProof; hash: string};
             try {
-                proof = await getObjectWithType(proofHash as any, 'FotosSharePinProof') as FotosSharePinProof;
+                const proofIdHash = await calculateIdHashOfObj({
+                    $type$: 'FotosSharePinProof',
+                    id: buildFotosSharePinProofId(token, pending.remotePersonId),
+                } as any);
+                stored = await getObjectByIdHash(proofIdHash as any) as unknown as {
+                    obj: FotosSharePinProof;
+                    hash: string;
+                };
             } catch {
                 continue;
             }
-            if (proof.$type$ !== 'FotosSharePinProof') continue;
-            const pending = pendingGalleryInviteTokensRef.current.get(proof.token);
-            if (!pending || !pending.remotePersonId) continue;
+            const proofHash = String(stored.hash);
+            if (pending.lastCheckedProofHash === proofHash) continue;
+            const proof = stored.obj;
+            if (proof?.$type$ !== 'FotosSharePinProof') continue;
+            pending.lastCheckedProofHash = proofHash;
             const outcome = decidePinProofOutcome(pending, proof, {
-                token: proof.token,
+                token,
                 sender: senderId,
                 prover: pending.remotePersonId,
             });
             if (outcome === 'ignore') continue;
             if (outcome === 'grant') {
-                pendingGalleryInviteTokensRef.current.delete(proof.token);
+                pendingGalleryInviteTokensRef.current.delete(token);
                 await grantGalleryShareToPerson(pending.remotePersonId);
             } else if (outcome === 'exhausted') {
-                pendingGalleryInviteTokensRef.current.delete(proof.token);
+                pendingGalleryInviteTokensRef.current.delete(token);
                 console.warn(
                     `[fotos.sharing] Gallery invitation PIN attempts exhausted (${FOTOS_SHARE_PIN_MAX_ATTEMPTS}).`,
                 );

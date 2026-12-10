@@ -168,8 +168,8 @@ export interface FotosSharePinProof {
 
 /**
  * Transfer root for one certificate version and its detached ONE signature.
- * Access is granted to this stable id before a new chain version is stored, so
- * an already-running CHUM session observes active, renewal, and revocation
+ * Referenced from the per-(issuer, subject) FotosShareIndex so an
+ * already-running CHUM session observes active, renewal, and revocation
  * transitions as one complete evidence graph.
  */
 export interface FotosShareCertificateChain {
@@ -184,6 +184,22 @@ export interface FotosShareCertificateChain {
     signature: SHA256Hash<any>;
 }
 
+/**
+ * Deterministic per-(issuer, subject) DAG root enumerating the current
+ * FotosShareCertificateChain for each scope shared by `issuer` with `subject`.
+ * Access is granted once to this stable idHash for `[subject]` and retained
+ * after revocations. Like FotosShareCertificate, the index carries no
+ * reference to FotosShareManifest so revoked photo roots stay unreachable.
+ */
+export interface FotosShareIndex {
+    $type$: 'FotosShareIndex';
+    $version$: 'v1';
+    id: string;
+    issuer: SHA256IdHash<Person>;
+    subject: SHA256IdHash<Person>;
+    chains: Set<SHA256Hash<FotosShareCertificateChain>>;
+}
+
 declare module '@OneObjectInterfaces' {
     export interface OneIdObjectInterfaces {
         FotosEntry: Pick<FotosEntry, '$type$' | 'contentHash'>;
@@ -194,6 +210,7 @@ declare module '@OneObjectInterfaces' {
         FotosShareManifest: Pick<FotosShareManifest, '$type$' | 'id'>;
         FotosShareCertificate: Pick<FotosShareCertificate, '$type$' | 'id'>;
         FotosShareCertificateChain: Pick<FotosShareCertificateChain, '$type$' | 'id'>;
+        FotosShareIndex: Pick<FotosShareIndex, '$type$' | 'id'>;
         FotosSharePinProof: Pick<FotosSharePinProof, '$type$' | 'id'>;
     }
 
@@ -206,6 +223,7 @@ declare module '@OneObjectInterfaces' {
         FotosShareManifest: FotosShareManifest;
         FotosShareCertificate: FotosShareCertificate;
         FotosShareCertificateChain: FotosShareCertificateChain;
+        FotosShareIndex: FotosShareIndex;
         FotosSharePinProof: FotosSharePinProof;
     }
 }
@@ -427,6 +445,24 @@ export const FotosShareCertificateChainRecipe: Recipe = {
     ],
 };
 
+export const FotosShareIndexRecipe: Recipe = {
+    $type$: 'Recipe',
+    name: 'FotosShareIndex',
+    rule: [
+        {itemprop: '$version$', itemtype: {type: 'string', regexp: /^v1$/}},
+        {itemprop: 'id', isId: true, itemtype: {type: 'string'}},
+        {itemprop: 'issuer', itemtype: {type: 'referenceToId', allowedTypes: new Set(['Person'])}},
+        {itemprop: 'subject', itemtype: {type: 'referenceToId', allowedTypes: new Set(['Person'])}},
+        {
+            itemprop: 'chains',
+            itemtype: {
+                type: 'set',
+                item: {type: 'referenceToObj', allowedTypes: new Set(['FotosShareCertificateChain'])},
+            },
+        },
+    ],
+};
+
 export const FotosSharePinProofRecipe: Recipe = {
     $type$: 'Recipe',
     name: 'FotosSharePinProof',
@@ -450,6 +486,7 @@ export const FotosRecipes: Recipe[] = [
     FotosShareManifestRecipe,
     FotosShareCertificateRecipe,
     FotosShareCertificateChainRecipe,
+    FotosShareIndexRecipe,
     FotosSharePinProofRecipe,
     ...FotosMediaRecipes,
     ...FotosAcquisitionRecipes,

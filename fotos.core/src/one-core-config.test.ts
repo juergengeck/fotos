@@ -8,15 +8,16 @@ describe('compose Fotos with host ONE configuration', () => {
         const core = createFotosOneCoreConfig();
         const host = createFotosOneCoreConfig({
             recipes: [{$type$: 'Recipe', name: 'HostRecipe', rule: []}, ...core.recipes],
-            reverseMaps: [new Map([['FotosShareCertificateChain', new Set(['certificate'])]])],
-            reverseMapsForIdObjects: [new Map([['FotosShareCertificateChain', new Set(['id'])]])],
+            reverseMaps: [new Map([['HostType', new Set(['subject'])]])],
+            reverseMapsForIdObjects: [new Map([['HostType', new Set(['id'])]])],
             syncRules: new Map([['FotosManifest', fallback], ['HostRecipe', fallback]]),
         });
         expect(host.recipes.map(recipe => recipe.name)).toEqual(['HostRecipe', ...core.recipes.map(recipe => recipe.name)]);
-        expect(host.reverseMaps.get('FotosShareCertificateChain')).toEqual(new Set(['certificate', 'subject', 'issuer']));
-        expect(host.reverseMapsForIdObjects.get('FotosShareCertificateChain')).toEqual(new Set(['id']));
+        expect(core.recipes.map(recipe => recipe.name)).toContain('FotosShareIndex');
+        expect(host.reverseMaps.get('HostType')).toEqual(new Set(['subject']));
+        expect(host.reverseMapsForIdObjects.get('HostType')).toEqual(new Set(['id']));
         expect(host.syncRules.get('FotosManifest')).toBe(fotosContentRules.get('FotosManifest'));
         expect(host.syncRules.get('HostRecipe')).toBe(fallback);
-        expect(core.reverseMaps.get('FotosShareCertificateChain')).toEqual(new Set(['subject', 'issuer']));
+        expect(core.reverseMaps.size).toBe(0);
     });
 });

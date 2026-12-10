@@ -335,6 +335,7 @@ async function initModules(
     nextConnectionModule.enableCredentialAutoConnect = false;
     nextConnectionModule.addChumSyncRuntimeObjectTypes({
       traceObjectTypes: [
+        'FotosShareIndex',
         'FotosShareCertificateChain',
         'FotosShareCertificate',
         'FotosShareManifest',

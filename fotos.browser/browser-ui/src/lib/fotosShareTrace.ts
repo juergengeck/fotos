@@ -9,8 +9,9 @@ export type FotosShareTracePhase =
     | 'certificate-status-check'
     | 'certificate-store'
     | 'certificate-sign'
-    | 'certificate-chain-access'
     | 'certificate-chain-store'
+    | 'share-index-access'
+    | 'share-index-store'
     | 'manifest-access-replace'
     | 'manifest-store';
 

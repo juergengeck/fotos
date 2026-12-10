@@ -30,8 +30,9 @@ describe('Fotos ONE.core runtime configuration', () => {
     );
 
     expect([...merged.get('SharedType') ?? []].sort()).toEqual(['issuer', 'subject']);
-    expect(FotosReverseMaps.get('FotosShareCertificate')).toEqual(new Set(['subject', 'issuer']));
-    expect(FotosReverseMaps.get('FotosShareCertificateChain')).toEqual(new Set(['subject', 'issuer']));
-    expect(FotosReverseMaps.get('FotosSharePinProof')).toEqual(new Set(['sender', 'prover']));
+    expect(new Set(FotosOneCoreRecipes.map(recipe => recipe.name))).toContain('FotosShareIndex');
+    expect(FotosReverseMaps.has('FotosShareCertificate')).toBe(false);
+    expect(FotosReverseMaps.has('FotosShareCertificateChain')).toBe(false);
+    expect(FotosReverseMaps.has('FotosSharePinProof')).toBe(false);
   });
 });

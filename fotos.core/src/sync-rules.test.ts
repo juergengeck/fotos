@@ -12,6 +12,15 @@ import {createFotosAlbumCollection, createFotosGalleryCollection, createFotosMan
 import {buildFotosGalleryAlbumBindingId, createFotosGalleryAlbumBinding,
     isFotosGalleryAlbumBindingFromLibrary} from './fotos-gallery-album-binding.js';
 
+const index = {
+    $type$: 'FotosShareIndex',
+    $version$: 'v1',
+    id: 'fotos-share-index:v1:sender:tv',
+    issuer: 'sender',
+    subject: 'tv',
+    chains: new Set(['chain-hash']),
+};
+
 const chain = {
     $type$: 'FotosShareCertificateChain',
     $version$: 'v1',
@@ -225,10 +234,10 @@ describe('Fotos root admission through SyncFilterFactory', () => {
         expect(await filter('legacy-id', 'FotosManifest', {$type$: 'FotosManifest', id: 'fotos'}, 'id')).toBe(true);
     });
 
-    it('admits shared manifest and certificate chain roots that generic content rules deny', async () => {
+    it('admits shared manifest, share index, and certificate chain roots that generic content rules deny', async () => {
         const genericFilter = importFilter('trusted', contentRules);
         const fotosFilter = importFilter('trusted');
-        for (const root of [chain, manifest]) {
+        for (const root of [index, chain, manifest]) {
             expect(await genericFilter('root-hash', root.$type$, root, 'object')).toBe(false);
             expect(await fotosFilter('root-hash', root.$type$, root, 'object')).toBe(true);
             expect(await fotosFilter('root-id-hash', root.$type$, {
@@ -240,7 +249,7 @@ describe('Fotos root admission through SyncFilterFactory', () => {
 
     it('denies full and ID-only Fotos roots from ignored peers', async () => {
         const filter = importFilter('ignore');
-        for (const root of [chain, manifest]) {
+        for (const root of [index, chain, manifest]) {
             expect(await filter('root-hash', root.$type$, root, 'object')).toBe(false);
             expect(await filter('root-id-hash', root.$type$, {
                 $type$: root.$type$,
@@ -261,9 +270,11 @@ describe('Fotos root admission through SyncFilterFactory', () => {
         expect(await filter('manifest-hash', manifest.$type$, {...manifest, ...changes}, 'object')).toBe(false);
     });
 
-    it('denies an inconsistent certificate chain and preserves generic Signature policy', async () => {
+    it('denies an inconsistent certificate chain or share index and preserves generic Signature policy', async () => {
         const filter = importFilter('trusted');
         expect(await filter('chain-hash', chain.$type$, {...chain, subject: 'someone-else'}, 'object')).toBe(false);
+        expect(await filter('index-hash', index.$type$, {...index, subject: 'someone-else'}, 'object')).toBe(false);
+        expect(await filter('index-bad-chains', index.$type$, {...index, chains: ['chain-hash']}, 'object')).toBe(false);
         expect(fotosContentRules.get('Signature')).toBe(contentRules.get('Signature'));
         expect(fotosContentRules.get('*')).toBe(contentRules.get('*'));
     });

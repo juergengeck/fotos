@@ -5,6 +5,7 @@ import {validateProvenanceObservation, type ProvenanceObservation} from '@refini
 import {
     buildFotosShareCertificateId,
     buildFotosShareCertificateChainId,
+    buildFotosShareIndexId,
     buildFotosShareManifestId,
 } from './share-model.js';
 import { buildFotosSharePinProofId } from './share-pin-proof.js';
@@ -371,6 +372,23 @@ export function canImportFotosShareCertificateChain(context: SyncContextLike, ob
     );
 }
 
+export function canImportFotosShareIndex(context: SyncContextLike, obj?: object): boolean {
+    if (!allowsExplicitFotosShare(context) || !obj) return false;
+    const index = obj as ImportedObject;
+    if (isIdOnlyObject(index, new Set(['$type$', 'id']), 'id', MAX_PATH_LENGTH)) {
+        return String(index.id).startsWith('fotos-share-index:v1:');
+    }
+    const structurallyValid = index.$version$ === 'v1'
+        && isStringWithinBounds(index.id, MAX_PATH_LENGTH)
+        && isStringWithinBounds(index.issuer, MAX_REFERENCE_LENGTH)
+        && isStringWithinBounds(index.subject, MAX_REFERENCE_LENGTH)
+        && isStringSetWithinBounds(index.chains, MAX_FOTOS_COLLECTIONS, MAX_REFERENCE_LENGTH);
+    return structurallyValid && index.id === buildFotosShareIndexId(
+        String(index.issuer),
+        String(index.subject),
+    );
+}
+
 export function canImportFotosSharePinProof(context: SyncContextLike, obj?: object): boolean {
     if (!allowsExplicitFotosShare(context) || !obj) return false;
     const proof = obj as ImportedObject;
@@ -578,6 +596,10 @@ const fotosShareCertificateChainRule = fotosImportRule(
     'FotosShareCertificateChain',
     canImportFotosShareCertificateChain,
 );
+const fotosShareIndexRule = fotosImportRule(
+    'FotosShareIndex',
+    canImportFotosShareIndex,
+);
 const fotosSharePinProofRule = fotosImportRule('FotosSharePinProof', canImportFotosSharePinProof);
 const fotosMediaVariantRule = fotosImportRule('FotosMediaVariant', canImportFotosMediaVariant);
 const fotosAuthenticityAttestationRule = fotosImportRule(
@@ -600,6 +622,7 @@ fotosContentRules.set('FotosEntry', fotosEntryRule);
 fotosContentRules.set('FotosShareManifest', fotosShareManifestRule);
 fotosContentRules.set('FotosShareCertificate', fotosShareCertificateRule);
 fotosContentRules.set('FotosShareCertificateChain', fotosShareCertificateChainRule);
+fotosContentRules.set('FotosShareIndex', fotosShareIndexRule);
 fotosContentRules.set('FotosSharePinProof', fotosSharePinProofRule);
 fotosContentRules.set('FotosMediaVariant', fotosMediaVariantRule);
 fotosContentRules.set('FotosMediaLocator', fotosMediaLocatorRule);

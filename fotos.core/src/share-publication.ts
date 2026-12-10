@@ -3,25 +3,38 @@ import {createAccess} from '@refinio/one.core/lib/access.js';
 import {SET_ACCESS_MODE} from '@refinio/one.core/lib/storage-base-common.js';
 import {
     getObjectByIdHash,
+    isMissingVersionHeadError,
+    materializeVersionedObject,
     storeVersionedObject,
+    storeVersionedObjectIfCurrentHash,
 } from '@refinio/one.core/lib/storage-versioned-objects.js';
 import {calculateIdHashOfObj} from '@refinio/one.core/lib/util/object.js';
 import {
     determineChildrenFromHash,
     type ChildObject,
 } from '@refinio/one.core/lib/util/determine-children.js';
+import {getObject} from '@refinio/one.core/lib/storage-unversioned-objects.js';
 import type {SHA256Hash, SHA256IdHash} from '@refinio/one.core/lib/util/type-checks.js';
 import {
     createActiveFotosShareCertificate,
     createFotosShareCertificateChain,
+    createFotosShareIndex,
     createFotosShareManifest,
     createRevokedFotosShareCertificate,
     buildFotosShareCertificateId,
     buildFotosShareCertificateChainId,
+    buildFotosShareIndexId,
     type FotosShareSnapshotChild,
     type FotosShareScope,
 } from './share-model.js';
-import type {FotosEntry, FotosShareCertificate, FotosShareManifest} from './recipes/FotosRecipes.js';
+import type {
+    FotosEntry,
+    FotosShareCertificate,
+    FotosShareCertificateChain,
+    FotosShareIndex,
+    FotosShareManifest,
+} from './recipes/FotosRecipes.js';
+import type {FotosMediaVariant} from './recipes/FotosMediaRecipes.js';
 
 interface StoredVersion<T extends OneVersionedObjectTypes> {
     obj: T;
@@ -33,9 +46,30 @@ export interface FotosShareCertificateDeps {
     calculateIdHash(object: unknown): Promise<SHA256IdHash<any>>;
     getByIdHash(idHash: SHA256IdHash<any>): Promise<StoredVersion<any>>;
     storeVersioned<T extends OneVersionedObjectTypes>(object: T): Promise<StoredVersion<T>>;
+    /**
+     * Conditionally commit a versioned object only when the current version head
+     * still matches `expectedCurrentHash` (`null` means no version exists yet).
+     */
+    storeVersionedIfCurrentHash?<T extends OneVersionedObjectTypes>(
+        object: T,
+        expectedCurrentHash: SHA256Hash<T> | null,
+    ): Promise<StoredVersion<T>>;
+    /**
+     * Store an exact immutable versioned object without advancing its version
+     * head (used to publish thin video entries/variants without mutating the
+     * sender's local original-backed heads).
+     */
+    materializeVersioned?<T extends OneVersionedObjectTypes>(
+        object: T,
+    ): Promise<StoredVersion<T>>;
     signVersion(hash: SHA256Hash<any>, issuer: SHA256IdHash<Person>): Promise<SHA256Hash<any>>;
     setAccess(entries: Array<Record<string, unknown>>): Promise<void>;
     resolveEntryChildren(hash: SHA256Hash<FotosEntry>): Promise<ChildObject[]>;
+    /**
+     * Load one versioned payload by content hash for snapshot filtering.
+     * Required only when a snapshot blob policy needs entry/variant metadata.
+     */
+    loadSnapshotObject?(hash: SHA256Hash<any>): Promise<unknown>;
 }
 
 /** Use ONE storage and access defaults with the platform's signing implementation. */
@@ -46,13 +80,35 @@ export function createFotosSharePublicationDeps(
         calculateIdHash: object => calculateIdHashOfObj(object as any),
         getByIdHash: idHash => getObjectByIdHash(idHash as any) as Promise<StoredVersion<any>>,
         storeVersioned: object => storeVersionedObject(object as any) as Promise<StoredVersion<any>>,
+        storeVersionedIfCurrentHash: (object, expectedCurrentHash) =>
+            storeVersionedObjectIfCurrentHash(
+                object as any,
+                expectedCurrentHash as any,
+            ) as Promise<StoredVersion<any>>,
+        materializeVersioned: object =>
+            materializeVersionedObject(object as any) as Promise<StoredVersion<any>>,
         signVersion,
         setAccess: async entries => {
             await createAccess(entries as any);
         },
         resolveEntryChildren: hash => determineChildrenFromHash(hash),
+        loadSnapshotObject: hash => getObject(hash),
     };
 }
+
+/**
+ * Which blobs enter `FotosShareManifest` closures.
+ *
+ * - `'all'`: every blob reachable from the shared entries (today's behavior,
+ *   used for full-fidelity desktop/Filer shares).
+ * - `'exclude-video-originals'`: video entries keep their metadata (`contentHash`,
+ *   `mime`, poster `thumb` / `thumbnail`-role blobs, and blob-free `original`
+ *   variant metadata), but thin snapshots are materialized without any direct
+ *   or transitive reference to raw `original`-role video blobs so ONE's
+ *   recursive traversal and CHUM never transfer multi-GB originals onto thin
+ *   receivers (e.g. Fire TV). The sender's local version heads remain untouched.
+ */
+export type FotosShareSnapshotBlobPolicy = 'all' | 'exclude-video-originals';
 
 export type FotosSharePublicationPhase =
     | 'scope-closure'
@@ -60,8 +116,9 @@ export type FotosSharePublicationPhase =
     | 'certificate-status-check'
     | 'certificate-store'
     | 'certificate-sign'
-    | 'certificate-chain-access'
     | 'certificate-chain-store'
+    | 'share-index-access'
+    | 'share-index-store'
     | 'manifest-access-replace'
     | 'manifest-store';
 
@@ -80,6 +137,12 @@ export interface CommitFotosShareScopeParams {
     nextPersonIds: readonly string[];
     entryHashes: readonly SHA256Hash<FotosEntry>[];
     revocationReason?: string;
+    /**
+     * Which blobs enter `snapshotBlobs`. Defaults to `'all'`.
+     * Thin display receivers (e.g. Fire TV video shares) use
+     * `'exclude-video-originals'`.
+     */
+    snapshotBlobPolicy?: FotosShareSnapshotBlobPolicy;
 }
 
 export interface FotosShareCertificateTransition {
@@ -90,6 +153,8 @@ export interface FotosShareCertificateTransition {
     signatureHash: string;
     chainIdHash: string;
     chainHash: string;
+    indexIdHash: string;
+    indexHash: string;
 }
 
 export interface CommitFotosShareScopeResult {
@@ -156,15 +221,115 @@ async function hasCurrentCertificateStatus(
             id: chainId,
         });
         const currentChain = await deps.getByIdHash(chainIdHash);
-        return currentChain.obj?.$type$ === 'FotosShareCertificateChain'
-            && String(currentChain.obj.issuer) === String(issuer)
-            && String(currentChain.obj.subject) === String(subject)
-            && currentChain.obj.scopeKind === scope.kind
-            && currentChain.obj.scopeId === scope.id
-            && String(currentChain.obj.certificate) === String(current.hash);
+        if (
+            currentChain.obj?.$type$ !== 'FotosShareCertificateChain'
+            || String(currentChain.obj.issuer) !== String(issuer)
+            || String(currentChain.obj.subject) !== String(subject)
+            || currentChain.obj.scopeKind !== scope.kind
+            || currentChain.obj.scopeId !== scope.id
+            || String(currentChain.obj.certificate) !== String(current.hash)
+        ) return false;
+
+        // Shares created before FotosShareIndex existed are not reachable by
+        // walking the per-(issuer, subject) DAG root. Treat them as incomplete
+        // so the normal transition path publishes them into FotosShareIndex.
+        const indexId = buildFotosShareIndexId(String(issuer), String(subject));
+        const indexIdHash = await deps.calculateIdHash({
+            $type$: 'FotosShareIndex',
+            id: indexId,
+        });
+        const currentIndex = await deps.getByIdHash(indexIdHash);
+        return currentIndex.obj?.$type$ === 'FotosShareIndex'
+            && String(currentIndex.obj.issuer) === String(issuer)
+            && String(currentIndex.obj.subject) === String(subject)
+            && currentIndex.obj.chains instanceof Set
+            && currentIndex.obj.chains.has(currentChain.hash);
     } catch {
         return false;
     }
+}
+
+const MAX_SHARE_INDEX_COMMIT_ATTEMPTS = 32;
+const fallbackShareIndexLocks = new Map<string, Promise<unknown>>();
+
+function isMissingStorageObject(error: unknown): boolean {
+    if (isMissingVersionHeadError(error)) return true;
+    const candidate = error as {name?: unknown; code?: unknown; message?: unknown} | null;
+    if (
+        candidate?.name === 'FileNotFoundError'
+        || candidate?.code === 'SB-READ2'
+        || candidate?.code === 'ENOENT'
+    ) {
+        return true;
+    }
+    return typeof candidate?.message === 'string' && /file not found/i.test(candidate.message);
+}
+
+function isVersionedCurrentHashConflict(error: unknown): boolean {
+    const candidate = error as {name?: unknown} | null;
+    return candidate?.name === 'VersionedObjectCurrentHashConflictError';
+}
+
+async function serializeFallbackIndexUpdate<T>(
+    key: string,
+    operation: () => Promise<T>,
+): Promise<T> {
+    const previous = fallbackShareIndexLocks.get(key) ?? Promise.resolve();
+    const run = previous.then(operation);
+    const tracked = run.then(
+        () => undefined,
+        () => undefined,
+    ).finally(() => {
+        if (fallbackShareIndexLocks.get(key) === tracked) {
+            fallbackShareIndexLocks.delete(key);
+        }
+    });
+    fallbackShareIndexLocks.set(key, tracked);
+    return run;
+}
+
+async function buildNextShareIndex(
+    certificate: FotosShareCertificate,
+    chain: FotosShareCertificateChain,
+    storedChainHash: SHA256Hash<FotosShareCertificateChain>,
+    indexIdHash: SHA256IdHash<FotosShareIndex>,
+    deps: FotosShareCertificateDeps,
+): Promise<{index: FotosShareIndex; expectedCurrentHash: SHA256Hash<FotosShareIndex> | null}> {
+    const nextChains = new Set<SHA256Hash<FotosShareCertificateChain>>();
+    let expectedCurrentHash: SHA256Hash<FotosShareIndex> | null = null;
+    try {
+        const existing = await deps.getByIdHash(indexIdHash) as StoredVersion<FotosShareIndex>;
+        if (existing.obj?.$type$ === 'FotosShareIndex' && existing.obj.chains instanceof Set) {
+            expectedCurrentHash = existing.hash;
+            for (const existingHash of existing.obj.chains) {
+                if (String(existingHash) === String(storedChainHash)) continue;
+                if (deps.loadSnapshotObject) {
+                    try {
+                        const existingChain = await deps.loadSnapshotObject(existingHash) as
+                            | Partial<FotosShareCertificateChain>
+                            | undefined;
+                        if (
+                            existingChain?.$type$ === 'FotosShareCertificateChain'
+                            && existingChain.id === chain.id
+                        ) continue;
+                    } catch {
+                        // Retain an unreadable sibling chain rather than silently dropping it.
+                    }
+                }
+                nextChains.add(existingHash);
+            }
+        }
+    } catch (error) {
+        if (!isMissingStorageObject(error)) throw error;
+        // First share published for this (issuer, subject) pair.
+    }
+    nextChains.add(storedChainHash);
+    const index = createFotosShareIndex({
+        issuer: certificate.issuer,
+        subject: certificate.subject,
+        chains: nextChains,
+    });
+    return {index, expectedCurrentHash};
 }
 
 async function storeAndPublishCertificate(
@@ -186,41 +351,91 @@ async function storeAndPublishCertificate(
         'certificate-sign',
         () => deps.signVersion(stored.hash, certificate.issuer),
     );
-    const {chain, chainIdHash} = await trace(
+    const chain = createFotosShareCertificateChain({
+        issuer: certificate.issuer,
+        subject: certificate.subject,
         scope,
-        'certificate-chain-access',
-        async () => {
-            const nextChain = createFotosShareCertificateChain({
-                issuer: certificate.issuer,
-                subject: certificate.subject,
-                scope,
-                certificate: stored.hash,
-                signature: signatureHash,
-            });
-            const nextChainIdHash = await deps.calculateIdHash({
-                $type$: nextChain.$type$,
-                id: nextChain.id,
-            });
-
-            // Retain this IdAccess after revocation and establish it before storing the
-            // chain version. The store event is the feed-forward checkpoint that makes
-            // an already-running CHUM session observe the complete cert+signature DAG.
-            await deps.setAccess([
-                {
-                    id: nextChainIdHash,
-                    person: [certificate.subject],
-                    hashGroup: [],
-                    mode: SET_ACCESS_MODE.ADD,
-                },
-            ]);
-            return {chain: nextChain, chainIdHash: nextChainIdHash};
-        },
-    );
+        certificate: stored.hash,
+        signature: signatureHash,
+    });
     const storedChain = await trace(
         scope,
         'certificate-chain-store',
         () => deps.storeVersioned(chain),
     );
+    const indexId = buildFotosShareIndexId(
+        String(certificate.issuer),
+        String(certificate.subject),
+    );
+    const indexIdHash = await deps.calculateIdHash({
+        $type$: 'FotosShareIndex',
+        id: indexId,
+    }) as SHA256IdHash<FotosShareIndex>;
+
+    const commitShareIndex = async (): Promise<StoredVersion<FotosShareIndex>> => {
+        let prepared = await trace(
+            scope,
+            'share-index-access',
+            async () => {
+                const candidate = await buildNextShareIndex(
+                    certificate,
+                    chain,
+                    storedChain.hash,
+                    indexIdHash,
+                    deps,
+                );
+                // Retain this IdAccess after revocation and establish it before storing the
+                // index version. The store event is the feed-forward checkpoint that makes
+                // an already-running CHUM session observe the complete index+chain+cert+signature DAG.
+                await deps.setAccess([
+                    {
+                        id: indexIdHash,
+                        person: [certificate.subject],
+                        hashGroup: [],
+                        mode: SET_ACCESS_MODE.ADD,
+                    },
+                ]);
+                return candidate;
+            },
+        );
+
+        return await trace(
+            scope,
+            'share-index-store',
+            async () => {
+                if (!deps.storeVersionedIfCurrentHash) {
+                    return await deps.storeVersioned(prepared.index);
+                }
+                for (let attempt = 0; attempt < MAX_SHARE_INDEX_COMMIT_ATTEMPTS; attempt += 1) {
+                    try {
+                        return await deps.storeVersionedIfCurrentHash(
+                            prepared.index,
+                            prepared.expectedCurrentHash,
+                        );
+                    } catch (error) {
+                        if (
+                            !isVersionedCurrentHashConflict(error)
+                            || attempt + 1 >= MAX_SHARE_INDEX_COMMIT_ATTEMPTS
+                        ) {
+                            throw error;
+                        }
+                        prepared = await buildNextShareIndex(
+                            certificate,
+                            chain,
+                            storedChain.hash,
+                            indexIdHash,
+                            deps,
+                        );
+                    }
+                }
+                throw new Error('Failed to commit FotosShareIndex after concurrent updates');
+            },
+        );
+    };
+
+    const storedIndex = deps.storeVersionedIfCurrentHash
+        ? await commitShareIndex()
+        : await serializeFallbackIndexUpdate(String(indexIdHash), commitShareIndex);
 
     return {
         personId: String(certificate.subject),
@@ -228,8 +443,10 @@ async function storeAndPublishCertificate(
         certificateIdHash: String(stored.idHash),
         certificateHash: String(stored.hash),
         signatureHash: String(signatureHash),
-        chainIdHash: String(chainIdHash),
+        chainIdHash: String(storedChain.idHash),
         chainHash: String(storedChain.hash),
+        indexIdHash: String(indexIdHash),
+        indexHash: String(storedIndex.hash),
     };
 }
 
@@ -251,13 +468,132 @@ export async function commitFotosShareScope(
 
 /** Grant one peer without replacing the existing direct recipients or groups. */
 export async function grantFotosShareScopeToPerson(
-    params: Pick<CommitFotosShareScopeParams, 'issuer' | 'scope' | 'entryHashes'> & {recipient: SHA256IdHash<Person>},
+    params: Pick<CommitFotosShareScopeParams, 'issuer' | 'scope' | 'entryHashes' | 'snapshotBlobPolicy'> & {recipient: SHA256IdHash<Person>},
     deps: FotosShareCertificateDeps,
 ): Promise<CommitFotosShareScopeResult> {
     return publishFotosShareScope({
         issuer: params.issuer, scope: params.scope, entryHashes: params.entryHashes,
         previousPersonIds: [], nextPersonIds: [params.recipient],
+        snapshotBlobPolicy: params.snapshotBlobPolicy,
     }, deps, runPublicationPhase, SET_ACCESS_MODE.ADD);
+}
+
+interface ThinVideoPreparation {
+    manifestEntryHashes: SHA256Hash<FotosEntry>[];
+    excludedBlobHashes: Set<string>;
+}
+
+/**
+ * Materialize thin snapshots for video entries whose `original`-role variants
+ * reference raw video BLOBs.
+ *
+ * Dropping the blob only from `FotosShareManifest.snapshotBlobs` is not enough
+ * because ONE's recursive object traversal follows `FotosShareManifest ->
+ * FotosEntry -> FotosMediaVariant -> BLOB` (and `ProvenanceObservation ->
+ * FotosAcquisitionClaim -> FotosMediaVariant -> BLOB`). Instead, thin shares
+ * materialize blob-free `FotosMediaVariant` and `FotosEntry` snapshots without
+ * advancing the sender's local version heads, so the stream stays identified by
+ * `contentHash` and poster metadata while raw video bytes are unreachable.
+ */
+async function prepareThinVideoShareEntries(
+    entryHashes: readonly SHA256Hash<FotosEntry>[],
+    deps: FotosShareCertificateDeps,
+): Promise<ThinVideoPreparation> {
+    if (!deps.loadSnapshotObject) {
+        throw new Error(
+            'snapshotBlobPolicy exclude-video-originals requires deps.loadSnapshotObject',
+        );
+    }
+    const manifestEntryHashes: SHA256Hash<FotosEntry>[] = [];
+    const excludedBlobHashes = new Set<string>();
+
+    for (const entryHash of entryHashes) {
+        const entry = await deps.loadSnapshotObject(entryHash) as FotosEntry | undefined;
+        if (!entry || typeof entry.mime !== 'string' || !entry.mime.startsWith('video/')) {
+            manifestEntryHashes.push(entryHash);
+            continue;
+        }
+
+        const excludedVariantHashes = new Set<string>();
+        const nextVariants = new Set<SHA256Hash<FotosMediaVariant>>();
+        let rewroteOriginalVariant = false;
+
+        for (const variantHash of entry.variants ?? []) {
+            const variant = await deps.loadSnapshotObject(
+                variantHash as SHA256Hash<FotosMediaVariant>,
+            ) as FotosMediaVariant | undefined;
+            if (variant?.role === 'original' && typeof variant.blob === 'string') {
+                if (!deps.materializeVersioned) {
+                    throw new Error(
+                        'snapshotBlobPolicy exclude-video-originals requires deps.materializeVersioned',
+                    );
+                }
+                excludedVariantHashes.add(String(variantHash));
+                excludedBlobHashes.add(String(variant.blob));
+                const {
+                    blob: _omittedBlob,
+                    $versionHash$: _omittedVariantVersionHash,
+                    ...thinVariant
+                } = variant;
+                const storedThinVariant = await deps.materializeVersioned(
+                    thinVariant as FotosMediaVariant,
+                );
+                nextVariants.add(storedThinVariant.hash);
+                rewroteOriginalVariant = true;
+            } else {
+                nextVariants.add(variantHash);
+            }
+        }
+
+        if (!rewroteOriginalVariant) {
+            manifestEntryHashes.push(entryHash);
+            continue;
+        }
+
+        let nextObservations: FotosEntry['acquisitionObservations'] | undefined;
+        if (entry.acquisitionObservations && entry.acquisitionObservations.size > 0) {
+            const retainedObservations = new Set<NonNullable<FotosEntry['acquisitionObservations']> extends Set<infer T> ? T : never>();
+            for (const observationHash of entry.acquisitionObservations) {
+                try {
+                    const observation = await deps.loadSnapshotObject(observationHash) as
+                        | {claim?: unknown}
+                        | undefined;
+                    const claim = typeof observation?.claim === 'string'
+                        ? await deps.loadSnapshotObject(observation.claim as SHA256Hash<any>) as
+                            | {variant?: unknown}
+                            | undefined
+                        : undefined;
+                    if (
+                        claim
+                        && typeof claim.variant === 'string'
+                        && !excludedVariantHashes.has(claim.variant)
+                    ) {
+                        retainedObservations.add(observationHash);
+                    }
+                } catch {
+                    // Fail closed: drop unreadable provenance so it cannot retain a path to excluded bytes.
+                }
+            }
+            if (retainedObservations.size > 0) {
+                nextObservations = retainedObservations;
+            }
+        }
+
+        const {
+            $versionHash$: _omittedEntryVersionHash,
+            acquisitionObservations: _omittedObservations,
+            ...entryBase
+        } = entry;
+        const thinEntry: FotosEntry = {
+            ...entryBase,
+            variants: nextVariants,
+            ...(nextObservations ? {acquisitionObservations: nextObservations} : {}),
+        };
+        const storedThinEntry = await deps.materializeVersioned!(thinEntry);
+        manifestEntryHashes.push(storedThinEntry.hash);
+    }
+
+    return {manifestEntryHashes, excludedBlobHashes};
 }
 
 async function publishFotosShareScope(
@@ -277,17 +613,23 @@ async function publishFotosShareScope(
         'scope-closure',
         async () => {
             const snapshotChildren: FotosShareSnapshotChild[] = [];
-            for (const entryHash of params.entryHashes) {
+            const prepared = params.snapshotBlobPolicy === 'exclude-video-originals'
+                ? await prepareThinVideoShareEntries(params.entryHashes, deps)
+                : {
+                    manifestEntryHashes: [...params.entryHashes],
+                    excludedBlobHashes: new Set<string>(),
+                };
+            for (const entryHash of prepared.manifestEntryHashes) {
                 const children = await deps.resolveEntryChildren(entryHash);
-                snapshotChildren.push(...children.map(child => ({
-                    type: child.type,
-                    hash: String(child.hash),
-                })));
+                for (const child of children) {
+                    if (child.type === 'blob' && prepared.excludedBlobHashes.has(String(child.hash))) continue;
+                    snapshotChildren.push({type: child.type, hash: String(child.hash)});
+                }
             }
             const nextManifest = createFotosShareManifest({
                 issuer: params.issuer,
                 scope: params.scope,
-                entries: params.entryHashes,
+                entries: prepared.manifestEntryHashes,
                 snapshotChildren,
             });
             const nextManifestIdHash = await deps.calculateIdHash({

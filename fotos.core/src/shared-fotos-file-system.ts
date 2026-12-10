@@ -7,12 +7,10 @@ import {getFotosEntryProjectionVersion, projectFotosEntryReferences, type FotosE
 import type {FotosEntry} from './recipes/FotosRecipes.js';
 export {FotosRecipes} from './recipes/FotosRecipes.js';
 
-/** Certificate lookup is recipient-scoped; never enumerate an entire photo library. */
-export const FotosShareReverseMaps = new Map<OneObjectTypeNames, Set<string>>([
-  ['FotosShareCertificateChain', new Set(['issuer', 'subject'])]
-]);
+/** Received shares walk deterministic FotosShareIndex DAG roots; no Fotos reverse maps are required. */
+export const FotosShareReverseMaps = new Map<OneObjectTypeNames, Set<string>>();
 /** Storage events that change received collection membership or its authorization. */
-export const FOTOS_SHARE_TYPES = ['FotosShareManifest', 'FotosShareCertificateChain', 'FotosShareCertificate'] as const;
+export const FOTOS_SHARE_TYPES = ['FotosShareManifest', 'FotosShareIndex', 'FotosShareCertificateChain', 'FotosShareCertificate'] as const;
 
 type Photo = {path: string; entry: FotosEntry; hash: string};
 type Tree = {directories: Set<string>; photos: Photo[]; version: string};

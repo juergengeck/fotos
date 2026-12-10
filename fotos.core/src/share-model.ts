@@ -4,6 +4,7 @@ import type {
     FotosEntry,
     FotosShareCertificate,
     FotosShareCertificateChain,
+    FotosShareIndex,
     FotosShareManifest,
     FotosShareScopeKind,
 } from './recipes/FotosRecipes.js';
@@ -65,6 +66,33 @@ export function buildFotosShareCertificateChainId(
         scope.kind,
         requireIdentityPart(scope.id, 'scope id'),
     ].join(':');
+}
+
+export function buildFotosShareIndexId(
+    issuer: string,
+    subject: string,
+): string {
+    return [
+        'fotos-share-index',
+        'v1',
+        requireIdentityPart(issuer, 'issuer'),
+        requireIdentityPart(subject, 'subject'),
+    ].join(':');
+}
+
+export function createFotosShareIndex(params: {
+    issuer: SHA256IdHash<Person>;
+    subject: SHA256IdHash<Person>;
+    chains: Iterable<SHA256Hash<FotosShareCertificateChain>>;
+}): FotosShareIndex {
+    return {
+        $type$: 'FotosShareIndex',
+        $version$: 'v1',
+        id: buildFotosShareIndexId(String(params.issuer), String(params.subject)),
+        issuer: params.issuer,
+        subject: params.subject,
+        chains: new Set(params.chains),
+    };
 }
 
 export function createFotosShareCertificateChain(params: {

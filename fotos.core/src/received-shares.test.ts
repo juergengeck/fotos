@@ -1,8 +1,13 @@
 import {describe, expect, it} from 'vitest';
-import {projectReceivedFotosShares, type ReceivedFotosShareProjectionDeps} from './received-shares.js';
+import {
+    listCertificateChainsFromShareIndexes,
+    projectReceivedFotosShares,
+    type ReceivedFotosShareProjectionDeps,
+} from './received-shares.js';
 import {
     createActiveFotosShareCertificate,
     createFotosShareCertificateChain,
+    createFotosShareIndex,
     createRevokedFotosShareCertificate,
 } from './share-model.js';
 
@@ -74,5 +79,62 @@ describe('projectReceivedFotosShares', () => {
             verified: true,
             revocationReason: 'Unshared by owner',
         });
+    });
+
+    it('walks per-(issuer, subject) FotosShareIndex roots without reverse maps and rejects spoofed indexes', async () => {
+        const OTHER_ISSUER = 'c'.repeat(64);
+        const SPOOFED_ISSUER = 'd'.repeat(64);
+        const indexes = new Map<string, ReturnType<typeof createFotosShareIndex> | null>([
+            [ISSUER, createFotosShareIndex({
+                issuer: ISSUER as any,
+                subject: SUBJECT as any,
+                chains: ['chain-1' as any, 'chain-2' as any],
+            })],
+            [OTHER_ISSUER, null],
+            [SPOOFED_ISSUER, {
+                ...createFotosShareIndex({
+                    issuer: ISSUER as any,
+                    subject: SUBJECT as any,
+                    chains: ['spoofed-chain' as any],
+                }),
+            }],
+            [SUBJECT, createFotosShareIndex({
+                issuer: SUBJECT as any,
+                subject: SUBJECT as any,
+                chains: ['self-chain' as any, 'chain-1' as any],
+            })],
+        ]);
+
+        const refs = await listCertificateChainsFromShareIndexes(SUBJECT, {
+            listKnownIssuers: async () => [ISSUER, OTHER_ISSUER, SPOOFED_ISSUER],
+            getShareIndex: async (issuer, subject) => {
+                expect(subject).toBe(SUBJECT);
+                return indexes.get(issuer) ?? null;
+            },
+        });
+
+        expect(refs.map(ref => ref.hash).sort()).toEqual(['chain-1', 'chain-2', 'self-chain']);
+    });
+
+    it('preserves pre-upgrade certificate chains on disk when an issuer has no FotosShareIndex', async () => {
+        const LEGACY_ISSUER = 'e'.repeat(64);
+        const refs = await listCertificateChainsFromShareIndexes(SUBJECT, {
+            listKnownIssuers: async () => [ISSUER, LEGACY_ISSUER],
+            getShareIndex: async issuer => (
+                issuer === ISSUER
+                    ? createFotosShareIndex({
+                        issuer: ISSUER as any,
+                        subject: SUBJECT as any,
+                        chains: ['indexed-chain' as any],
+                    })
+                    : null
+            ),
+            listLegacyCertificateChains: async subject => {
+                expect(subject).toBe(SUBJECT);
+                return ['legacy-chain-on-disk', 'indexed-chain'];
+            },
+        });
+
+        expect(refs.map(ref => ref.hash).sort()).toEqual(['indexed-chain', 'legacy-chain-on-disk']);
     });
 });

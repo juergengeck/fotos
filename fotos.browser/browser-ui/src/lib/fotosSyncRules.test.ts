@@ -8,6 +8,7 @@ import {
     canImportFotosManifest,
     canImportFotosShareCertificate,
     canImportFotosShareCertificateChain,
+    canImportFotosShareIndex,
     canImportFotosShareManifest,
     canImportFotosSharePinProof,
     canImportFotosMediaLocator,
@@ -249,6 +250,22 @@ describe('fotosSyncRules', () => {
             certificate: 'certificate-hash',
             signature: 'signature-hash',
         })).toBe(true);
+        expect(canImportFotosShareIndex(LOW_TRUST_CONTEXT, {
+            $type$: 'FotosShareIndex',
+            $version$: 'v1',
+            id: 'fotos-share-index:v1:issuer:anna',
+            issuer: 'issuer',
+            subject: 'anna',
+            chains: new Set(['chain-hash']),
+        })).toBe(true);
+        expect(canImportFotosShareIndex(LOW_TRUST_CONTEXT, {
+            $type$: 'FotosShareIndex',
+            $version$: 'v1',
+            id: 'fotos-share-index:v1:other:anna',
+            issuer: 'issuer',
+            subject: 'anna',
+            chains: new Set(['chain-hash']),
+        })).toBe(false);
         expect(canImportFotosShareCertificate(LOW_TRUST_CONTEXT, {
             $type$: 'FotosShareCertificate',
             $version$: 'v1',
@@ -269,6 +286,7 @@ describe('fotosSyncRules', () => {
         expect(fotosContentRules.has('FotosShareManifest')).toBe(true);
         expect(fotosContentRules.has('FotosShareCertificate')).toBe(true);
         expect(fotosContentRules.has('FotosShareCertificateChain')).toBe(true);
+        expect(fotosContentRules.has('FotosShareIndex')).toBe(true);
         expect(fotosContentRules.has('FotosMediaVariant')).toBe(true);
         expect(fotosContentRules.has('FotosMediaLocator')).toBe(true);
         expect(fotosContentRules.has('FotosAuthenticityAttestation')).toBe(true);

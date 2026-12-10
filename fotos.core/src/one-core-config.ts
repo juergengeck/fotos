@@ -6,11 +6,9 @@ type ReverseMapDefinitions<Kind extends string = string> = Iterable<readonly [Ki
 type SyncRule = typeof fotosContentRules extends ReadonlyMap<string, infer Rule> ? Rule : never;
 
 const fotosRecipeNames = new Set<string>(FotosRecipes.map(recipe => recipe.name));
-const fotosReverseMaps = new Map<string, Set<string>>([
-    ['FotosShareCertificate', new Set(['subject', 'issuer'])],
-    ['FotosShareCertificateChain', new Set(['subject', 'issuer'])],
-    ['FotosSharePinProof', new Set(['sender', 'prover'])],
-]);
+// Fotos walks deterministic DAG roots (FotosManifest, FotosShareIndex,
+// FotosShareManifest, FotosSharePinProof) rather than reverse maps.
+const fotosReverseMaps = new Map<string, Set<string>>();
 
 export function mergeReverseMapDefinitions<Kind extends string>(...definitions: ReverseMapDefinitions<Kind>[]): Map<Kind, Set<string>> {
     const merged = new Map<Kind, Set<string>>();

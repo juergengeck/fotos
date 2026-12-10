@@ -58,7 +58,8 @@ describe('commitFotosShareScope', () => {
             {object: 'current-manifest-hash', person: [], hashGroup: [], mode: SET_ACCESS_MODE.REPLACE},
         ]);
         expect(calls.indexOf('sign-certificate')).toBeLessThan(calls.indexOf('store:FotosShareCertificateChain:manifest'));
-        expect(calls.indexOf('store:FotosShareCertificateChain:manifest')).toBeLessThan(calls.lastIndexOf('publish-certificate'));
+        expect(calls.indexOf('store:FotosShareCertificateChain:manifest')).toBeLessThan(calls.indexOf('store:FotosShareIndex:manifest'));
+        expect(calls.indexOf('store:FotosShareIndex:manifest')).toBeLessThan(calls.lastIndexOf('publish-certificate'));
     });
 
     it('grants the scope identity and retires legacy exact snapshot access', async () => {
@@ -89,8 +90,9 @@ describe('commitFotosShareScope', () => {
         expect(calls).toEqual([
             'store:FotosShareCertificate:revoked',
             'sign-certificate',
-            'publish-certificate',
             'store:FotosShareCertificateChain:manifest',
+            'publish-certificate',
+            'store:FotosShareIndex:manifest',
             'replace-scope-access',
         ]);
         expect(storeVersioned.mock.calls[0]?.[0]).toMatchObject({
@@ -108,6 +110,7 @@ describe('commitFotosShareScope', () => {
                 personId: 'anna',
                 status: 'revoked',
                 chainHash: 'hash:FotosShareCertificateChain:manifest',
+                indexHash: 'hash:FotosShareIndex:manifest',
             }),
         ]);
         expect(getFotosShareTraceSpans().map(span => span.phase)).toEqual([
@@ -116,8 +119,9 @@ describe('commitFotosShareScope', () => {
             'certificate-status-check',
             'certificate-store',
             'certificate-sign',
-            'certificate-chain-access',
             'certificate-chain-store',
+            'share-index-access',
+            'share-index-store',
             'manifest-access-replace',
             'manifest-store',
         ]);
@@ -163,7 +167,9 @@ describe('commitFotosShareScope', () => {
                 ? 'certificate-id'
                 : object.$type$ === 'FotosShareCertificateChain'
                     ? 'chain-id'
-                    : 'manifest-id'
+                    : object.$type$ === 'FotosShareIndex'
+                        ? 'index-id'
+                        : 'manifest-id'
         ));
         (deps.getByIdHash as ReturnType<typeof vi.fn>).mockImplementation(async (idHash: string) => (
             idHash === 'certificate-id'
@@ -185,17 +191,28 @@ describe('commitFotosShareScope', () => {
                         hash: 'active-chain-hash',
                         idHash,
                     }
-                : {
-                    obj: {
-                        $type$: 'FotosShareManifest',
-                        entries: new Set(['entry-a']),
-                        snapshotObjects: new Set(['entry-a']),
-                        snapshotIds: new Set(['issuer']),
-                        snapshotOrder: ['object:entry-a', 'id:issuer'],
-                    },
-                    hash: 'current-manifest-hash',
-                    idHash,
-                }
+                    : idHash === 'index-id'
+                        ? {
+                            obj: {
+                                $type$: 'FotosShareIndex',
+                                issuer: 'issuer',
+                                subject: 'anna',
+                                chains: new Set(['active-chain-hash']),
+                            },
+                            hash: 'active-index-hash',
+                            idHash,
+                        }
+                        : {
+                            obj: {
+                                $type$: 'FotosShareManifest',
+                                entries: new Set(['entry-a']),
+                                snapshotObjects: new Set(['entry-a']),
+                                snapshotIds: new Set(['issuer']),
+                                snapshotOrder: ['object:entry-a', 'id:issuer'],
+                            },
+                            hash: 'current-manifest-hash',
+                            idHash,
+                        }
         ));
 
         const result = await commitFotosShareScope({
@@ -211,14 +228,16 @@ describe('commitFotosShareScope', () => {
         expect(setAccess).toHaveBeenCalledTimes(1);
     });
 
-    it('publishes a chain-backed version when reload migration finds only a legacy certificate', async () => {
+    it('publishes an index-backed version when reload migration finds only a legacy certificate', async () => {
         const {deps, storeVersioned} = makeDeps();
         (deps.calculateIdHash as ReturnType<typeof vi.fn>).mockImplementation(async (object: any) => (
             object.$type$ === 'FotosShareCertificate'
                 ? 'certificate-id'
                 : object.$type$ === 'FotosShareCertificateChain'
                     ? 'chain-id'
-                    : 'manifest-id'
+                    : object.$type$ === 'FotosShareIndex'
+                        ? 'index-id'
+                        : 'manifest-id'
         ));
         (deps.getByIdHash as ReturnType<typeof vi.fn>).mockImplementation(async (idHash: string) => {
             if (idHash === 'certificate-id') {
@@ -228,7 +247,7 @@ describe('commitFotosShareScope', () => {
                     idHash,
                 };
             }
-            if (idHash === 'chain-id') throw new Error('File not found');
+            if (idHash === 'chain-id' || idHash === 'index-id') throw new Error('File not found');
             return {
                 obj: {
                     $type$: 'FotosShareManifest',
@@ -256,6 +275,7 @@ describe('commitFotosShareScope', () => {
         expect(storeVersioned.mock.calls.map(call => call[0].$type$)).toEqual([
             'FotosShareCertificate',
             'FotosShareCertificateChain',
+            'FotosShareIndex',
         ]);
     });
 

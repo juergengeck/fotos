@@ -1,15 +1,20 @@
 import type {Person} from '@refinio/one.core/lib/recipes.js';
 import {getAllEntries} from '@refinio/one.core/lib/reverse-map-query.js';
 import {getObjectWithType} from '@refinio/one.core/lib/storage-unversioned-objects.js';
-import {getObjectByIdHash} from '@refinio/one.core/lib/storage-versioned-objects.js';
+import {
+    getObjectByIdHash,
+    isMissingVersionHeadError,
+} from '@refinio/one.core/lib/storage-versioned-objects.js';
 import {calculateIdHashOfObj} from '@refinio/one.core/lib/util/object.js';
 import type {SHA256Hash, SHA256IdHash} from '@refinio/one.core/lib/util/type-checks.js';
 import {
     buildFotosShareCertificateId,
     buildFotosShareCertificateChainId,
+    buildFotosShareIndexId,
     buildFotosShareManifestId,
     type FotosShareCertificate,
     type FotosShareCertificateChain,
+    type FotosShareIndex,
     type FotosShareManifest,
     type FotosShareScope,
     type FotosEntry,
@@ -48,18 +53,159 @@ export interface ReceivedFotosShareProjectionDeps {
     getCertificateSignature(hash: string): Promise<unknown>;
 }
 
-const defaultDeps: ReceivedFotosShareProjectionDeps = {
-    getEntry: hash => getObjectWithType(hash, 'FotosEntry') as Promise<FotosEntry>,
-    listLatestCertificateChains: async subject => (
-        await getAllEntries(
+export interface ShareIndexWalkDeps {
+    listKnownIssuers(subject: string): Promise<readonly string[]>;
+    getShareIndex(issuer: string, subject: string): Promise<FotosShareIndex | null>;
+    /**
+     * Fallback lookup for pre-upgrade signed FotosShareCertificateChain objects
+     * already stored on disk before FotosShareIndex existed.
+     */
+    listLegacyCertificateChains?(subject: string): Promise<readonly string[]>;
+}
+
+function isMissingStorageObject(error: unknown): boolean {
+    if (isMissingVersionHeadError(error)) return true;
+    const candidate = error as {name?: string; code?: string} | null;
+    return candidate?.name === 'FileNotFoundError' || candidate?.code === 'SB-READ2';
+}
+
+async function readKnownIssuersFromLeute(subject: string): Promise<string[]> {
+    const issuers = new Set<string>();
+    const normalizedSubject = subject.trim();
+    if (normalizedSubject) issuers.add(normalizedSubject);
+
+    const leuteIdHash = await calculateIdHashOfObj({
+        $type$: 'Leute',
+        appId: 'one.leute',
+    } as any);
+    let leute: {me?: unknown; other?: unknown[]} | undefined;
+    try {
+        leute = (await getObjectByIdHash(leuteIdHash as any)).obj as {
+            me?: unknown;
+            other?: unknown[];
+        };
+    } catch (error) {
+        if (isMissingStorageObject(error)) return Array.from(issuers);
+        throw error;
+    }
+
+    const someoneIds = new Set<string>();
+    if (typeof leute?.me === 'string' && leute.me) someoneIds.add(leute.me);
+    for (const otherId of Array.isArray(leute?.other) ? leute.other : []) {
+        if (typeof otherId === 'string' && otherId) someoneIds.add(otherId);
+    }
+
+    await Promise.all(Array.from(someoneIds, async someoneId => {
+        try {
+            const someone = (await getObjectByIdHash(someoneId as any)).obj as {
+                identities?: Map<unknown, unknown>;
+            };
+            if (someone?.identities instanceof Map) {
+                for (const personId of someone.identities.keys()) {
+                    if (typeof personId === 'string' && personId.trim()) {
+                        issuers.add(personId.trim());
+                    }
+                }
+            }
+        } catch (error) {
+            if (!isMissingStorageObject(error)) throw error;
+        }
+    }));
+
+    return Array.from(issuers);
+}
+
+async function readShareIndex(
+    issuer: string,
+    subject: string,
+): Promise<FotosShareIndex | null> {
+    const id = buildFotosShareIndexId(issuer, subject);
+    const idHash = await calculateIdHashOfObj({$type$: 'FotosShareIndex', id});
+    try {
+        return (await getObjectByIdHash(idHash as SHA256IdHash<FotosShareIndex>)).obj;
+    } catch (error) {
+        if (isMissingStorageObject(error)) return null;
+        throw error;
+    }
+}
+
+async function readLegacyCertificateChains(subject: string): Promise<string[]> {
+    if (!/^[a-f0-9]{64}$/i.test(subject)) return [];
+    try {
+        const entries = await getAllEntries(
             subject as SHA256IdHash<Person>,
             'FotosShareCertificateChain',
-        ) as Array<SHA256Hash<FotosShareCertificateChain>>
-    ).map(hash => ({
-        hash: String(hash),
-        idHash: String(hash),
+        ) as Array<SHA256Hash<FotosShareCertificateChain>>;
+        return entries.map(String);
+    } catch (error) {
+        if (isMissingStorageObject(error)) return [];
+        throw error;
+    }
+}
+
+const defaultShareIndexWalkDeps: ShareIndexWalkDeps = {
+    listKnownIssuers: readKnownIssuersFromLeute,
+    getShareIndex: readShareIndex,
+    listLegacyCertificateChains: readLegacyCertificateChains,
+};
+
+/**
+ * Discover received FotosShareCertificateChain references by walking the local
+ * Leute -> Someone -> Person DAG and resolving each peer's deterministic
+ * FotosShareIndex(issuer, subject) root, supplemented by any pre-upgrade signed
+ * chains still indexed on disk so upgrading a receiver never hides existing shares.
+ */
+export async function listCertificateChainsFromShareIndexes(
+    subject: string,
+    deps: ShareIndexWalkDeps = defaultShareIndexWalkDeps,
+): Promise<LatestCertificateReference[]> {
+    const normalizedSubject = subject.trim();
+    if (!normalizedSubject) return [];
+
+    const issuers = new Set<string>(
+        (await deps.listKnownIssuers(normalizedSubject))
+            .map(issuer => issuer.trim())
+            .filter(Boolean),
+    );
+    issuers.add(normalizedSubject);
+
+    const seenChainHashes = new Set<string>();
+    const [, legacyChainHashes] = await Promise.all([
+        Promise.all(Array.from(issuers, async issuer => {
+            const index = await deps.getShareIndex(issuer, normalizedSubject);
+            if (!index) return;
+            if (
+                index.$type$ !== 'FotosShareIndex'
+                || index.$version$ !== 'v1'
+                || String(index.issuer) !== issuer
+                || String(index.subject) !== normalizedSubject
+                || index.id !== buildFotosShareIndexId(issuer, normalizedSubject)
+                || !(index.chains instanceof Set)
+            ) return;
+            for (const chainHash of index.chains) {
+                const normalizedHash = String(chainHash).trim();
+                if (normalizedHash) seenChainHashes.add(normalizedHash);
+            }
+        })),
+        deps.listLegacyCertificateChains
+            ? deps.listLegacyCertificateChains(normalizedSubject)
+            : Promise.resolve([] as readonly string[]),
+    ]);
+    for (const chainHash of legacyChainHashes) {
+        const normalizedHash = String(chainHash).trim();
+        if (normalizedHash) seenChainHashes.add(normalizedHash);
+    }
+
+    return Array.from(seenChainHashes, hash => ({
+        hash,
+        idHash: hash,
         timestamp: 0,
-    })),
+    }));
+}
+
+const defaultDeps: ReceivedFotosShareProjectionDeps = {
+    getEntry: hash => getObjectWithType(hash, 'FotosEntry') as Promise<FotosEntry>,
+    listLatestCertificateChains: subject => listCertificateChainsFromShareIndexes(subject),
     getCertificateChain: async hash => (
         await getObjectWithType(hash as SHA256Hash<FotosShareCertificateChain>)
     ) as FotosShareCertificateChain,
@@ -108,8 +254,9 @@ function invalidScope(
 
 /**
  * Project the current certificate version for every fotos scope addressed to one
- * recipient. Reverse-map lookup returns only the current version for each stable
- * certificate ID, so a late older active version cannot cross a newer revocation.
+ * recipient by walking each known issuer's deterministic FotosShareIndex root.
+ * Grouping by stable certificate ID and verifying newest candidates first
+ * ensures a late older active version cannot cross a newer revocation.
  */
 export async function projectReceivedFotosShares(
     subject: string,

@@ -14,6 +14,7 @@ export interface PendingGalleryInvite {
     pin: string;
     attempts: number;
     remotePersonId: string | null;
+    lastCheckedProofHash?: string;
 }
 
 export interface FotosSharePinProofDeps {
