@@ -16,4 +16,7 @@ if (!existsSync(apk)) throw new Error('Build the APK first with pnpm build:apk')
 run(['connect', device]);
 run(['-s', device, 'get-state']);
 run(['-s', device, 'install', '-r', apk]);
+// Fire OS 8 auto-denies the runtime RECORD_AUDIO prompt on Fire TV Sticks that
+// omit android.hardware.microphone; grant it explicitly for provisioned builds.
+run(['-s', device, 'shell', 'pm', 'grant', 'one.fotos.fire', 'android.permission.RECORD_AUDIO']);
 run(['-s', device, 'shell', 'am', 'start', '-W', '-n', 'one.fotos.fire/.MainActivity']);

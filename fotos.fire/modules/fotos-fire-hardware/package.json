@@ -1,0 +1,6 @@
+{
+  "name": "fotos-fire-hardware",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fire TV native hardware bridge for USB storage discovery, thumbnail generation, and push-to-talk voice capture/playback"
+}
