@@ -22,6 +22,7 @@ import { AllRecipes as TrustCoreRecipes, AllReverseMaps as TrustCoreReverseMaps 
 import { PersonalTrustRecipes, PersonalTrustReverseMaps } from '@refinio/trust.me/recipes';
 import {createFotosOneCoreConfig} from '@refinio/fotos.core/one-core-config';
 import { DeviceCoreRecipes, DeviceCoreReverseMaps } from '@refinio/device.core/recipes/index.js';
+import { RuntimeSupplyDemandRecipes } from '@refinio/matching.core';
 import { SettingsRecipes } from '@refinio/settings.core/recipes/index.js';
 import { SourceCoreRecipes, SourceCoreReverseMaps } from '@refinio/source.core/recipes';
 
@@ -42,6 +43,7 @@ export function getFotosRuntimeRecipeConfig() {
         { name: 'trust.api', recipes: TrustApiRecipes },
         { name: 'trust.me', recipes: PersonalTrustRecipes },
         { name: 'device.core', recipes: DeviceCoreRecipes },
+        { name: 'matching.core/runtime', recipes: RuntimeSupplyDemandRecipes },
         { name: 'settings.core', recipes: SettingsRecipes },
         { name: 'source.core', recipes: SourceCoreRecipes },
     ];

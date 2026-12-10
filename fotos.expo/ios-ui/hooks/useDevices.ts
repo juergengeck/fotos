@@ -23,6 +23,9 @@ export interface DiscoveredDevice {
   address: string;
   port: number;
   pubKey: string;
+  platform?: string;
+  deviceType?: string;
+  personId?: string;
   transports: string[];
   discoveredAt: number;
   lastSeen: number;
@@ -62,6 +65,9 @@ function peerIdentityToDevice(peer: PeerIdentity): DiscoveredDevice {
     address: host || peer.address,
     port,
     pubKey: peer.publicKey,
+    ...(peer.platform ? { platform: peer.platform } : {}),
+    ...(peer.deviceType ? { deviceType: peer.deviceType } : {}),
+    ...(peer.personId ? { personId: String(peer.personId) } : {}),
     transports: peer.capabilities,
     discoveredAt: peer.discoveredAt,
     lastSeen: peer.lastSeenAt,

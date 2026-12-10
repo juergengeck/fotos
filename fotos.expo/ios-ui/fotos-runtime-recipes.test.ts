@@ -7,13 +7,13 @@ describe('Fotos runtime storage schema', () => {
         const names = recipes.map(recipe => recipe.name);
         expect(new Set(names).size).toBe(names.length);
         for (const name of ['FotosEntry', 'FotosManifest', 'FotosMediaVariant', 'FotosMediaLocator',
-            'FotosShareCertificateChain', 'WriterPolicy', 'Assembly', 'Task', 'InstanceRound',
+            'FotosShareIndex', 'FotosShareCertificateChain', 'WriterPolicy', 'Assembly', 'Task', 'InstanceRound',
             'Plan', 'ChatTrieEntry', 'Device', 'TargetModuleSettings',
             'Source', 'SourceEntry', 'SourceRun', 'Book',
             'DimensionState', 'DimensionStateReference', 'PhoneBookProjectionRegistry']) {
             expect(names).toContain(name);
         }
-        expect(reverseMaps.has('FotosShareCertificateChain')).toBe(true);
+        expect(reverseMaps.has('FotosShareCertificateChain')).toBe(false);
         expect(reverseMaps.get('SourceEntry')?.has('sourceId')).toBe(true);
     });
 });

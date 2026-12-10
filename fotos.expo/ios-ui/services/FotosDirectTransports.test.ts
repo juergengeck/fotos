@@ -93,4 +93,44 @@ describe('Fotos direct transport lifecycle', () => {
         expect(fakes.webRTCStop).toHaveBeenCalledExactlyOnceWith();
         expect(fakes.webRTCDial.stop).toHaveBeenCalledExactlyOnceWith();
     });
+
+    it('defers WebRTC global registration until prepareWebRTC() when requested', async () => {
+        const {params} = fixture();
+        const direct = await createFotosDirectTransports({...params, deferWebRTCRegistration: true});
+        expect(fakes.registerGlobals).not.toHaveBeenCalled();
+        await direct.prepareWebRTC();
+        expect(fakes.registerGlobals).toHaveBeenCalledTimes(1);
+        await direct.prepareWebRTC();
+        expect(fakes.registerGlobals).toHaveBeenCalledTimes(1);
+        await direct.stop();
+    });
+
+    it('defers UDP binding and transport wiring until prepareTransport() when requested', async () => {
+        const {params, connection} = fixture();
+        const direct = await createFotosDirectTransports({
+            ...params,
+            deferWebRTCRegistration: true,
+            deferTransportInit: true,
+        });
+        expect(fakes.manager.initialize).not.toHaveBeenCalled();
+        expect(connection.setQuicVCConnectFn).not.toHaveBeenCalled();
+        expect(connection.setTransportMatcher).not.toHaveBeenCalled();
+        expect(fakes.registerGlobals).not.toHaveBeenCalled();
+        expect(() => direct.start({})).toThrow('prepared');
+
+        await direct.prepareTransport();
+        expect(fakes.manager.initialize).toHaveBeenCalledTimes(1);
+        expect(connection.setQuicVCConnectFn).toHaveBeenCalledWith(fakes.quicConnect);
+        expect(connection.setTransportMatcher).toHaveBeenCalledTimes(1);
+        expect(direct.localPublicKeyHex).toBe('0102');
+
+        // Idempotent second call
+        await direct.prepareTransport();
+        expect(fakes.manager.initialize).toHaveBeenCalledTimes(1);
+
+        direct.start({});
+        expect(fakes.manager.setTrustVerifier).toHaveBeenCalledTimes(1);
+        expect(fakes.webRTCStart).toHaveBeenCalledTimes(1);
+        await direct.stop();
+    });
 });

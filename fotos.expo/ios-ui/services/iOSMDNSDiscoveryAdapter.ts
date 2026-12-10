@@ -64,7 +64,10 @@ export interface iOSMDNSConfig {
 
 export class iOSMDNSDiscoveryAdapter implements LocalDiscoveryProvider {
     private zeroconf: Zeroconf | null = null;
-    private config: iOSMDNSConfig;
+    private config: iOSMDNSConfig | null;
+    private configLoader: (() => Promise<iOSMDNSConfig>) | null;
+    private configPromise: Promise<iOSMDNSConfig> | null = null;
+    private pendingDisplayName: string | null = null;
     private peers = new Map<string, LocalPeerInfo & { serviceName: string }>();
     private discoveredCallbacks: ((peer: LocalPeerInfo) => void)[] = [];
     private updatedCallbacks: ((peer: LocalPeerInfo) => void)[] = [];
@@ -75,8 +78,39 @@ export class iOSMDNSDiscoveryAdapter implements LocalDiscoveryProvider {
     private wasListening = false;
     private publishedServiceName: string | null = null;
 
-    constructor(config: iOSMDNSConfig) {
-        this.config = config;
+    constructor(config: iOSMDNSConfig | (() => Promise<iOSMDNSConfig>)) {
+        if (typeof config === 'function') {
+            this.config = null;
+            this.configLoader = config;
+        } else {
+            this.config = config;
+            this.configLoader = null;
+        }
+    }
+
+    private async resolveConfig(): Promise<iOSMDNSConfig> {
+        if (this.config) {
+            return this.config;
+        }
+        if (!this.configLoader) {
+            throw new Error('[iOSMDNS] Missing mDNS configuration');
+        }
+        if (!this.configPromise) {
+            this.configPromise = this.configLoader()
+                .then(loaded => {
+                    const resolved = this.pendingDisplayName
+                        ? { ...loaded, displayName: this.pendingDisplayName }
+                        : loaded;
+                    this.config = resolved;
+                    this.pendingDisplayName = null;
+                    return resolved;
+                })
+                .catch(error => {
+                    this.configPromise = null;
+                    throw error;
+                });
+        }
+        return this.configPromise;
     }
 
     async initialize(): Promise<void> {
@@ -148,34 +182,37 @@ export class iOSMDNSDiscoveryAdapter implements LocalDiscoveryProvider {
             throw new Error('[iOSMDNS] Cannot start before initialize() completes');
         }
 
-        const port = this.config.quicvcPort ?? DEFAULT_PORT;
+        const config = await this.resolveConfig();
+        if (this.listening || !this.zeroconf) return;
+
+        const port = config.quicvcPort ?? DEFAULT_PORT;
 
         // Match connection.core's Node mDNS adapter: stable instance name,
         // human display name in TXT.
-        this.publishedServiceName = this.config.deviceId.substring(0, 16);
+        this.publishedServiceName = config.deviceId.substring(0, 16);
 
         const txt: Record<string, string> = {
-            pubkey: this.config.pubKey,
-            deviceId: this.config.deviceId,
-            name: this.config.displayName,
-            deviceType: this.config.deviceType,
+            pubkey: config.pubKey,
+            deviceId: config.deviceId,
+            name: config.displayName,
+            deviceType: config.deviceType,
             platform: 'one',
             capabilities: serializeDiscoveryCapabilities(
-                normalizeAdvertisedCapabilities(this.config.capabilities, {
-                    webPort: this.config.webPort,
+                normalizeAdvertisedCapabilities(config.capabilities, {
+                    webPort: config.webPort,
                 }),
             ),
         };
-        if (this.config.personId) {
-            txt.personId = this.config.personId;
+        if (config.personId) {
+            txt.personId = config.personId;
         }
-        if (this.config.email) {
-            txt.email = this.config.email;
+        if (config.email) {
+            txt.email = config.email;
         }
-        if (this.config.webPort) {
-            txt.webPort = String(this.config.webPort);
+        if (config.webPort) {
+            txt.webPort = String(config.webPort);
         }
-        Object.assign(txt, domainClaimSuppliesToTxtRecord(this.config.domainClaimSupplies));
+        Object.assign(txt, domainClaimSuppliesToTxtRecord(config.domainClaimSupplies));
 
         console.log('[iOSMDNS] Publishing service:', this.publishedServiceName, 'port:', port);
         this.zeroconf.publishService(
@@ -275,7 +312,7 @@ export class iOSMDNSDiscoveryAdapter implements LocalDiscoveryProvider {
         }
 
         // Filter out our own device
-        if (deviceId === this.config.deviceId) {
+        if (this.config && deviceId === this.config.deviceId) {
             return;
         }
 
@@ -319,15 +356,35 @@ export class iOSMDNSDiscoveryAdapter implements LocalDiscoveryProvider {
         const serviceName = typeof service.name === 'string' ? service.name : deviceId.substring(0, 16);
 
         if (existing) {
+            const nextAddress = `${ipv4}:${port}`;
+            const nextEmail = getTxtString(txt, 'email');
+            const nextPersonId = getTxtString(txt, 'personId');
+            const nextDeviceType = getTxtString(txt, 'deviceType');
+            const nextDomainClaimSupplies = domainClaimSupplies.length > 0 ? domainClaimSupplies : undefined;
+            const changed =
+                existing.address !== nextAddress
+                || existing.name !== displayName
+                || existing.publicKey !== publicKey
+                || existing.email !== nextEmail
+                || existing.personId !== nextPersonId
+                || existing.deviceType !== nextDeviceType
+                || existing.serviceName !== serviceName
+                || existing.capabilities.length !== capabilities.length
+                || existing.capabilities.some((cap, idx) => cap !== capabilities[idx])
+                || JSON.stringify(existing.domainClaimSupplies ?? null) !== JSON.stringify(nextDomainClaimSupplies ?? null);
+
             existing.lastSeenAt = now;
-            existing.address = `${ipv4}:${port}`;
+            if (!changed) {
+                return;
+            }
+            existing.address = nextAddress;
             existing.name = displayName;
             existing.publicKey = publicKey;
-            existing.email = getTxtString(txt, 'email');
-            existing.personId = getTxtString(txt, 'personId');
-            existing.deviceType = getTxtString(txt, 'deviceType');
+            existing.email = nextEmail;
+            existing.personId = nextPersonId;
+            existing.deviceType = nextDeviceType;
             existing.capabilities = capabilities;
-            existing.domainClaimSupplies = domainClaimSupplies.length > 0 ? domainClaimSupplies : undefined;
+            existing.domainClaimSupplies = nextDomainClaimSupplies;
             existing.serviceName = serviceName;
             this.emitPeerUpdated(existing);
             return;
@@ -403,6 +460,10 @@ export class iOSMDNSDiscoveryAdapter implements LocalDiscoveryProvider {
         const displayName = newName.trim();
         if (!displayName) {
             throw new Error('[iOSMDNS] Display name must not be empty');
+        }
+        if (!this.config) {
+            this.pendingDisplayName = displayName;
+            return;
         }
         if (this.config.displayName === displayName) {
             return;

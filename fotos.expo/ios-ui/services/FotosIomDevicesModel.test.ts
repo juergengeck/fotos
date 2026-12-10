@@ -74,4 +74,43 @@ describe('FotosIomDevicesModel', () => {
     expect(isIomDeviceExpanded(devices[0], {})).toBe(true);
     expect(isIomDeviceExpanded(devices[1], {})).toBe(false);
   });
+
+  it('separates network transports from supplied plan services and resolves supplied device context', () => {
+    const devices = buildIomDeviceList(
+      [
+        makeDevice({
+          deviceId: 'dev-server',
+          name: 'Instance b554958d',
+          platform: 'headless',
+          instanceIds: ['b554958d'],
+          transports: ['commserver-relay', 'webrtc'],
+        }),
+      ],
+      [
+        makeInstance({
+          instanceId: 'b554958d',
+          name: 'gecko-spark',
+          platform: 'headless',
+          status: 'online',
+          lastSeen: 6000,
+          capabilities: ['AIAssistantPlan', 'ChatPlan', 'ConnectionPlan', 'MemoryPlan'],
+          ...({
+            os: 'Ubuntu 24.04 (Linux)',
+            deviceModel: 'DGX Spark',
+            app: 'VGER Headless',
+            transports: ['webrtc', 'commserver-relay'],
+          } as any),
+        }),
+      ],
+      null,
+    );
+
+    expect(devices).toHaveLength(1);
+    expect(devices[0].name).toBe('gecko-spark');
+    expect(devices[0].os).toBe('Ubuntu 24.04 (Linux)');
+    expect(devices[0].deviceModel).toBe('DGX Spark');
+    expect(devices[0].app).toBe('VGER Headless');
+    expect(devices[0].transports).toEqual(['commserver-relay', 'webrtc']);
+    expect(devices[0].services).toEqual(['AIAssistantPlan', 'ChatPlan', 'ConnectionPlan', 'MemoryPlan']);
+  });
 });

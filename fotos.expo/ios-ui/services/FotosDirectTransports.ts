@@ -24,24 +24,54 @@ export async function createFotosDirectTransports(params: {
     instanceId: SHA256IdHash<Instance>;
     commServerUrl: string;
     assertCurrent: () => void;
+    /** Defer importing react-native-webrtc and initializing its native audio/voice engine until prepareWebRTC() runs. */
+    deferWebRTCRegistration?: boolean;
+    /** Defer keychain reads, UDP socket bind, and transport matcher wiring until prepareTransport() runs. */
+    deferTransportInit?: boolean;
 }) {
-    const {connection, ownerId, instanceId, commServerUrl, assertCurrent} = params;
-    const cryptoApi = await createCryptoApiFromDefaultKeys(instanceId);
-    const {registerGlobals} = await import('react-native-webrtc');
-    assertCurrent();
-    registerGlobals();
+    const {
+        connection,
+        ownerId,
+        instanceId,
+        commServerUrl,
+        assertCurrent,
+        deferWebRTCRegistration = false,
+        deferTransportInit = false,
+    } = params;
+    let webRTCRegistered = false;
+    let webRTCRegistrationPromise: Promise<void> | undefined;
+    const prepareWebRTC = async (): Promise<void> => {
+        if (webRTCRegistered) return;
+        webRTCRegistrationPromise ??= (async () => {
+            const {registerGlobals} = await import('react-native-webrtc');
+            assertCurrent();
+            registerGlobals();
+            webRTCRegistered = true;
+        })().catch(error => {
+            webRTCRegistrationPromise = undefined;
+            throw error;
+        });
+        await webRTCRegistrationPromise;
+    };
 
-    const localPublicKeyHex = uint8arrayToHexString(cryptoApi.publicEncryptionKey);
     const manager = QuicVCConnectionManager.createIsolated(ownerId);
-    const udp = await createExpoQuicVCTransport(FOTOS_QUICVC_PORT);
+    let udp: Awaited<ReturnType<typeof createExpoQuicVCTransport>> | undefined;
+    let boundPort = FOTOS_QUICVC_PORT;
+    let localPublicKeyHex = '';
+    let matcher: ReturnType<typeof createDiscoveryTransportMatcher> | undefined;
     let webRTCConnect: ReturnType<typeof createWebRTCConnectFn> | undefined;
     let webRTCListener: ManagedWebRTCDirectTransport | undefined;
+    let transportPrepared = false;
+    let transportPreparePromise: Promise<void> | undefined;
     let stopping: Promise<void> | undefined;
     const assertActive = () => {
         if (stopping) throw new Error('Fotos direct transports are closed');
         assertCurrent();
     };
     const stop = () => stopping ??= (async () => {
+        if (transportPreparePromise) {
+            await transportPreparePromise.catch(() => {});
+        }
         const results = await Promise.allSettled([
             Promise.resolve().then(() => webRTCConnect?.stop()),
             Promise.resolve().then(() => webRTCListener?.stop()),
@@ -49,51 +79,101 @@ export async function createFotosDirectTransports(params: {
         ]);
         manager.clearTransport();
         const errors = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
-        try { await udp.close(); } catch (error) { errors.push(error); }
+        const activeUdp = udp;
+        udp = undefined;
+        if (activeUdp) {
+            try { await activeUdp.close(); } catch (error) { errors.push(error); }
+        }
         if (errors.length) throw new AggregateError(errors, 'Fotos direct transport shutdown failed');
     })();
 
-    try {
+    const prepareTransport = async (): Promise<void> => {
+        if (transportPrepared) return;
         assertActive();
-        manager.setSignCallback(async bytes => {
+        transportPreparePromise ??= (async () => {
+            const cryptoApi = await createCryptoApiFromDefaultKeys(instanceId);
             assertActive();
-            return cryptoApi.sign(bytes);
-        });
-        await manager.initialize(udp.transport, {id: instanceId, credentialSubject: {
-            id: instanceId, personId: ownerId, publicKeyHex: localPublicKeyHex,
-            publicSignKey: uint8arrayToHexString(cryptoApi.publicSignKey), signAlgorithm: 'ed25519',
-        }});
-        const webRTCOptions = {commServerUrl, localPublicKeyHex,
-            respondToAuthRequest: createCommserverSignalingAuthResponder(cryptoApi)};
-        const createWebRTCTransport = (channel: ConstructorParameters<typeof WebRTCTransport>[0], signal?: AbortSignal) =>
-            new WebRTCTransport(channel, signal);
-        webRTCConnect = createWebRTCConnectFn(webRTCOptions, createWebRTCTransport);
-        const listener = new ManagedWebRTCDirectTransport({
-            ...webRTCOptions, ownerId, instanceId, assertCurrent: assertActive, connectionModule: connection,
-        }, createWebRTCTransport);
-        webRTCListener = listener;
-
-        const quicConnectFn = createQuicVCConnectFn(manager);
-        const matcher = createDiscoveryTransportMatcher({
-            connectionModule: connection, ownerId, quicManager: manager, localPublicKeyHex,
-            quicConnectFn: createQuicVCDialFn(manager),
-            webSocketConnectFn: createDirectWebSocketConnectFn(), webRTCConnectFn: webRTCConnect,
-        });
-        connection.setQuicVCConnectFn(quicConnectFn);
-        connection.setTransportMatcher(matcher);
-        return {
-            manager, matcher, port: udp.port, localPublicKeyHex,
-            start(trustModel: unknown) {
+            if (!deferWebRTCRegistration) {
+                await prepareWebRTC();
                 assertActive();
-                manager.setTrustVerifier(createPublicKeyTrustVerifier(trustModel));
-                listener.start();
-            },
-            stop,
-        };
-    } catch (error) {
-        try { await stop(); } catch (cleanupError) {
-            throw new AggregateError([error, cleanupError], 'Fotos direct transport startup and cleanup failed', {cause: error});
-        }
-        throw error;
+            }
+            const nextPublicKeyHex = uint8arrayToHexString(cryptoApi.publicEncryptionKey);
+            const nextUdp = await createExpoQuicVCTransport(FOTOS_QUICVC_PORT);
+            udp = nextUdp;
+            boundPort = nextUdp.port;
+            localPublicKeyHex = nextPublicKeyHex;
+            try {
+                assertActive();
+                manager.setSignCallback(async bytes => {
+                    assertActive();
+                    return cryptoApi.sign(bytes);
+                });
+                await manager.initialize(nextUdp.transport, {id: instanceId, credentialSubject: {
+                    id: instanceId, personId: ownerId, publicKeyHex: nextPublicKeyHex,
+                    publicSignKey: uint8arrayToHexString(cryptoApi.publicSignKey), signAlgorithm: 'ed25519',
+                }});
+                const webRTCOptions = {commServerUrl, localPublicKeyHex: nextPublicKeyHex,
+                    respondToAuthRequest: createCommserverSignalingAuthResponder(cryptoApi)};
+                const createWebRTCTransport = (channel: ConstructorParameters<typeof WebRTCTransport>[0], signal?: AbortSignal) =>
+                    new WebRTCTransport(channel, signal);
+                const rawWebRTCConnect = createWebRTCConnectFn(webRTCOptions, createWebRTCTransport);
+                const wrappedWebRTCConnect = Object.assign(
+                    async (...args: Parameters<typeof rawWebRTCConnect>) => {
+                        await prepareWebRTC();
+                        return rawWebRTCConnect(...args);
+                    },
+                    { stop: () => rawWebRTCConnect.stop() },
+                );
+                webRTCConnect = deferWebRTCRegistration ? wrappedWebRTCConnect : rawWebRTCConnect;
+                const listener = new ManagedWebRTCDirectTransport({
+                    ...webRTCOptions, ownerId, instanceId, assertCurrent: assertActive, connectionModule: connection,
+                }, createWebRTCTransport);
+                webRTCListener = listener;
+
+                const quicConnectFn = createQuicVCConnectFn(manager);
+                const nextMatcher = createDiscoveryTransportMatcher({
+                    connectionModule: connection, ownerId, quicManager: manager, localPublicKeyHex: nextPublicKeyHex,
+                    quicConnectFn: createQuicVCDialFn(manager),
+                    webSocketConnectFn: createDirectWebSocketConnectFn(), webRTCConnectFn: webRTCConnect,
+                });
+                matcher = nextMatcher;
+                connection.setQuicVCConnectFn(quicConnectFn);
+                connection.setTransportMatcher(nextMatcher);
+                transportPrepared = true;
+            } catch (error) {
+                transportPreparePromise = undefined;
+                if (!stopping) {
+                    try { await stop(); } catch (cleanupError) {
+                        throw new AggregateError([error, cleanupError], 'Fotos direct transport startup and cleanup failed', {cause: error});
+                    }
+                }
+                throw error;
+            }
+        })();
+        await transportPreparePromise;
+    };
+
+    if (!deferTransportInit) {
+        await prepareTransport();
+    } else {
+        assertActive();
     }
+
+    return {
+        manager,
+        get matcher() { return matcher; },
+        get port() { return boundPort; },
+        get localPublicKeyHex() { return localPublicKeyHex; },
+        prepareTransport,
+        prepareWebRTC,
+        start(trustModel: unknown) {
+            assertActive();
+            if (!transportPrepared || !webRTCListener) {
+                throw new Error('Fotos direct transports must be prepared before start()');
+            }
+            manager.setTrustVerifier(createPublicKeyTrustVerifier(trustModel));
+            webRTCListener.start();
+        },
+        stop,
+    };
 }
