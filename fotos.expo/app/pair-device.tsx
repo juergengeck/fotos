@@ -386,6 +386,9 @@ export default function PairDeviceScreen() {
           totalCount: 0,
         });
         try {
+          // Flow 04: this screen shares with a paired Fire TV (thin display
+          // receiver). Raw video originals stay out of the snapshot so the
+          // stick never imports multi-GB originals; playback streams them.
           await model.shareFotosCollection(collectionId, peerId, progress => {
             setSaveProgress({
               collectionName: shareName,
@@ -395,7 +398,7 @@ export default function PairDeviceScreen() {
               processedCount: progress.processedCount,
               totalCount: progress.totalCount,
             });
-          });
+          }, {snapshotBlobPolicy: 'exclude-video-originals'});
           updatedShared.add(collectionId);
         } catch (error) {
           errors.push(`${shareName}: ${error instanceof Error ? error.message : String(error)}`);

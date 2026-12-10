@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
@@ -9,10 +10,14 @@ import {
   View,
   useColorScheme,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, ChevronUp, Images } from 'lucide-react-native';
+import { useModel } from '../../ios-ui';
 import { FotosDeviceSettingsSection } from '../../ios-ui/components/FotosDeviceSettingsSection';
+import { SHARE_RECENT_CAMERA_ROLL_PRESETS } from '../../ios-ui/fotos-settings';
 import { useAuth } from '../../ios-ui/hooks/useAuth';
+import { getFotosLibraryAutoSync } from '../../ios-ui/services/FotosLibraryAutoSync';
 import { useFotosRuntime } from '../../src/hooks/use-fotos-runtime';
 import { resolveSettingsIdentitySummary } from '../../src/settings-identity';
 import {
@@ -63,9 +68,12 @@ function DetailRow({
 export default function SettingsScreen() {
   const isDark = useColorScheme() === 'dark';
   const router = useRouter();
+  const model = useModel();
   const { logout, isLoading: authLoading } = useAuth();
   const { snapshot, updateFotosSettings } = useFotosRuntime();
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
+  const [sharingMore, setSharingMore] = useState(false);
+  const [shareMoreFeedback, setShareMoreFeedback] = useState<string | null>(null);
 
   const identitySummary = resolveSettingsIdentitySummary(
     snapshot.glueSection,
@@ -73,6 +81,55 @@ export default function SettingsScreen() {
   );
   const glueSyncEnabled = identitySummary.glueSyncEnabled;
   const glueEntries = Object.entries(snapshot.glueSection);
+
+  const updateSharePolicy = async (
+    patch: { shareRecentCameraRollCount?: number; shareFavoritesByDefault?: boolean },
+  ) => {
+    await updateFotosSettings(patch);
+    if (snapshot.platformCapabilities.supportsPhotoLibrarySync) {
+      void getFotosLibraryAutoSync(model).trigger();
+    }
+  };
+
+  const handleShareMorePhotos = async () => {
+    if (sharingMore) return;
+    setShareMoreFeedback(null);
+    setSharingMore(true);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: 'images',
+        allowsMultipleSelection: true,
+        selectionLimit: 0,
+        orderedSelection: true,
+        quality: 1,
+      });
+      if (result.canceled) return;
+      const assetIds = [
+        ...new Set(
+          result.assets
+            .map((asset) => asset.assetId ?? null)
+            .filter((id): id is string => typeof id === 'string' && id.length > 0),
+        ),
+      ];
+      if (assetIds.length === 0) {
+        setShareMoreFeedback('Selected photos did not expose stable library IDs.');
+        return;
+      }
+      const summary = await model.sharePhotoLibraryAssetsById(assetIds);
+      await getFotosLibraryAutoSync(model).refreshPersistedStatus();
+      setShareMoreFeedback(
+        summary.syncedCount > 0
+          ? `Shared ${summary.syncedCount} ${summary.syncedCount === 1 ? 'photo' : 'photos'} (originals stay in Apple Photos).`
+          : summary.deferredAssets.length > 0
+            ? `${summary.deferredAssets.length} selected ${summary.deferredAssets.length === 1 ? 'photo is' : 'photos are'} in iCloud and queued.`
+            : 'Selected photos are already shared.',
+      );
+    } catch (error) {
+      setShareMoreFeedback(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSharingMore(false);
+    }
+  };
 
   const handleLogout = () => {
     Alert.alert('Log out', 'Shut down the local ONE runtime and return to the sign-in screen?', [
@@ -176,9 +233,116 @@ export default function SettingsScreen() {
           { backgroundColor: cardBackground(isDark), borderColor: borderColor(isDark) },
         ]}
       >
-        <Text style={[styles.sectionTitle, { color: textColor(isDark) }]}>
-          Library &amp; Sharing
-        </Text>
+        <View style={{ gap: 3 }}>
+          <Text style={[styles.sectionTitle, { color: textColor(isDark) }]}>
+            Library &amp; Sharing
+          </Text>
+          <Text style={{ color: mutedTextColor(isDark), fontSize: 13, lineHeight: 18 }}>
+            Originals stay in Apple Photos — full images are shared directly across your devices without copying them into the app.
+          </Text>
+        </View>
+
+        <View style={{ gap: 10 }}>
+          <View style={{ gap: 3 }}>
+            <Text style={[styles.toggleTitle, { color: textColor(isDark) }]}>
+              Recent Camera Roll to share
+            </Text>
+            <Text style={{ color: mutedTextColor(isDark), fontSize: 13, lineHeight: 18 }}>
+              Automatically share your most recent Camera Roll pictures by default.
+            </Text>
+          </View>
+          <View style={styles.presetRow}>
+            {SHARE_RECENT_CAMERA_ROLL_PRESETS.map((count) => {
+              const selected = snapshot.fotosSettings.shareRecentCameraRollCount === count;
+              const label = count === 0 ? 'Off' : `Last ${count}`;
+              return (
+                <Pressable
+                  key={count}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  onPress={() => void updateSharePolicy({ shareRecentCameraRollCount: count })}
+                  style={[
+                    styles.presetChip,
+                    {
+                      backgroundColor: selected ? palette.accent : mutedCardBackground(isDark),
+                      borderColor: selected ? palette.accent : borderColor(isDark),
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: selected ? '#ffffff' : textColor(isDark),
+                      fontSize: 13,
+                      fontWeight: '700',
+                    }}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={[styles.divider, dividerStyle]} />
+
+        <View style={styles.toggleRow}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={[styles.toggleTitle, { color: textColor(isDark) }]}>
+              Share Favorites by default
+            </Text>
+            <Text style={{ color: mutedTextColor(isDark), fontSize: 13, lineHeight: 18 }}>
+              Always include pictures marked as Favorites in Apple Photos.
+            </Text>
+          </View>
+          <Switch
+            accessibilityLabel="Share Favorites by default"
+            value={snapshot.fotosSettings.shareFavoritesByDefault}
+            onValueChange={(enabled) => void updateSharePolicy({ shareFavoritesByDefault: enabled })}
+            trackColor={{ false: isDark ? '#444a44' : '#cfd5cf', true: palette.accent }}
+            thumbColor="#ffffff"
+          />
+        </View>
+
+        {snapshot.platformCapabilities.supportsPhotoLibrarySync ? (
+          <>
+            <View style={[styles.divider, dividerStyle]} />
+            <Pressable
+              accessibilityRole="button"
+              disabled={sharingMore}
+              onPress={() => void handleShareMorePhotos()}
+              style={[
+                styles.linkRow,
+                {
+                  backgroundColor: mutedCardBackground(isDark),
+                  borderColor: borderColor(isDark),
+                  opacity: sharingMore ? 0.65 : 1,
+                },
+              ]}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.toggleTitle, { color: textColor(isDark) }]}>
+                  {sharingMore ? 'Sharing selected photos…' : 'Share more photos…'}
+                </Text>
+                <Text style={{ color: mutedTextColor(isDark), fontSize: 13 }}>
+                  Manually share older Camera Roll pictures without copying originals into the app
+                </Text>
+              </View>
+              {sharingMore ? (
+                <ActivityIndicator size="small" color={palette.accent} />
+              ) : (
+                <Images size={18} color={palette.accent} />
+              )}
+            </Pressable>
+            {shareMoreFeedback ? (
+              <Text style={{ color: mutedTextColor(isDark), fontSize: 13, lineHeight: 18 }}>
+                {shareMoreFeedback}
+              </Text>
+            ) : null}
+          </>
+        ) : null}
+
+        <View style={[styles.divider, dividerStyle]} />
 
         {[
           {
@@ -311,6 +475,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 14,
+  },
+  presetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  presetChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
   toggleTitle: {
     fontSize: 15,

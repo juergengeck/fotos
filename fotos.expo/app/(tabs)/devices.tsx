@@ -28,14 +28,18 @@ import {
   Smartphone,
   Trash2,
   Tv,
+  Video,
 } from 'lucide-react-native';
 import { useNavigation, useRouter } from 'expo-router';
 import type { ManagedDeviceSummary } from '@refinio/ui.core/types/devices';
 import { SettingsRegistry } from '@refinio/settings.core';
-import { useModel } from '../../ios-ui';
+import { useModel, type ModelType } from '../../ios-ui';
 import { FotosQrScannerModal } from '../../ios-ui/components/FotosQrScannerModal';
+import { FotosLiveCastModal } from '../../ios-ui/components/FotosLiveCastModal';
+import type { FotosLiveCastSnapshot } from '../../ios-ui/services/FotosLiveCastService';
 import { useDevices, type TrustLevel } from '../../ios-ui/hooks/useDevices';
 import { useInstances } from '../../ios-ui/hooks/useInstances';
+import { getFotosLibraryAutoSync } from '../../ios-ui/services/FotosLibraryAutoSync';
 import {
   buildIomDeviceList,
   isIomDeviceExpanded,
@@ -212,6 +216,16 @@ function StatusBadge({
   return null;
 }
 
+type TrustedPeerSummary = { id: string; name: string; email?: string; trustLevel?: string };
+
+interface DevicesScreenCache {
+  ownerId: string | undefined;
+  registeredDevices: ManagedDeviceSummary[];
+  trustedPeers: TrustedPeerSummary[];
+}
+
+const devicesScreenCache = new WeakMap<ModelType, DevicesScreenCache>();
+
 export default function DevicesScreen() {
   const isDark = useColorScheme() === 'dark';
   const navigation = useNavigation();
@@ -221,6 +235,7 @@ export default function DevicesScreen() {
   const supportsPairing = snapshot.platformCapabilities.supportsPeerPairing;
   const {
     discoveredDevices,
+    collectedPeers,
     isScanning,
     startDiscovery,
     pairWithDevice,
@@ -229,13 +244,46 @@ export default function DevicesScreen() {
   const {
     localInstance,
     myInstances,
+    contactInstances,
     isLoading: instancesLoading,
     refresh: refreshInstances,
   } = useInstances();
 
-  const [registeredDevices, setRegisteredDevices] = useState<ManagedDeviceSummary[]>([]);
-  const [trustedPeers, setTrustedPeers] = useState<Array<{ id: string; name: string }>>([]);
-  const [devicesLoading, setDevicesLoading] = useState(Boolean(model.devicesPlan));
+  const cachedScreen = devicesScreenCache.get(model);
+  const initialScreenCache = cachedScreen && cachedScreen.ownerId === model.ownerId ? cachedScreen : undefined;
+  const [liveCast, setLiveCast] = useState<FotosLiveCastSnapshot>(() => model.getLiveCastSnapshot());
+  const [liveCastOpen, setLiveCastOpen] = useState(false);
+
+  useEffect(() => {
+    const service = model.fotosLiveCastService;
+    if (!service) return undefined;
+    return service.subscribe(next => {
+      setLiveCast(next);
+      if (next.state === 'idle') setLiveCastOpen(false);
+    });
+  }, [model, model.fotosLiveCastService]);
+
+  const handleCastLive = useCallback((peerId: string, peerName: string, peerInstanceId?: string) => {
+    setLiveCastOpen(true);
+    void model.startLiveCast({
+      peerPersonId: peerId,
+      peerInstanceId,
+      peerName,
+      audio: true,
+    }).catch(() => {
+      // Snapshot already records the user-facing error inside FotosLiveCastModal.
+    });
+  }, [model]);
+
+  const [registeredDevices, setRegisteredDevices] = useState<ManagedDeviceSummary[]>(
+    () => initialScreenCache?.registeredDevices ?? [],
+  );
+  const [trustedPeers, setTrustedPeers] = useState<TrustedPeerSummary[]>(
+    () => initialScreenCache?.trustedPeers ?? [],
+  );
+  const [devicesLoading, setDevicesLoading] = useState(
+    () => Boolean(model.devicesPlan) && !initialScreenCache,
+  );
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -247,17 +295,27 @@ export default function DevicesScreen() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [invitationUrl, setInvitationUrl] = useState('');
   const generationRef = useRef(0);
+  const mountedRef = useRef(true);
+  const hasDevicesRef = useRef(registeredDevices.length > 0);
+  hasDevicesRef.current = registeredDevices.length > 0;
 
   const loadTrustedPeers = useCallback(async () => {
     try {
       const next = await model.listTrustedFotosPeers();
+      if (!mountedRef.current) return;
       setTrustedPeers(next);
+      const prev = devicesScreenCache.get(model);
+      devicesScreenCache.set(model, {
+        ownerId: model.ownerId,
+        registeredDevices: prev && prev.ownerId === model.ownerId ? prev.registeredDevices : [],
+        trustedPeers: next,
+      });
     } catch {
       // Non-fatal; trusted peer list refreshes once contacts settle.
     }
   }, [model]);
 
-  const loadDevices = useCallback(async () => {
+  const loadDevices = useCallback(async (options?: { showSpinner?: boolean }) => {
     const devicesPlan = model.devicesPlan;
     if (!devicesPlan) {
       setRegisteredDevices([]);
@@ -265,59 +323,204 @@ export default function DevicesScreen() {
       return;
     }
     const generation = ++generationRef.current;
-    setDevicesLoading(true);
+    if (options?.showSpinner ?? !hasDevicesRef.current) {
+      setDevicesLoading(true);
+    }
     try {
       const next = await devicesPlan.listDevices();
-      if (generation === generationRef.current) {
+      if (mountedRef.current && generation === generationRef.current) {
         setRegisteredDevices(next);
         setError(null);
+        const prev = devicesScreenCache.get(model);
+        devicesScreenCache.set(model, {
+          ownerId: model.ownerId,
+          registeredDevices: next,
+          trustedPeers: prev && prev.ownerId === model.ownerId ? prev.trustedPeers : [],
+        });
       }
     } catch (cause) {
-      if (generation === generationRef.current) {
+      if (mountedRef.current && generation === generationRef.current) {
         setError(cause instanceof Error ? cause.message : String(cause));
       }
     } finally {
-      if (generation === generationRef.current) {
+      if (mountedRef.current && generation === generationRef.current) {
         setDevicesLoading(false);
       }
     }
-  }, [model.devicesPlan]);
+  }, [model]);
 
   useEffect(() => {
+    mountedRef.current = true;
     const devicesPlan = model.devicesPlan;
     if (!devicesPlan) {
       setRegisteredDevices([]);
       setDevicesLoading(false);
-      return;
+      return () => {
+        mountedRef.current = false;
+      };
     }
-    const dispose = devicesPlan.subscribe?.(() => {
-      void loadDevices();
+
+    let rafId: number | null = null;
+    let initialTimer: ReturnType<typeof setTimeout> | null = null;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleBackgroundRefresh = () => {
+      if (debounceTimer !== null) return;
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        if (mountedRef.current) {
+          void loadDevices({ showSpinner: false });
+        }
+      }, 150);
+    };
+
+    const dispose = devicesPlan.subscribe?.(scheduleBackgroundRefresh);
+
+    // Yield one frame so the tab transition paints cleanly before synchronous
+    // JSI storage reads inside DevicesPlan.listDevices().
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      initialTimer = setTimeout(() => {
+        initialTimer = null;
+        if (mountedRef.current) {
+          void loadDevices();
+        }
+      }, 0);
     });
-    void loadDevices();
+
     return () => {
+      mountedRef.current = false;
       generationRef.current += 1;
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      if (initialTimer !== null) clearTimeout(initialTimer);
+      if (debounceTimer !== null) clearTimeout(debounceTimer);
       dispose?.();
     };
   }, [model.devicesPlan, loadDevices]);
 
   useEffect(() => {
-    void loadTrustedPeers();
-    const stopContacts = model.onContactsChanged(() => {
-      void loadTrustedPeers();
+    let rafId: number | null = null;
+    let initialTimer: ReturnType<typeof setTimeout> | null = null;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleTrustedPeersRefresh = () => {
+      if (debounceTimer !== null) return;
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        if (mountedRef.current) {
+          void loadTrustedPeers();
+        }
+      }, 150);
+    };
+
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      initialTimer = setTimeout(() => {
+        initialTimer = null;
+        if (mountedRef.current) {
+          void loadTrustedPeers();
+        }
+      }, 0);
     });
-    const stopConnections = model.onConnectionsChanged(() => {
-      void loadTrustedPeers();
-    });
+
+    const stopContacts = model.onContactsChanged(scheduleTrustedPeersRefresh);
+    const stopConnections = model.onConnectionsChanged(scheduleTrustedPeersRefresh);
     return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      if (initialTimer !== null) clearTimeout(initialTimer);
+      if (debounceTimer !== null) clearTimeout(debounceTimer);
       stopContacts();
       stopConnections();
     };
   }, [loadTrustedPeers, model]);
 
+  // Pause background full-library indexing briefly while Devices performs its
+  // initial empty load so PhotoKit/storage work does not starve the screen.
+  useEffect(() => {
+    if (!devicesLoading && !instancesLoading) return;
+    if (registeredDevices.length > 0 || myInstances.length > 0) return;
+    return getFotosLibraryAutoSync(model).suspend();
+  }, [devicesLoading, instancesLoading, model, myInstances.length, registeredDevices.length]);
+
   const iomDevices = useMemo(
     () => buildIomDeviceList(registeredDevices, myInstances, localInstance),
     [registeredDevices, myInstances, localInstance],
   );
+
+  // Build verified lookup maps by exact authenticated instanceId for enriching nearby sightings
+  // without ever trusting unverified mDNS personId claims.
+  const verifiedInstancesById = useMemo(() => {
+    const map = new Map<string, {
+      name: string;
+      ownerName?: string;
+      ownerEmail?: string;
+      platform?: string;
+      os?: string;
+      deviceModel?: string;
+      app?: string;
+      trustLevel: string;
+      isOwn: boolean;
+    }>();
+    for (const inst of myInstances) {
+      const rich = inst as typeof inst & {
+        ownerName?: string;
+        ownerEmail?: string;
+        os?: string;
+        deviceModel?: string;
+        app?: string;
+      };
+      map.set(String(inst.instanceId), {
+        name: inst.name,
+        ownerName: rich.ownerName,
+        ownerEmail: rich.ownerEmail,
+        platform: inst.platform,
+        os: rich.os,
+        deviceModel: rich.deviceModel,
+        app: rich.app,
+        trustLevel: 'me',
+        isOwn: true,
+      });
+    }
+    const peerById = new Map(trustedPeers.map((peer) => [peer.id, peer]));
+    for (const [personId, entries] of contactInstances.entries()) {
+      const trustedPeer = peerById.get(personId);
+      for (const inst of entries) {
+        if (inst.trustLevel !== 'trusted' && !trustedPeer) continue;
+        const rich = inst as typeof inst & {
+          ownerName?: string;
+          ownerEmail?: string;
+          os?: string;
+          deviceModel?: string;
+          app?: string;
+        };
+        map.set(String(inst.instanceId), {
+          name: inst.name,
+          ownerName: rich.ownerName ?? trustedPeer?.name,
+          ownerEmail: rich.ownerEmail ?? trustedPeer?.email,
+          platform: inst.platform,
+          os: rich.os,
+          deviceModel: rich.deviceModel,
+          app: rich.app,
+          trustLevel: inst.trustLevel,
+          isOwn: false,
+        });
+      }
+    }
+    for (const peer of collectedPeers) {
+      if (peer.handshakeStatus !== 'verified' || map.has(peer.id)) continue;
+      if (peer.trustLevel !== 'me' && peer.trustLevel !== 'trusted') continue;
+      const trustedPeer = peer.personId ? peerById.get(String(peer.personId)) : undefined;
+      map.set(peer.id, {
+        name: peer.name,
+        ownerName: trustedPeer?.name,
+        ownerEmail: trustedPeer?.email,
+        platform: peer.platform,
+        trustLevel: peer.trustLevel,
+        isOwn: peer.trustLevel === 'me',
+      });
+    }
+    return map;
+  }, [myInstances, contactInstances, trustedPeers, collectedPeers]);
 
   const handleRefresh = useCallback(async () => {
     setManualRefreshing(true);
@@ -553,6 +756,7 @@ export default function DevicesScreen() {
             const sharingSummary = formatSharingSummary(device);
             const subtitle = [
               formatPlatformLabel(device.platform),
+              device.os ?? null,
               !device.isCurrentDevice && lastSeen ? `Seen ${lastSeen}` : null,
             ].filter(Boolean).join(' · ');
 
@@ -626,6 +830,19 @@ export default function DevicesScreen() {
                         value={formatPlatformLabel(device.platform)}
                         isDark={isDark}
                       />
+                      {device.os ? (
+                        <DetailRow
+                          label="OS"
+                          value={device.arch ? `${device.os} (${device.arch})` : device.os}
+                          isDark={isDark}
+                        />
+                      ) : null}
+                      {device.deviceModel ? (
+                        <DetailRow label="Device" value={device.deviceModel} isDark={isDark} />
+                      ) : null}
+                      {device.app ? (
+                        <DetailRow label="App" value={device.app} isDark={isDark} />
+                      ) : null}
                       {lastSeen ? (
                         <DetailRow label="Last seen" value={lastSeen} isDark={isDark} />
                       ) : null}
@@ -633,6 +850,13 @@ export default function DevicesScreen() {
                         <DetailRow
                           label="Transports"
                           value={device.transports.join(', ')}
+                          isDark={isDark}
+                        />
+                      ) : null}
+                      {device.services.length > 0 ? (
+                        <DetailRow
+                          label="Services"
+                          value={device.services.join(', ')}
                           isDark={isDark}
                         />
                       ) : null}
@@ -917,6 +1141,26 @@ export default function DevicesScreen() {
           </Text>
           {trustedPeers.map((peer) => {
             const displayName = formatPairedPeerDisplayName(peer.name, peer.id);
+            const peerInstances = (contactInstances.get(peer.id) ?? []) as Array<{
+              instanceId: string;
+              name: string;
+              platform: string;
+              status: string;
+              os?: string;
+              deviceModel?: string;
+              app?: string;
+              transports?: string[];
+            }>;
+            const onlineInstance = peerInstances.find((inst) => inst.status === 'online' || inst.status === 'syncing');
+            const primaryInstance = onlineInstance ?? peerInstances[0];
+            const ownerSubtitle = [
+              peer.email ?? null,
+              primaryInstance ? formatPlatformLabel(primaryInstance.platform) : null,
+              primaryInstance?.os ?? null,
+              primaryInstance?.deviceModel ?? null,
+              !primaryInstance ? 'Trusted peer · Share photo collections' : null,
+            ].filter(Boolean).join(' · ');
+
             return (
               <View
                 key={peer.id}
@@ -927,39 +1171,94 @@ export default function DevicesScreen() {
               >
                 <View style={styles.peerRow}>
                   <View style={[styles.deviceIcon, { backgroundColor: mutedCardBackground(isDark) }]}>
-                    <Tv size={18} color={palette.accent} />
+                    {primaryInstance ? (
+                      <DevicePlatformIcon platform={primaryInstance.platform} color={palette.accent} />
+                    ) : (
+                      <Tv size={18} color={palette.accent} />
+                    )}
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Text numberOfLines={1} style={{ color: textColor(isDark), fontSize: 15, fontWeight: '700' }}>
-                      {displayName}
-                    </Text>
-                    <Text style={{ color: mutedTextColor(isDark), fontSize: 13 }}>
-                      Trusted peer · Share photo collections
+                    <View style={styles.titleRow}>
+                      <Text numberOfLines={1} style={{ color: textColor(isDark), fontSize: 15, fontWeight: '700', flexShrink: 1 }}>
+                        {displayName}
+                      </Text>
+                      <View style={[styles.pill, { backgroundColor: palette.accentSoft }]}>
+                        <Text style={{ color: palette.accentStrong, fontSize: 11, fontWeight: '700' }}>
+                          {onlineInstance ? 'Trusted · Online' : 'Trusted'}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text numberOfLines={2} style={{ color: mutedTextColor(isDark), fontSize: 13 }}>
+                      {ownerSubtitle}
                     </Text>
                   </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() =>
-                      router.push({
-                        pathname: '/pair-device',
-                        params: { peerId: peer.id, peerName: displayName },
-                      })
-                    }
-                    style={[
-                      styles.smallButton,
-                      {
-                        backgroundColor: palette.accentSoft,
-                        flexDirection: 'row',
-                        gap: 6,
-                      },
-                    ]}
-                  >
-                    <Images size={14} color={palette.accentStrong} />
-                    <Text style={{ color: palette.accentStrong, fontSize: 13, fontWeight: '700' }}>
-                      Collections
-                    </Text>
-                  </Pressable>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Cast live video to ${displayName}`}
+                      onPress={() => handleCastLive(peer.id, displayName, onlineInstance?.instanceId)}
+                      style={[
+                        styles.smallButton,
+                        {
+                          backgroundColor: mutedCardBackground(isDark),
+                          borderWidth: 1,
+                          borderColor: borderColor(isDark),
+                          flexDirection: 'row',
+                          gap: 5,
+                        },
+                      ]}
+                    >
+                      <Video size={14} color={textColor(isDark)} />
+                      <Text style={{ color: textColor(isDark), fontSize: 13, fontWeight: '700' }}>
+                        Cast
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() =>
+                        router.push({
+                          pathname: '/pair-device',
+                          params: { peerId: peer.id, peerName: displayName },
+                        })
+                      }
+                      style={[
+                        styles.smallButton,
+                        {
+                          backgroundColor: palette.accentSoft,
+                          flexDirection: 'row',
+                          gap: 6,
+                        },
+                      ]}
+                    >
+                      <Images size={14} color={palette.accentStrong} />
+                      <Text style={{ color: palette.accentStrong, fontSize: 13, fontWeight: '700' }}>
+                        Collections
+                      </Text>
+                    </Pressable>
+                  </View>
                 </View>
+
+                {peerInstances.length > 0 ? (
+                  <View style={[styles.detailBox, { backgroundColor: mutedCardBackground(isDark) }]}>
+                    {peerInstances.map((inst) => {
+                      const deviceMeta = [
+                        formatPlatformLabel(inst.platform),
+                        inst.os ?? null,
+                        inst.deviceModel ?? null,
+                        inst.app ?? null,
+                        inst.status === 'online' ? 'Online' : inst.status === 'syncing' ? 'Syncing' : 'Offline',
+                      ].filter(Boolean).join(' · ');
+                      return (
+                        <DetailRow
+                          key={inst.instanceId}
+                          label={inst.name !== displayName ? inst.name : formatPlatformLabel(inst.platform)}
+                          value={deviceMeta}
+                          isDark={isDark}
+                        />
+                      );
+                    })}
+                  </View>
+                ) : null}
               </View>
             );
           })}
@@ -971,69 +1270,129 @@ export default function DevicesScreen() {
           <Text style={[styles.sectionHeader, { color: mutedTextColor(isDark) }]}>
             NEARBY ({discoveredDevices.length})
           </Text>
-          {discoveredDevices.map((device) => (
-            <View
-              key={device.deviceId}
-              style={[
-                styles.card,
-                { backgroundColor: cardBackground(isDark), borderColor: borderColor(isDark) },
-              ]}
-            >
-              <View style={{ gap: 2 }}>
-                <Text style={{ color: textColor(isDark), fontSize: 15, fontWeight: '700' }}>
-                  {device.name}
-                </Text>
-                <Text style={{ color: mutedTextColor(isDark), fontSize: 13 }}>
-                  {device.address}:{device.port}
-                </Text>
+          {discoveredDevices.map((device) => {
+            const verified = verifiedInstancesById.get(device.deviceId);
+            const displayTitle = verified?.name || device.name;
+            const resolvedPlatform = verified?.platform ?? device.platform ?? device.deviceType ?? 'unknown';
+            const contextLine = [
+              resolvedPlatform !== 'unknown' ? formatPlatformLabel(resolvedPlatform) : null,
+              verified?.os ?? null,
+              verified?.deviceModel ?? null,
+              `${device.address}:${device.port}`,
+            ].filter(Boolean).join(' · ');
+            const ownerLine = verified
+              ? [
+                  verified.isOwn ? 'Your device (IoM)' : `Owner: ${verified.ownerName ?? 'Trusted contact'}`,
+                  !verified.isOwn && verified.ownerEmail ? verified.ownerEmail : null,
+                ].filter(Boolean).join(' · ')
+              : null;
+
+            return (
+              <View
+                key={device.deviceId}
+                style={[
+                  styles.card,
+                  { backgroundColor: cardBackground(isDark), borderColor: borderColor(isDark) },
+                ]}
+              >
+                <View style={styles.peerRow}>
+                  <View style={[styles.deviceIcon, { backgroundColor: mutedCardBackground(isDark) }]}>
+                    <DevicePlatformIcon platform={resolvedPlatform} color={palette.accent} />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={styles.titleRow}>
+                      <Text numberOfLines={1} style={{ color: textColor(isDark), fontSize: 15, fontWeight: '700', flexShrink: 1 }}>
+                        {displayTitle}
+                      </Text>
+                      <View
+                        style={[
+                          styles.pill,
+                          {
+                            backgroundColor: verified ? palette.accentSoft : mutedCardBackground(isDark),
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            color: verified ? palette.accentStrong : mutedTextColor(isDark),
+                            fontSize: 11,
+                            fontWeight: '700',
+                          }}
+                        >
+                          {verified ? (verified.isOwn ? 'My device' : 'Trusted IoP') : 'Unverified'}
+                        </Text>
+                      </View>
+                    </View>
+                    {ownerLine ? (
+                      <Text numberOfLines={1} style={{ color: textColor(isDark), fontSize: 13, fontWeight: '500' }}>
+                        {ownerLine}
+                      </Text>
+                    ) : null}
+                    <Text numberOfLines={2} style={{ color: mutedTextColor(isDark), fontSize: 13 }}>
+                      {contextLine}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.inlineActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={!supportsPairing}
+                    onPress={() => presentTrustSelection(device.deviceId, displayTitle)}
+                    style={[
+                      styles.smallButton,
+                      {
+                        backgroundColor: palette.accentSoft,
+                        opacity: supportsPairing ? 1 : 0.55,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: palette.accentStrong, fontSize: 13, fontWeight: '700' }}>
+                      Pair
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void ignoreDevice(device.deviceId)}
+                    style={[
+                      styles.smallButton,
+                      {
+                        backgroundColor: mutedCardBackground(isDark),
+                        borderWidth: 1,
+                        borderColor: borderColor(isDark),
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: textColor(isDark), fontSize: 13, fontWeight: '600' }}>
+                      Ignore
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
-              <View style={styles.inlineActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={!supportsPairing}
-                  onPress={() => presentTrustSelection(device.deviceId, device.name)}
-                  style={[
-                    styles.smallButton,
-                    {
-                      backgroundColor: palette.accentSoft,
-                      opacity: supportsPairing ? 1 : 0.55,
-                    },
-                  ]}
-                >
-                  <Text style={{ color: palette.accentStrong, fontSize: 13, fontWeight: '700' }}>
-                    Pair
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void ignoreDevice(device.deviceId)}
-                  style={[
-                    styles.smallButton,
-                    {
-                      backgroundColor: mutedCardBackground(isDark),
-                      borderWidth: 1,
-                      borderColor: borderColor(isDark),
-                    },
-                  ]}
-                >
-                  <Text style={{ color: textColor(isDark), fontSize: 13, fontWeight: '600' }}>
-                    Ignore
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          ))}
+            );
+          })}
         </View>
       ) : null}
-      <FotosQrScannerModal
-        visible={scannerOpen}
-        onClose={() => setScannerOpen(false)}
-        onScanned={(scannedUrl) => {
-          setScannerOpen(false);
-          router.push({
-            pathname: '/pair-device',
-            params: { invitationUrl: scannedUrl },
-          });
+      {scannerOpen ? (
+        <FotosQrScannerModal
+          visible={scannerOpen}
+          onClose={() => setScannerOpen(false)}
+          onScanned={(scannedUrl) => {
+            setScannerOpen(false);
+            router.push({
+              pathname: '/pair-device',
+              params: { invitationUrl: scannedUrl },
+            });
+          }}
+        />
+      ) : null}
+      <FotosLiveCastModal
+        visible={liveCastOpen || liveCast.state !== 'idle'}
+        snapshot={liveCast}
+        onToggleMute={() => { void model.fotosLiveCastService?.toggleMute(); }}
+        onSwitchCamera={() => { model.fotosLiveCastService?.switchCamera(); }}
+        onStop={() => {
+          setLiveCastOpen(false);
+          void model.stopLiveCast();
         }}
       />
     </ScrollView>

@@ -1,19 +1,28 @@
-import { createFotosRuntimeModules } from './fotos-runtime-modules';
+import { createFotosRuntimeModules, DEFAULT_GLUE_API_BASE } from './fotos-runtime-modules';
 import { getFotosRuntimeRecipeConfig } from './fotos-runtime-recipes';
 /** Fotos mobile runtime: identity, trust, connections, settings and gallery sync. */
 import MultiUser from '@refinio/one.models/lib/models/Authenticator/MultiUser.js';
 import { OEvent } from '@refinio/one.models/lib/misc/OEvent.js';
 
 // ONE.core imports for StoryFactory and instance info
-import { storeVersionedObject, getObjectByIdHash } from '@refinio/one.core/lib/storage-versioned-objects.js';
+import { storeVersionedObject, getObjectByIdHash, getIdObject } from '@refinio/one.core/lib/storage-versioned-objects.js';
 import { getObject, storeUnversionedObject } from '@refinio/one.core/lib/storage-unversioned-objects.js';
 import { getOnlyLatestReferencingObjsHashAndId } from '@refinio/one.core/lib/reverse-map-query.js';
 import type { SHA256IdHash } from '@refinio/one.core/lib/util/type-checks.js';
-import type { Instance, Person } from '@refinio/one.core/lib/recipes.js';
-import { onChumImportBatch } from '@refinio/one.core/lib/chum-sync.js';
+import type { Instance, Keys, Person } from '@refinio/one.core/lib/recipes.js';
+import { getActiveChumSyncOptions, onChumEnd, onChumImportBatch, onChumStart } from '@refinio/one.core/lib/chum-sync.js';
+import type {FotosShareSnapshotBlobPolicy} from '@refinio/fotos.core/share-publication';
+import type {FotosEntry, FotosManifest} from '@refinio/fotos.core';
+import {requireOptionalNativeModule} from 'expo-modules-core';
 import { getInstanceIdHash, getInstanceOwnerIdHash } from '@refinio/one.core/lib/instance.js';
-import { createCryptoApiFromDefaultKeys } from '@refinio/one.core/lib/keychain/keychain.js';
+import { createCryptoApiFromDefaultKeys, getDefaultKeys } from '@refinio/one.core/lib/keychain/keychain.js';
 import { calculateHashOfObj, calculateIdHashOfObj } from '@refinio/one.core/lib/util/object.js';
+import {
+    DEFAULT_GLUE_CONNECTION_BINDING_ID,
+    getGlueBindingPersonId,
+    initGlueCore,
+} from '@glueone/glue.core';
+import { ensureCommserverEndpointForPerson } from '@vger/vger.glue';
 
 // Device management - Device.displayName is source of truth for mDNS name
 import {
@@ -26,7 +35,7 @@ import {
 // Instance tracking - creates retroactive assemblies for Instance and Owner
 import { InstancePlan } from '@vger/vger.core/plans/InstancePlan.js';
 
-import { ModuleRegistry, initializeModuleGraph } from '@refinio/api/plan-system';
+import { ModuleRegistry, setGlobalOperationRegistry } from '@refinio/api/plan-system';
 
 import { ExportPlan } from '@vger/vger.core/plans/ExportPlan.js';
 import { registerDeviceSettings } from '@refinio/settings.devices';
@@ -37,6 +46,7 @@ import {
 } from '@glueone/auth.core/mobile';
 import appConfig from '../app.json';
 import {
+    getFotosLocalDeviceContext,
     getFotosPlatformCapabilities,
     getFotosPlatformDefaults,
     type FotosInstancePlatform,
@@ -52,7 +62,12 @@ import {
     InstanceSettingsStorage,
     registerBuiltInSettings,
 } from '@refinio/settings.core';
-import { registerFotosSettings } from './fotos-settings';
+import {
+    FOTOS_SETTINGS_MODULE_ID,
+    readFotosAutoSharePolicy,
+    registerFotosSettings,
+    type FotosSettingsSectionValues,
+} from './fotos-settings';
 
 // Module system
 import { getGlobalOperationRegistry, operationRegistry } from '@refinio/api/registry';
@@ -73,6 +88,18 @@ import {
     type FotosSharedFileImportSummary,
     type FotosPhotoLibrarySyncSummary,
 } from './services/FotosMediaLibrarySync';
+import { AppState } from 'react-native';
+import {FotosMediaStreamService} from './services/FotosMediaStreamService';
+import {
+    FotosLiveCastService,
+    type FotosLiveCastSnapshot,
+    type StartLiveCastRequest,
+} from './services/FotosLiveCastService';
+import {startLiveStreamSignaling} from '@vger/vger.core/services/LiveStreamSignaling.js';
+import type {NativeMediaStream, NativeWebRtcRuntime} from '@vger/vger.core/services/NativeLiveConnection.js';
+import {createExpoChumLaneSource} from './services/chumLanes';
+import {createNativeRangeServer, type FotosRangeServerNativeModule} from './services/nativeRangeServer';
+import {findAuthorizingCollectionScopeForContent} from './services/FotosMobileCollectionShare';
 import type { FotosShareInboxStatus } from './services/FotosShareInbox';
 
 // Discovery collection adapter (verified peer discovery)
@@ -148,9 +175,15 @@ export default class Model {
     private _secretsPlan: SecretsPlan | null = null;
     private _devicesPlan: DevicesPlan | null = null;
     private _fotosMediaLibrarySync: FotosMediaLibrarySync | null = null;
+    private _fotosMediaStreamService: FotosMediaStreamService | null = null;
+    private _fotosLiveCastService: FotosLiveCastService | null = null;
+    private _fotosLiveCastSignalingStop: (() => void) | null = null;
+    private _fotosLiveCastAppStateSub: {remove(): void} | null = null;
+    private _nativeRangeServer: ReturnType<typeof createNativeRangeServer> | null = null;
     private settingsUnsubscribe: (() => void) | null = null;
     private connectionsStateUnsubscribe: (() => void) | null = null;
     private lastDiscoveryEnabled: boolean | null = null;
+    private pendingDiscoveryEnabledPromise: Promise<boolean> | null = null;
     private pendingGlueEnrollment: GlueEnrollmentReceipt | null = null;
 
     constructor(
@@ -271,6 +304,9 @@ export default class Model {
             // Materialize CHUM routes for trusted paired IoP peers (e.g. Fire TV) once
             // background ConnectionsModel.init completes.
             this.scheduleTrustedFotosPeerConnections();
+            // Bind the on-demand media lease service to authenticated lanes.
+            // Lease opens stay fail-closed until the native range server lands.
+            this.startFotosMediaStreaming();
 
             // Emit onOneModelsReady event before kicking off background networking so
             // the Library shell mounts uncontended first.
@@ -296,16 +332,53 @@ export default class Model {
 
     private async initializeRuntime(): Promise<ModuleRegistry> {
         await this.supplySettingsPlan();
-        const discoveryEnabled = this.currentPlatformCapabilities.supportsLocalNetworkDiscovery
-            ? await getPersistedDiscoveryEnabled({ settingsPlan: this._settingsPlan }) : false;
-        this.lastDiscoveryEnabled = discoveryEnabled;
-        const {modules, connection} = createFotosRuntimeModules(this.commServerUrl, this.webUrl);
+        // Read persisted discovery preference concurrently without blocking module boot;
+        // mDNS auto-start runs in runDeferredPostInit() after the Library UI opens.
+        this.lastDiscoveryEnabled = false;
+        this.pendingDiscoveryEnabledPromise = this.currentPlatformCapabilities.supportsLocalNetworkDiscovery
+            ? getPersistedDiscoveryEnabled({ settingsPlan: this._settingsPlan }).catch(() => false)
+            : Promise.resolve(false);
+        const glueSettingsPromise = this._settingsPlan
+            ?.getSection({ moduleId: 'glue' })
+            .catch(() => ({ values: {} }));
+        initGlueCore({
+            apiBase: DEFAULT_GLUE_API_BASE,
+            trustedAuthorityRootPublicKeys: appConfig.expo.extra.glueAuthorityRootPublicKeys,
+        });
+        const {modules, connection, glue} = createFotosRuntimeModules(
+            this.commServerUrl,
+            this.webUrl,
+            DEFAULT_GLUE_API_BASE,
+        );
+        const ownerId = getInstanceOwnerIdHash();
+        const instanceId = getInstanceIdHash();
+        if (ownerId && instanceId) {
+            glue.localPersonId = String(ownerId);
+            glue.localInstanceId = String(instanceId);
+            glue.getLocalPresenceDevices = async () => {
+                const keys = await getObject(await getDefaultKeys(instanceId)) as Keys;
+                const leaseExpiresAt = Date.now() + 60_000;
+                return [{
+                    instanceId: String(instanceId),
+                    publicEncryptionKey: keys.publicKey,
+                    transportCapabilities: ['commserver-relay'],
+                    routes: [{ transport: 'commserver-relay', leaseExpiresAt }],
+                }];
+            };
+        }
+        const glueSettings = ((await glueSettingsPromise)?.values ?? {}) as Record<string, unknown>;
+        const configuredGluePublicationId = getGlueBindingPersonId(
+            glueSettings,
+            DEFAULT_GLUE_CONNECTION_BINDING_ID,
+        );
+        const glueSyncEnabled = glueSettings.syncEnabled === true && Boolean(configuredGluePublicationId);
         // ConnectionModule requires chat/group plans for pairing and group sync.
         // AI, memory, inference, agent and IMAP modules are not part of this graph.
-        return initializeModuleGraph({
-            registry: new ModuleRegistry(getGlobalOperationRegistry()),
-            modules,
-            supplies: {
+        const registry = new ModuleRegistry(getGlobalOperationRegistry());
+        setGlobalOperationRegistry(registry.getOperationRegistry());
+        try {
+            registry.setStorageFunction(storeVersionedObject);
+            const supplies: Record<string, unknown> = {
                 OneCore: this.runtimeCore,
                 ExportPlan: new ExportPlan(),
                 SettingsPlan: this._settingsPlan,
@@ -313,32 +386,55 @@ export default class Model {
                 DevicesPlan: this._devicesPlan,
                 SyncRules: new Map(this.fotosOneCoreConfig.syncRules),
                 PostStoreImportBatch: onChumImportBatch,
-            },
-            storageFunction: storeVersionedObject,
-            beforeInit: async registry => {
-                this.onStartupProgress.emit('Preparing local transports…', 0.45);
-                if (this.currentPlatformCapabilities.supportsUdpHandshake) {
-                    const ownerId = getInstanceOwnerIdHash();
-                    const instanceId = getInstanceIdHash();
-                    if (!ownerId || !instanceId) throw new Error('Direct transports require a Fotos instance identity');
-                    this.directTransports = await createFotosDirectTransports({
-                        connection, ownerId, instanceId, commServerUrl: this.commServerUrl,
-                        assertCurrent: () => {
-                            if (this.ownerId !== ownerId || this.instanceId !== instanceId) {
-                                throw new Error('Fotos direct transport identity was retired');
-                            }
-                        },
-                    });
-                    registry.supply('QuicVCProvider', this.directTransports.manager);
-                    registry.supply('TransportMatcher', this.directTransports.matcher);
-                }
-                if (this.currentPlatformCapabilities.supportsLocalNetworkDiscovery) {
-                    connection.setLocalDiscoveryProvider(
-                        new iOSMDNSDiscoveryAdapter(await this.buildMDNSConfig()), discoveryEnabled);
-                }
-                this.onStartupProgress.emit('Initializing identity & trust…', 0.62);
-            },
-        });
+                ...(glueSyncEnabled && configuredGluePublicationId ? {
+                    GlueOwnerId: String(configuredGluePublicationId),
+                    PublicationIdentity: String(configuredGluePublicationId),
+                } : {}),
+            };
+            for (const [targetType, instance] of Object.entries(supplies)) {
+                registry.supply(targetType, instance);
+            }
+            for (const module of modules) {
+                registry.register(module);
+            }
+            this.onStartupProgress.emit('Initializing identity & trust…', 0.45);
+            if (this.currentPlatformCapabilities.supportsUdpHandshake) {
+                const udpOwnerId = getInstanceOwnerIdHash();
+                const udpInstanceId = getInstanceIdHash();
+                if (!udpOwnerId || !udpInstanceId) throw new Error('Direct transports require a Fotos instance identity');
+                // Create only the isolated QuicVC manager here so ConnectionModule can wire
+                // its event handler; keychain reads, UDP bind, and WebRTC run in runDeferredPostInit().
+                this.directTransports = await createFotosDirectTransports({
+                    connection, ownerId: udpOwnerId, instanceId: udpInstanceId, commServerUrl: this.commServerUrl,
+                    deferWebRTCRegistration: true,
+                    deferTransportInit: true,
+                    assertCurrent: () => {
+                        if (this.ownerId !== udpOwnerId || this.instanceId !== udpInstanceId) {
+                            throw new Error('Fotos direct transport identity was retired');
+                        }
+                    },
+                });
+                registry.supply('QuicVCProvider', this.directTransports.manager);
+            }
+            if (this.currentPlatformCapabilities.supportsLocalNetworkDiscovery) {
+                // Defer DevicePlan lookup and Bonjour publish/scan until runDeferredPostInit().
+                connection.setLocalDiscoveryProvider(
+                    new iOSMDNSDiscoveryAdapter(() => this.buildMDNSConfig()), false);
+            }
+            const unsatisfied = registry.getUnsatisfiedDemands();
+            if (unsatisfied.length > 0) {
+                console.warn('[Model] Unsatisfied module demands:', unsatisfied.map(demand => demand.targetType));
+            }
+            await registry.initAll({ concurrency: 'layer' });
+        } catch (startupError) {
+            try {
+                await registry.shutdownAll();
+            } catch (cleanupError) {
+                throw new AggregateError([startupError, cleanupError], '[Model] Startup and cleanup failed', { cause: startupError });
+            }
+            throw startupError;
+        }
+        return registry;
     }
 
     /**
@@ -366,12 +462,23 @@ export default class Model {
                 trustedAuthorityRootPublicKeys: appConfig.expo.extra.glueAuthorityRootPublicKeys,
             });
         }
+        const localDeviceContext = getFotosLocalDeviceContext(this.modelOptions.defaultDeviceDisplayName);
         const secretsPlan = new SecretsPlan();
         const devicesPlan = new DevicesPlan({
             getDevicePlan: () => this.devicePlan,
             getOwnerPersonIdHash: () => this.ownerId as SHA256IdHash<Person> | undefined,
             getCurrentInstanceIdHash: () => this.instanceId as SHA256IdHash<Instance> | undefined,
             getCurrentDevicePlatform: () => 'mobile',
+            getCurrentDeviceContext: () => ({
+                os: localDeviceContext.osLabel,
+                deviceModel: localDeviceContext.deviceModel,
+                app: localDeviceContext.app,
+            }),
+            onDeviceRenamed: async ({ isCurrentDevice, displayName }) => {
+                if (isCurrentDevice) {
+                    this.modules.get('instance')?.updateLocalName?.(displayName);
+                }
+            },
         });
 
         this._settingsStorage = storage;
@@ -398,6 +505,7 @@ export default class Model {
 
         const direct = this.directTransports;
         if (!direct) throw new Error('mDNS discovery requires the bound Fotos direct transport');
+        await direct.prepareTransport();
 
         const { getInstanceOwnerEmail } = await import('@refinio/one.core/lib/instance.js');
         const email = getInstanceOwnerEmail();
@@ -442,8 +550,10 @@ export default class Model {
             core: 'CoreModule',
             assembly: 'AssemblyModule',
             trust: 'TrustModule',
+            personalTrust: 'PersonalTrustModule',
             chat: 'ChatModule',
             connection: 'ConnectionModule',
+            glue: 'GlueModule',
             device: 'DeviceModule',
             instance: 'InstanceModule',
         } as const;
@@ -479,11 +589,13 @@ export default class Model {
     private configureInstanceModule(): void {
         const instanceModule = this.modules.get('instance');
         if (instanceModule && this.instanceId) {
-            instanceModule.setLocalInstance(
+            const deviceContext = getFotosLocalDeviceContext(this.modelOptions.defaultDeviceDisplayName);
+            void instanceModule.setLocalInstance(
                 this.instanceId as any,
                 this.modelOptions.localInstancePlatform,
                 ['settings', 'secrets', 'devices', 'connections', 'trust'],
-                this.modelOptions.defaultDeviceDisplayName
+                deviceContext.deviceName,
+                deviceContext
             );
             console.log('[Model] InstanceModule configured');
         }
@@ -497,7 +609,6 @@ export default class Model {
      * Synchronous post-init wiring required immediately before emitting ready.
      */
     private postInitSync(): void {
-        this.directTransports?.start(this.trustModel);
         this.wireConnectionEvents();
         this.wireDiscoverySettings();
     }
@@ -508,17 +619,82 @@ export default class Model {
     private async runDeferredPostInit(instanceName?: string): Promise<void> {
         if (!this.initialized) return;
         console.log('[Model] Deferred post-init starting in background...');
-        // Yield one macrotask so the Library tab paints before background networking starts.
-        await new Promise(resolve => setTimeout(resolve, 0));
+        // Let the Library screen mount, resolve PhotoKit's first page, and paint the grid
+        // uncontended before UDP bind, WebRTC native audio, mDNS, CommServer, and instance assemblies run.
+        await new Promise(resolve => setTimeout(resolve, 900));
         if (!this.initialized) return;
+        // Register the zero-copy gallery BLOB provider before any CHUM route opens so
+        // peers requesting shared full-resolution images stream directly from the gallery.
+        if (this.currentPlatformCapabilities.supportsPhotoLibrarySync) {
+            void this.fotosMediaLibrarySync;
+        }
+        if (this.directTransports) {
+            try {
+                await this.directTransports.prepareTransport();
+                if (!this.initialized) return;
+                await this.directTransports.prepareWebRTC();
+                if (!this.initialized) return;
+                this.directTransports.start(this.trustModel);
+            } catch (error) {
+                console.warn('[Model] Failed to start deferred direct transports:', error);
+            }
+        }
+        if (!this.initialized) return;
+        if (this.currentPlatformCapabilities.supportsLocalNetworkDiscovery && this.pendingDiscoveryEnabledPromise) {
+            const discoveryEnabled = await this.pendingDiscoveryEnabledPromise;
+            this.pendingDiscoveryEnabledPromise = null;
+            if (!this.initialized) return;
+            if (discoveryEnabled && this.lastDiscoveryEnabled !== true) {
+                this.lastDiscoveryEnabled = true;
+                this.discoveryService?.start({ methods: ['local'] });
+            }
+        }
         const connectionModule = this.modules.get('connection');
         if (typeof connectionModule?.startDeferredNetworking === 'function') {
-            void connectionModule.startDeferredNetworking();
+            void Promise.resolve(connectionModule.startDeferredNetworking())
+                .then(async () => {
+                    if (!this.initialized) return;
+                    await this.activateDeferredGlueSync();
+                })
+                .catch((error: unknown) => {
+                    console.warn('[Model] Deferred networking / Glue sync failed:', error);
+                });
+        } else {
+            void this.activateDeferredGlueSync().catch((error: unknown) => {
+                console.warn('[Model] Deferred Glue sync failed:', error);
+            });
         }
         await this.createInstanceAssemblies(instanceName);
         if (!this.initialized) return;
         await this.initializeDiscoveryCollection();
         console.log('[Model] Deferred post-init complete');
+    }
+
+    private async activateDeferredGlueSync(): Promise<void> {
+        if (!this.initialized || !this._settingsPlan || !this.ownerId) return;
+        const glueModule = this.modules.get('glue');
+        const connectionModule = this.modules.get('connection');
+        const coreModule = this.modules.get('core');
+        if (!glueModule || !connectionModule || !coreModule?.leuteModel) return;
+
+        const glueSection = ((await this._settingsPlan.getSection({ moduleId: 'glue' }).catch(() => ({ values: {} })))?.values ?? {}) as Record<string, unknown>;
+        const publicationIdentity = getGlueBindingPersonId(
+            glueSection,
+            DEFAULT_GLUE_CONNECTION_BINDING_ID,
+        );
+        if (glueSection.syncEnabled !== true || !publicationIdentity) return;
+
+        await ensureCommserverEndpointForPerson(
+            coreModule.leuteModel,
+            publicationIdentity as SHA256IdHash<Person>,
+            this.commServerUrl,
+        );
+        if (!this.initialized) return;
+        await glueModule.activateForIdentity(String(publicationIdentity));
+        if (!this.initialized) return;
+        if (typeof connectionModule.connectToGlueServer === 'function') {
+            await connectionModule.connectToGlueServer(publicationIdentity as SHA256IdHash<Person>);
+        }
     }
 
     /**
@@ -639,11 +815,17 @@ export default class Model {
         console.log('[Model] Shutting down...');
         const errors: unknown[] = [];
         for (const cleanup of [
+            () => this._fotosLiveCastAppStateSub?.remove(),
+            () => this._fotosLiveCastService?.dispose(),
+            () => this._fotosLiveCastSignalingStop?.(),
+            () => this._fotosMediaStreamService?.stop(),
+            () => this._nativeRangeServer?.dispose(),
             () => this._fotosMediaLibrarySync?.dispose(),
             () => this.discoveryCollectionAdapter?.shutdown(),
             () => this.connectionsStateUnsubscribe?.(),
             () => this.settingsUnsubscribe?.(),
             () => this.directTransports?.stop(),
+            () => this.modules.get('glue')?.detachUnifiedDiscovery?.(),
             () => this.moduleRegistry?.shutdownAll(),
         ]) {
             try { await cleanup(); } catch (error) { errors.push(error); }
@@ -661,7 +843,13 @@ export default class Model {
         this._secretsPlan = null;
         this._devicesPlan = null;
         this._fotosMediaLibrarySync = null;
+        this._fotosMediaStreamService = null;
+        this._fotosLiveCastService = null;
+        this._fotosLiveCastSignalingStop = null;
+        this._fotosLiveCastAppStateSub = null;
+        this._nativeRangeServer = null;
         this.lastDiscoveryEnabled = null;
+        this.pendingDiscoveryEnabledPromise = null;
         if (errors.length) throw new AggregateError(errors, 'Fotos runtime shutdown failed');
         console.log('[Model] Shutdown complete');
     }
@@ -677,6 +865,7 @@ export default class Model {
     // --- Trust Module ---
     get trustModel() { return this.modules.get('trust').trustModel; }
     get trustPlan() { return this.modules.get('trust').trustPlan; }
+    get personalTrustModel() { return this.modules.get('personalTrust')?.model; }
 
     get chatPlan() { return this.modules.get('chat')?.chatPlan; }
     get contactsPlan() { return this.modules.get('chat')?.contactsPlan; }
@@ -685,6 +874,7 @@ export default class Model {
     get connectionPlan() { return this.modules.get('connection')?.connectionPlan; }
     get groupChatPlan() { return this.modules.get('connection')?.groupChatPlan; }
     get discoveryService() { return this.modules.get('connection')?.discoveryService; }
+    get glueModule() { return this.modules.get('glue'); }
 
     // --- Device Module ---
     get devicePlan() { return this.modules.get('device')?.devicePlan; }
@@ -737,6 +927,213 @@ export default class Model {
         return this._fotosMediaLibrarySync;
     }
 
+    get fotosMediaStreamService(): FotosMediaStreamService | null {
+        if (!this.initialized) return null;
+        if (!this._fotosMediaStreamService) {
+            this.startFotosMediaStreaming();
+        }
+        return this._fotosMediaStreamService;
+    }
+
+    get fotosLiveCastService(): FotosLiveCastService | null {
+        if (!this.initialized) return null;
+        return this._fotosLiveCastService;
+    }
+
+    async startLiveCast(request: StartLiveCastRequest): Promise<string> {
+        if (!this._fotosLiveCastService) {
+            this.startFotosLiveCasting();
+        }
+        const service = this._fotosLiveCastService;
+        if (!service) {
+            throw new Error('Live casting is unavailable while Fotos is starting.');
+        }
+        await this.ensureFotosPeerConnection(request.peerPersonId);
+        return await service.startCast(request);
+    }
+
+    async stopLiveCast(): Promise<void> {
+        await this._fotosLiveCastService?.stopCast();
+    }
+
+    getLiveCastSnapshot(): FotosLiveCastSnapshot {
+        return this._fotosLiveCastService?.getSnapshot() ?? {
+            state: 'idle',
+            audioEnabled: true,
+            muted: false,
+            facingMode: 'environment',
+        };
+    }
+
+    private startFotosLiveCasting(): void {
+        if (!this.initialized || this._fotosLiveCastService || !this.instanceId) return;
+        try {
+            let service!: FotosLiveCastService;
+            const signaling = startLiveStreamSignaling(
+                async (peer, message) => {
+                    await service.plan.receive(peer, message);
+                },
+                connectionId => {
+                    void service.plan.peerClosed(connectionId).catch(console.error);
+                },
+            );
+            service = new FotosLiveCastService(signaling, {
+                localInstanceId: String(this.instanceId),
+                resolvePeerInstanceId: (peerPersonId, preferredInstanceId) => {
+                    const lanes = getActiveChumSyncOptions()
+                        .filter(opt => String(opt.remotePersonId ?? '') === peerPersonId && opt.remoteInstanceId)
+                        .sort((a, b) => (b.routePriority ?? 0) - (a.routePriority ?? 0) || a.connection.connId - b.connection.connId);
+                    if (preferredInstanceId) {
+                        const exact = lanes.find(opt => String(opt.remoteInstanceId) === preferredInstanceId);
+                        if (exact?.remoteInstanceId) return String(exact.remoteInstanceId);
+                    }
+                    return lanes[0]?.remoteInstanceId ? String(lanes[0].remoteInstanceId) : undefined;
+                },
+                loadWebRtcRuntime: async (): Promise<NativeWebRtcRuntime> => {
+                    await this.directTransports?.prepareWebRTC();
+                    const webrtc = await import('react-native-webrtc') as unknown as {
+                        registerGlobals?: () => void;
+                        RTCPeerConnection: NativeWebRtcRuntime['RTCPeerConnection'];
+                        RTCSessionDescription?: NativeWebRtcRuntime['RTCSessionDescription'];
+                        MediaStream?: NativeWebRtcRuntime['MediaStream'];
+                        RTCRtpSender?: {getCapabilities?: (kind: string) => {codecs?: Array<{mimeType: string}>} | null};
+                    };
+                    webrtc.registerGlobals?.();
+                    return {
+                        RTCPeerConnection: webrtc.RTCPeerConnection,
+                        RTCSessionDescription: webrtc.RTCSessionDescription,
+                        MediaStream: webrtc.MediaStream,
+                        getVideoCodecCapabilities: () => webrtc.RTCRtpSender?.getCapabilities?.('video')?.codecs,
+                    };
+                },
+                acquireLocalStream: async ({audio, facingMode}): Promise<NativeMediaStream> => {
+                    await this.directTransports?.prepareWebRTC();
+                    const webrtc = await import('react-native-webrtc') as unknown as {
+                        mediaDevices: {
+                            getUserMedia: (constraints: Record<string, unknown>) => Promise<NativeMediaStream>;
+                        };
+                    };
+                    return await webrtc.mediaDevices.getUserMedia({
+                        audio,
+                        video: {
+                            facingMode,
+                            width: {ideal: 1280, max: 1920},
+                            height: {ideal: 720, max: 1080},
+                            frameRate: {ideal: 30, max: 30},
+                        },
+                    });
+                },
+            });
+            this._fotosLiveCastService = service;
+            this._fotosLiveCastSignalingStop = () => signaling.stop();
+            this._fotosLiveCastAppStateSub = AppState.addEventListener('change', nextState => {
+                if (nextState === 'background' && this._fotosLiveCastService?.getSnapshot().state !== 'idle') {
+                    void this._fotosLiveCastService?.stopCast();
+                }
+            });
+        } catch (error) {
+            console.warn('[Model] Live cast service unavailable:', error);
+        }
+    }
+
+    /**
+     * Bind the on-demand media lease service to authenticated CHUM lanes.
+     * Opens stay fail-closed (`busy`) until the native loopback range server
+     * lands; lane attach/detach and share-revoke fan-out work from day one.
+     */
+    private startFotosMediaStreaming(): void {
+        if (!this.initialized || this._fotosMediaStreamService) return;
+        try {
+            const owner = this.ownerId;
+            const sync = this.fotosMediaLibrarySync;
+            if (!owner) throw new Error('Fotos owner is unavailable.');
+            if (!sync) throw new Error('Fotos library sync is unavailable.');
+            const service = new FotosMediaStreamService({
+                lanes: createExpoChumLaneSource({
+                    active: () => getActiveChumSyncOptions(),
+                    onStart: listener => onChumStart.addListener(listener),
+                    onEnd: listener => onChumEnd.addListener(listener),
+                }),
+                authorize: (peerPersonId, contentHash) =>
+                    this.authorizeFotosStreamContent(owner, contentHash, peerPersonId),
+                findEntry: hash => this.findFotosStreamEntry(hash),
+                resolveOriginal: async entry => {
+                    const resolved = await sync.resolveOriginalFile(entry, false);
+                    return {
+                        fileUri: resolved.uri,
+                        mime: entry.mime,
+                        byteSize: resolved.byteSize,
+                        cleanup: resolved.cleanup,
+                    };
+                },
+                rangeServer: {
+                    serve: (...args) => this.nativeRangeServer().then(native => native.serve(...args)),
+                    revoke: async port => {
+                        try {
+                            await (await this.nativeRangeServer()).revoke(port);
+                        } catch {
+                            // Fail-closed: the token is already dropped, so no
+                            // further bytes serve even if revoke races a boot.
+                        }
+                    },
+                },
+            });
+            service.start();
+            this._fotosMediaStreamService = service;
+            this.startFotosLiveCasting();
+        } catch (error) {
+            console.warn('[Model] Media stream service unavailable:', error);
+        }
+    }
+
+    /**
+     * Native loopback range server, created once. Throws while the
+     * `FotosRangeServer` Expo module is not installed (e.g. an older build),
+     * so every lease open stays fail-closed until the native glue ships.
+     */
+    private async nativeRangeServer(): Promise<ReturnType<typeof createNativeRangeServer>> {
+        if (!this._nativeRangeServer) {
+            const nativeModule = requireOptionalNativeModule(
+                'FotosRangeServer') as unknown as FotosRangeServerNativeModule | undefined;
+            if (!nativeModule) {
+                throw new Error('Loopback range server is unavailable: the FotosRangeServer native module is not installed');
+            }
+            const service = this._fotosMediaStreamService;
+            if (!service) throw new Error('Media stream service is unavailable');
+            this._nativeRangeServer = createNativeRangeServer(
+                nativeModule, service.httpStore, service.readBytes, service.resolveFileUri);
+        }
+        return this._nativeRangeServer;
+    }
+
+    private async authorizeFotosStreamContent(
+        owner: string,
+        contentHash: string,
+        peerPersonId: string,
+    ): Promise<string | null> {
+        const sync = this.fotosMediaLibrarySync;
+        if (!sync) return null;
+        try {
+            const manifest = await sync.getOwnedFotosManifest(owner);
+            return await findAuthorizingCollectionScopeForContent(
+                owner as SHA256IdHash<Person>, manifest as FotosManifest,
+                contentHash, peerPersonId as SHA256IdHash<Person>);
+        } catch {
+            return null;
+        }
+    }
+
+    private async findFotosStreamEntry(contentHash: string): Promise<FotosEntry | undefined> {
+        try {
+            const idHash = await calculateIdHashOfObj({$type$: 'FotosEntry', contentHash});
+            const stored = await getObjectByIdHash(idHash as SHA256IdHash<FotosEntry>);
+            if (stored?.obj?.$type$ === 'FotosEntry') return stored.obj as FotosEntry;
+            return undefined;
+        } catch {
+            return undefined;
+        }
+    }
+
     async getPersistedPhotoLibrarySyncStatus(): Promise<FotosPhotoLibraryPersistedStatus | null> {
         const service = this.fotosMediaLibrarySync;
         if (!service) {
@@ -752,7 +1149,20 @@ export default class Model {
             throw new Error('[Model] Photo-library sync is unavailable before runtime initialization');
         }
 
-        return service.syncLibrary(options);
+        let resolvedOptions = options;
+        if (options?.mode === 'auto' && options.sharePolicy === undefined) {
+            const section = await this._settingsPlan
+                ?.getSection({ moduleId: FOTOS_SETTINGS_MODULE_ID })
+                .catch(() => ({ values: {} }));
+            resolvedOptions = {
+                ...options,
+                sharePolicy: readFotosAutoSharePolicy(
+                    section?.values as Partial<FotosSettingsSectionValues> | undefined,
+                ),
+            };
+        }
+
+        return service.syncLibrary(resolvedOptions);
     }
 
     async syncRecentPhotoLibraryAssets(limit?: number): Promise<FotosPhotoLibrarySyncSummary> {
@@ -764,13 +1174,24 @@ export default class Model {
         return service.syncRecentAssets(limit);
     }
 
-    async syncPhotoLibraryAssetsById(assetIds: string[], allowNetworkAccess = false): Promise<FotosPhotoLibrarySyncSummary> {
+    async syncPhotoLibraryAssetsById(
+        assetIds: string[],
+        allowNetworkAccess = false,
+        options?: { ensureOriginals?: boolean; ensurePreviews?: boolean },
+    ): Promise<FotosPhotoLibrarySyncSummary> {
         const service = this.fotosMediaLibrarySync;
         if (!service) {
             throw new Error('[Model] Photo-library sync is unavailable before runtime initialization');
         }
 
-        return service.syncAssetIds(assetIds, allowNetworkAccess);
+        return service.syncAssetIds(assetIds, allowNetworkAccess, options);
+    }
+
+    async sharePhotoLibraryAssetsById(
+        assetIds: string[],
+        allowNetworkAccess = false,
+    ): Promise<FotosPhotoLibrarySyncSummary> {
+        return this.syncPhotoLibraryAssetsById(assetIds, allowNetworkAccess, { ensureOriginals: true });
     }
 
     async getPendingSharedInboxStatus(): Promise<FotosShareInboxStatus> {
@@ -803,18 +1224,109 @@ export default class Model {
         return service.addPhotosToCollection(contentHashes, target);
     }
 
-    async listTrustedFotosPeers(): Promise<Array<{id: string; name: string}>> {
+    async listTrustedFotosPeers(): Promise<Array<{id: string; name: string; email?: string; trustLevel?: string}>> {
         const owner = this.ownerId;
         if (!this.initialized || !owner || !this.contactsPlan) throw new Error('Trusted contacts are unavailable.');
+
+        // Fast path: read the in-memory PersonalTrustModel snapshot first so we only
+        // resolve LeuteModel profiles for trusted peers instead of loading every
+        // untrusted contact in storage.
+        const personalTrust = this.personalTrustModel;
+        const leuteModel = this.modules.get('core')?.leuteModel;
+        if (personalTrust && typeof personalTrust.getPersonalTrustSnapshot === 'function' && leuteModel) {
+            try {
+                const snapshot = personalTrust.getPersonalTrustSnapshot({
+                    owner: owner as SHA256IdHash<Person>,
+                    scope: 'personal',
+                });
+                const trustedIds: string[] = [];
+                for (const entry of snapshot) {
+                    const id = String(entry?.subject ?? '');
+                    if (
+                        entry?.state !== 'effective'
+                        || entry?.trustLevel !== 'trusted'
+                        || !/^[a-f0-9]{64}$/.test(id)
+                        || id === owner
+                    ) {
+                        continue;
+                    }
+                    trustedIds.push(id);
+                }
+                if (this.ownerId !== owner) throw new Error('Your Fotos account changed.');
+                if (trustedIds.length === 0) {
+                    return [];
+                }
+                const resolved = await Promise.all(trustedIds.map(async (id) => {
+                    let name = id;
+                    let email: string | undefined;
+                    try {
+                        const someone = await leuteModel.getSomeone(id as SHA256IdHash<Person>);
+                        if (!someone) return null;
+                        const profile = typeof someone.mainProfile === 'function'
+                            ? await someone.mainProfile()
+                            : someone.mainProfile;
+                        if (profile) {
+                            const personName = (profile as any).personDescriptions?.find(
+                                (d: any) => d?.$type$ === 'PersonName' && typeof d?.name === 'string' && d.name.trim(),
+                            );
+                            if (personName?.name) {
+                                name = personName.name.trim();
+                            }
+                            const endpoints = Array.isArray((profile as any).communicationEndpoints)
+                                ? (profile as any).communicationEndpoints
+                                : [];
+                            const emailEp = endpoints.find(
+                                (ep: any) => ep?.$type$ === 'Email' && typeof ep?.email === 'string' && ep.email.trim(),
+                            );
+                            if (emailEp?.email) {
+                                email = emailEp.email.trim();
+                            }
+                        }
+                        if (!email) {
+                            const personObj = await getIdObject(id as SHA256IdHash<Person>).catch(() => null);
+                            if (typeof (personObj as any)?.email === 'string' && (personObj as any).email.trim()) {
+                                email = (personObj as any).email.trim();
+                            }
+                        }
+                        if (name === id && email) {
+                            name = email;
+                        }
+                    } catch {
+                        // Fall back to personId if profile cannot be loaded.
+                    }
+                    return {
+                        id,
+                        name,
+                        ...(email ? { email } : {}),
+                        trustLevel: 'trusted',
+                    };
+                }));
+                if (this.ownerId !== owner) throw new Error('Your Fotos account changed.');
+                return resolved
+                    .filter((peer): peer is NonNullable<typeof peer> => peer !== null)
+                    .sort((a, b) => a.name.localeCompare(b.name));
+            } catch (error) {
+                if (error instanceof Error && error.message === 'Your Fotos account changed.') {
+                    throw error;
+                }
+                // Fall back to ContactsPlan if PersonalTrustModel snapshot is unavailable.
+            }
+        }
+
         const result = await this.contactsPlan.getContactsWithTrust();
         if (!result.success || !result.data) throw new Error(result.error ?? 'Trusted contacts are unavailable.');
         if (this.ownerId !== owner) throw new Error('Your Fotos account changed.');
-        const peers = new Map<string, {id: string; name: string}>();
+        const peers = new Map<string, {id: string; name: string; email?: string; trustLevel?: string}>();
         for (const contact of result.data) {
             const id = contact.personId;
             if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id) || id === owner
                 || contact.trustLevel !== 'trusted' || contact.canSync !== true || contact.isAI) continue;
-            peers.set(id, {id, name: contact.name || contact.email || id});
+            peers.set(id, {
+                id,
+                name: contact.name || contact.email || id,
+                ...(typeof contact.email === 'string' && contact.email.trim() ? { email: contact.email.trim() } : {}),
+                trustLevel: contact.trustLevel,
+            });
         }
         return [...peers.values()].sort((a, b) => a.name.localeCompare(b.name));
     }
@@ -823,6 +1335,7 @@ export default class Model {
         collectionId: string,
         peerId: string,
         onProgress?: (progress: FotosCollectionPreviewProgress) => void,
+        options: {snapshotBlobPolicy?: FotosShareSnapshotBlobPolicy} = {},
     ): Promise<void> {
         const service = this.fotosMediaLibrarySync;
         if (!service) throw new Error('Your Fotos library is unavailable.');
@@ -830,7 +1343,8 @@ export default class Model {
             if (!(await this.listTrustedFotosPeers()).some(peer => peer.id === peerId)) {
                 throw new Error('This peer is no longer trusted to sync.');
             }
-        }, {allowNetworkAccess: true, ...(onProgress ? {onProgress} : {})});
+        }, {allowNetworkAccess: true, ...(onProgress ? {onProgress} : {}),
+            ...(options.snapshotBlobPolicy ? {snapshotBlobPolicy: options.snapshotBlobPolicy} : {})});
         await this.ensureFotosPeerConnection(peerId);
     }
 
@@ -850,6 +1364,7 @@ export default class Model {
         const service = this.fotosMediaLibrarySync;
         if (!service) throw new Error('Your Fotos library is unavailable.');
         await service.revokeCollectionForPeer(collectionId, peerId);
+        await this._fotosMediaStreamService?.revokeForPeer(peerId, `collection:${collectionId}`);
         await this.ensureFotosPeerConnection(peerId);
     }
 
