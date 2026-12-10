@@ -22,6 +22,16 @@ function App() {
     onRespondKeyMismatch={trust => runtime.respondToKeyMismatch(trust)}
     onRetry={() => {void runtime.retry();}}
     onTouchPhoto={id => {void runtime.touchPhoto(id);}}
+    onOpenVideoStream={id => {void runtime.openVideoStream(id);}}
+    onCloseVideoStream={id => runtime.closeVideoStream(id)}
+    onAcceptLiveCast={sessionId => {void runtime.acceptLiveCast(sessionId);}}
+    onRejectLiveCast={sessionId => {void runtime.rejectLiveCast(sessionId);}}
+    onStopLiveCast={() => {void runtime.stopLiveCast();}}
+    onOpenVoice={ctx => {void runtime.openVoice(ctx);}}
+    onCloseVoice={() => {void runtime.closeVoice();}}
+    onGrantVoiceConsent={() => {void runtime.grantVoiceConsent();}}
+    onOpenVoiceSettings={() => {void runtime.openVoiceSettings();}}
+    onRescanUsb={() => {void runtime.rescanUsb();}}
   />;
 }
 

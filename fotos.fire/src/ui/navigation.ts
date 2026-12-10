@@ -1,15 +1,49 @@
 import type {FirePhoto} from './types';
 
-function isImage(photo: FirePhoto): boolean {
+export function isImage(photo: FirePhoto): boolean {
   return !photo.mimeType || photo.mimeType.startsWith('image/');
 }
 
+export function isVideo(photo: FirePhoto): boolean {
+  return Boolean(photo.mimeType?.startsWith('video/'));
+}
+
 /**
- * Any image photo the viewer can open: full HD when cached, otherwise an
- * immediate progressive thumbnail fallback instead of a dead-end screen.
+ * Anything the viewer can open: full HD / playable video when cached,
+ * otherwise an immediate progressive thumbnail/poster fallback instead of a
+ * dead-end screen.
  */
 export function canShowPhoto(photo: FirePhoto): boolean {
+  if (isVideo(photo)) return Boolean(photo.mediaUri || photo.thumbnailUri);
   return Boolean(photo.mediaUri || photo.thumbnailUri) && isImage(photo);
+}
+
+/** True when a video's playable bytes are cached on this TV. */
+export function canPlayVideo(photo: FirePhoto): boolean {
+  return isVideo(photo) && Boolean(photo.mediaUri);
+}
+
+/** True when a video plays from any source: cached bytes or a stream lease. */
+export function canStreamVideo(photo: FirePhoto): boolean {
+  return isVideo(photo) && Boolean(photo.mediaUri || photo.streamUrl);
+}
+
+/** True when a video has no playable bytes yet but carries a streamable identity. */
+export function needsStreamLease(photo: FirePhoto): boolean {
+  return isVideo(photo) && !photo.mediaUri && !photo.streamUrl && !photo.streamFailed
+    && typeof photo.contentHash === 'string' && photo.contentHash.length > 0;
+}
+
+/** True when selecting `photo` should mount `VideoViewer` (playable now or waiting for a stream lease). */
+export function shouldUseVideoViewer(photo: FirePhoto): boolean {
+  return canStreamVideo(photo) || needsStreamLease(photo);
+}
+
+/** Map still-photo remote actions (including rewind/fast-forward) to navigation step direction. */
+export function resolveStillPhotoDirection(action: TvRemoteAction): -1 | 1 | null {
+  if (action === 'previous' || action === 'seekBackward') return -1;
+  if (action === 'next' || action === 'seekForward') return 1;
+  return null;
 }
 
 /** True when the full HD image is cached on this TV (not a thumbnail fallback). */
@@ -21,15 +55,15 @@ export function adjacentPhotoId(
   photos: readonly FirePhoto[],
   currentId: string,
   direction: -1 | 1,
-  imagesOnly = false,
+  openableOnly = false,
 ): string | null {
   if (photos.length === 0) return null;
   const index = photos.findIndex(photo => photo.id === currentId);
-  // A removed selection should restart from the first remaining image.
+  // A removed selection should restart from the first remaining openable photo.
   const start = index === -1 ? (direction === 1 ? -1 : 0) : index;
   for (let offset = 1; offset <= photos.length; offset += 1) {
     const candidate = photos[(start + direction * offset + photos.length) % photos.length];
-    if (!imagesOnly || canShowPhoto(candidate)) return candidate.id;
+    if (!openableOnly || canShowPhoto(candidate)) return candidate.id;
   }
   return null;
 }
@@ -41,6 +75,8 @@ export type TvRemoteAction =
   | 'playSlideshow'
   | 'pauseSlideshow'
   | 'showHud'
+  | 'seekBackward'
+  | 'seekForward'
   | null;
 
 export interface TvRemoteEventLike {
@@ -75,12 +111,14 @@ export function resolveTvRemoteAction(event: TvRemoteEventLike): TvRemoteAction 
   switch (eventType) {
     case 'left':
     case 'previous':
-    case 'rewind':
       return 'previous';
     case 'right':
     case 'next':
-    case 'fastForward':
       return 'next';
+    case 'rewind':
+      return 'seekBackward';
+    case 'fastForward':
+      return 'seekForward';
     case 'playPause':
       return 'toggleSlideshow';
     case 'play':

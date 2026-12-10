@@ -34,15 +34,79 @@ import {ExportPlan} from '@vger/vger.core/plans/ExportPlan.js';
 import {projectReceivedFotosShares} from '@refinio/fotos.core/received-shares';
 import type {FotosMediaVariant} from '@refinio/fotos.core';
 import {DEVICE_NAME, DEVICE_STORAGE_DIRECTORY, loadDeviceIdentity, openDeviceAccount} from './identity';
-import {BlobMediaCache, projectVerifiedPhotos, type BlobMediaCacheStats} from './media';
+import {BlobMediaCache, indexProjectedVideosByPeer, projectVerifiedPhotos, type BlobMediaCacheStats} from './media';
 import {fireOneCoreConfig} from './recipes';
 import {admitRuntimeSchema} from './schema';
-import {RuntimeController, type FireTvBackend, type FireTvKeyMismatchRequest} from './RuntimeController';
-import type {FireTvPeerStatus} from '../ui/types';
+import {RuntimeController, type FireTvBackend, type FireTvKeyMismatchRequest, type FireTvVideoLease} from './RuntimeController';
+import {MediaStreamClient, isAllowedLanStreamUrl} from './streamClient';
+import {createChumLaneSource, type ChumLaneOptions} from './chumLanes';
+import {getActiveChumSyncOptions, onChumStart} from '@refinio/one.core/lib/chum-sync.js';
+import {startLiveStreamSignaling} from '@vger/vger.core/services/LiveStreamSignaling.js';
+import type {NativeWebRtcRuntime} from '@vger/vger.core/services/NativeLiveConnection.js';
+import {FireTvLiveReceiver} from './liveReceiver';
+import type {FireTvLiveCastState, FireTvPeerStatus, FireVoiceStatus} from '../ui/types';
 import {classifyFotosArrival, type FireTvChange} from './changes';
 import {createPeerConnectionDemander} from './peerConnections';
+import {getFireHardwareModule, isPermissionGranted} from './hardware';
+import {discoverUsbGalleries, type UsbDiscoveryResult} from './usbGallery';
+import {VoiceStreamClient, type VoiceStreamContext} from './voiceStream';
 
 class NativeFireTvBackend implements FireTvBackend {
+  onLeaseRevoked?: (leaseIds: string[]) => void;
+  private readonly laneSource = createChumLaneSource({
+    active: () => getActiveChumSyncOptions() as unknown as readonly ChumLaneOptions[],
+    onStart: listener => onChumStart.addListener(options => {
+      listener(options as unknown as ChumLaneOptions);
+    }),
+    onEnd: listener => onChumEnd.addListener(options => {
+      listener(options as unknown as ChumLaneOptions);
+    }),
+  });
+  /**
+   * Video content hashes in the last verified projection, indexed by sharing
+   * issuer (`peerPersonId`). `canServe` answers per peer so multi-sender setups
+   * route lease requests only to a peer that actually shared the video.
+   */
+  private projectedVideosByPeer = new Map<string, Set<string>>();
+  private readonly streamClient = new MediaStreamClient({
+    listLanes: () => this.laneSource.active(),
+    canServe: (peerPersonId, contentHash) => this.projectedVideosByPeer.get(peerPersonId)?.has(contentHash) === true,
+    onRevoke: leaseIds => {
+      this.stopRenewals(leaseIds);
+      this.onLeaseRevoked?.(leaseIds);
+    },
+  });
+  private readonly renewalStops = new Map<string, () => void>();
+  private readonly peerNames = new Map<string, string>();
+  private readonly voiceListeners = new Set<(voice: FireVoiceStatus) => void>();
+  private readonly liveCastListeners = new Set<(liveCast: FireTvLiveCastState | undefined) => void>();
+  private liveReceiver?: FireTvLiveReceiver;
+  private liveSignalingCleanup?: () => void;
+  private liveReceiverUnsub?: () => void;
+  private liveCastState?: FireTvLiveCastState;
+  private webRtcRuntimePromise?: Promise<NativeWebRtcRuntime>;
+  private voiceHardwareCleanups: Array<() => void> = [];
+  private voiceContext?: VoiceStreamContext;
+  private voiceStatus: FireVoiceStatus = {
+    open: false,
+    permissionGranted: false,
+    state: 'idle',
+    rms: 0,
+    peak: 0,
+    chunksSent: 0,
+    utterancesSent: 0,
+  };
+  private readonly voiceStream = new VoiceStreamClient({
+    listLanes: () => this.laneSource.active(),
+    resolvePeerName: id => this.peerNames.get(id),
+    onReplyText: evt => {
+      this.updateVoiceStatus({lastReplyText: evt.text});
+    },
+    onReplyAudio: evt => {
+      const hw = getFireHardwareModule();
+      if (hw) void hw.playPcmBase64(evt.pcmBase64, evt.sampleRate);
+    },
+  });
   private one?: MultiUser;
   private loggedIn = false;
   private initialized = false;
@@ -137,6 +201,11 @@ class NativeFireTvBackend implements FireTvBackend {
       getOwnerPersonIdHash: getInstanceOwnerIdHash,
       getCurrentInstanceIdHash: getInstanceIdHash,
       getCurrentDevicePlatform: () => 'fire',
+      getCurrentDeviceContext: () => ({
+        os: 'Fire OS',
+        deviceModel: 'Fire TV',
+        app: 'Fotos TV',
+      }),
     });
     const operationRegistry = getGlobalOperationRegistry();
     operationRegistry.register('settings', this.settingsPlan, SettingsPlanMetadata);
@@ -181,12 +250,25 @@ class NativeFireTvBackend implements FireTvBackend {
       });
     });
     const instance = new InstanceModule();
-    await instance.setLocalInstance(instanceId, 'fire',
-      ['settings', 'secrets', 'devices', 'connections', 'trust'], DEVICE_NAME);
+    await instance.setLocalInstance(
+      instanceId,
+      'fire',
+      ['settings', 'secrets', 'devices', 'connections', 'trust'],
+      DEVICE_NAME,
+      {
+        deviceName: DEVICE_NAME,
+        os: 'fireos',
+        osLabel: 'Fire OS',
+        deviceModel: 'Fire TV',
+        app: 'Fotos TV',
+        runtimeKind: 'fotos.fire',
+        transports: ['commserver-relay'],
+      },
+    );
     onProgress?.('Starting identity & sync services…', 0.5);
     this.registry = await initializeModuleGraph({
       registry: new ModuleRegistry(operationRegistry),
-      modules: [new CoreModule('wss://api.glue.one/comm', undefined, {initialProfileName: DEVICE_NAME}), new TrustModule(),
+      modules: [new CoreModule('wss://api.glue.one/comm', undefined, {initialProfileName: DEVICE_NAME, createAppDataChannel: false}), new TrustModule(),
         new IssuerKeyLifecycleModule(), new InstanceAuthorityModule(), new PersonalTrustModule(),
         new JournalModule(), new ChatModule(), connection, this.deviceModule, instance],
       supplies: {
@@ -242,7 +324,100 @@ class NativeFireTvBackend implements FireTvBackend {
     this.networkingStarted = true;
     const trust = this.registry?.getModule<TrustModule>('TrustModule');
     this.wirePairedPeerConnections(connection, trust);
+    // Bind stream-revoke and voice-stream services on active and future CHUM lanes.
+    for (const lane of this.laneSource.active()) {
+      this.streamClient.bindLane(lane.connection);
+      this.voiceStream.bindLane(lane);
+    }
+    this.peerConnectionCleanups.push(
+      this.laneSource.onStart(lane => {
+        this.streamClient.bindLane(lane.connection);
+        this.voiceStream.bindLane(lane);
+      }),
+      this.laneSource.onEnd(lane => {
+        this.streamClient.unbindLane(lane.connectionId);
+        this.voiceStream.unbindLane(lane.connectionId);
+      }),
+    );
+    this.startLiveCastReceiver();
     void connection.startDeferredNetworking();
+  }
+
+  private async loadNativeWebRtcRuntime(): Promise<NativeWebRtcRuntime> {
+    this.webRtcRuntimePromise ??= (async () => {
+      const webrtc = await import('react-native-webrtc') as unknown as {
+        registerGlobals?: () => void;
+        RTCPeerConnection: NativeWebRtcRuntime['RTCPeerConnection'];
+        RTCSessionDescription?: NativeWebRtcRuntime['RTCSessionDescription'];
+        MediaStream?: NativeWebRtcRuntime['MediaStream'];
+        RTCRtpReceiver?: {getCapabilities?: (kind: string) => {codecs?: Array<{mimeType: string}>} | null};
+      };
+      webrtc.registerGlobals?.();
+      return {
+        RTCPeerConnection: webrtc.RTCPeerConnection,
+        RTCSessionDescription: webrtc.RTCSessionDescription,
+        MediaStream: webrtc.MediaStream,
+        getVideoCodecCapabilities: () => webrtc.RTCRtpReceiver?.getCapabilities?.('video')?.codecs,
+      };
+    })().catch(error => {
+      this.webRtcRuntimePromise = undefined;
+      throw error;
+    });
+    return await this.webRtcRuntimePromise;
+  }
+
+  private startLiveCastReceiver(): void {
+    const instanceId = getInstanceIdHash();
+    if (!instanceId || this.liveReceiver) return;
+    let receiver!: FireTvLiveReceiver;
+    const signaling = startLiveStreamSignaling(
+      async (peer, message) => {
+        await receiver.plan.receive(peer, message);
+      },
+      connectionId => {
+        void receiver.plan.peerClosed(connectionId).catch(console.error);
+      },
+    );
+    receiver = new FireTvLiveReceiver(signaling, {
+      localInstanceId: String(instanceId),
+      loadWebRtcRuntime: () => this.loadNativeWebRtcRuntime(),
+      resolvePeerName: peerInstanceId => {
+        const lane = this.laneSource.active().find(candidate => candidate.instanceId === peerInstanceId);
+        if (lane) {
+          const named = this.peerNames.get(lane.peerPersonId);
+          if (named) return named;
+        }
+        return 'Fotos device';
+      },
+    });
+    this.liveReceiver = receiver;
+    this.liveSignalingCleanup = () => signaling.stop();
+    this.liveReceiverUnsub = receiver.subscribe(state => {
+      this.liveCastState = state;
+      for (const listener of this.liveCastListeners) {
+        listener(state);
+      }
+    });
+  }
+
+  subscribeLiveCast(listener: (liveCast: FireTvLiveCastState | undefined) => void): () => void {
+    this.liveCastListeners.add(listener);
+    listener(this.liveCastState);
+    return () => {
+      this.liveCastListeners.delete(listener);
+    };
+  }
+
+  async acceptLiveCast(sessionId: string): Promise<void> {
+    await this.liveReceiver?.accept(sessionId);
+  }
+
+  async rejectLiveCast(sessionId: string): Promise<void> {
+    await this.liveReceiver?.reject(sessionId);
+  }
+
+  async stopLiveCast(): Promise<void> {
+    await this.liveReceiver?.stopActive();
   }
 
   private wirePairedPeerConnections(connection: ConnectionModule, trust: TrustModule | undefined): void {
@@ -452,6 +627,7 @@ class NativeFireTvBackend implements FireTvBackend {
     const materializeMs = Date.now() - materializeStartedAt;
     const totalMs = Date.now() - startedAt;
     console.log(`[FotosFlow][perf] T7.fire-tv-projectPhotos: waitTrust=${waitTrustMs}ms scopes=${scopesMs}ms materialize=${materializeMs}ms total=${totalMs}ms photos=${photos.length}`);
+    this.projectedVideosByPeer = indexProjectedVideosByPeer(scopes);
     return photos;
   }
 
@@ -502,10 +678,13 @@ class NativeFireTvBackend implements FireTvBackend {
       }
     }
 
-    return [...peersById.values()].sort((left, right) => {
+    const sorted = [...peersById.values()].sort((left, right) => {
       if (left.connected !== right.connected) return left.connected ? -1 : 1;
       return left.name.localeCompare(right.name);
     });
+    this.peerNames.clear();
+    for (const peer of sorted) this.peerNames.set(peer.id, peer.name);
+    return sorted;
   }
 
   subscribePeers(listener: () => void): () => void {
@@ -530,8 +709,248 @@ class NativeFireTvBackend implements FireTvBackend {
     for (const hash of this.photoBlobs.get(id) ?? []) this.cache.touchHash(hash);
   }
 
+  /**
+   * Open a stream lease for one video content hash and return the
+   * lease-bound playback URL. The sender's `lan-http` endpoint already
+   * carries the `?lease=` bearer; the TV appends nothing.
+   */
+  async openVideoLease(contentHash: string): Promise<FireTvVideoLease | undefined> {
+    let lease;
+    try {
+      lease = await this.streamClient.openStream(contentHash, 'original');
+    } catch {
+      return undefined;
+    }
+    const endpoint = lease.endpoints.find(
+      candidate => candidate.kind === 'lan-http' && isAllowedLanStreamUrl(candidate.url),
+    );
+    if (!endpoint || endpoint.kind !== 'lan-http') {
+      await this.streamClient.closeStream(lease.leaseId);
+      return undefined;
+    }
+    this.renewalStops.set(lease.leaseId, this.streamClient.startRenewal(lease.leaseId, () => {
+      this.stopRenewals([lease.leaseId]);
+      this.onLeaseRevoked?.([lease.leaseId]);
+    }));
+    return {leaseId: lease.leaseId, url: endpoint.url};
+  }
+
+  closeVideoLease(leaseId: string): void {
+    this.stopRenewals([leaseId]);
+    void this.streamClient.closeStream(leaseId);
+  }
+
+  hasVideoLease(leaseId: string): boolean {
+    return this.streamClient.getLease(leaseId) !== undefined;
+  }
+
+  /** Authorization retired: revoke every open video lease now. */
+  handleAuthorizationChanged(): void {
+    this.projectedVideosByPeer.clear();
+    const renewals = [...this.renewalStops.keys()];
+    this.stopRenewals(renewals);
+    this.streamClient.handleAuthorizationChanged(() => false);
+  }
+
+  private stopRenewals(leaseIds: readonly string[]): void {
+    for (const leaseId of leaseIds) {
+      const stop = this.renewalStops.get(leaseId);
+      this.renewalStops.delete(leaseId);
+      try {
+        stop?.();
+      } catch {
+        // Renewal timers are best-effort; the lease itself always drops.
+      }
+    }
+  }
+
   getCacheStats(): BlobMediaCacheStats {
     return this.cache.getStats();
+  }
+
+  async projectUsbGalleries(): Promise<UsbDiscoveryResult> {
+    const hw = getFireHardwareModule();
+    if (!hw) return {volumes: [], collections: [], photos: []};
+    return discoverUsbGalleries(hw);
+  }
+
+  subscribeUsbChanges(listener: () => void): () => void {
+    const hw = getFireHardwareModule();
+    if (!hw) return () => {};
+    const sub = hw.addListener('onStorageChanged', () => listener());
+    return () => sub.remove();
+  }
+
+  private updateVoiceStatus(patch: Partial<FireVoiceStatus>): FireVoiceStatus {
+    this.voiceStatus = {...this.voiceStatus, ...patch};
+    for (const listener of this.voiceListeners) listener(this.voiceStatus);
+    return this.voiceStatus;
+  }
+
+  subscribeVoiceStatus(listener: (voice: FireVoiceStatus) => void): () => void {
+    this.voiceListeners.add(listener);
+    listener(this.voiceStatus);
+    return () => { this.voiceListeners.delete(listener); };
+  }
+
+  private clearVoiceHardwareListeners(): void {
+    for (const cleanup of this.voiceHardwareCleanups) cleanup();
+    this.voiceHardwareCleanups = [];
+  }
+
+  private async armVoiceCapture(): Promise<FireVoiceStatus> {
+    const hw = getFireHardwareModule();
+    if (!hw) {
+      return this.updateVoiceStatus({
+        open: true,
+        permissionGranted: false,
+        state: 'error',
+        error: 'Native Fire TV audio module is not available in this build.',
+      });
+    }
+    this.clearVoiceHardwareListeners();
+    const stateSub = hw.addListener('onVoiceState', evt => {
+      this.updateVoiceStatus({
+        state: evt.state === 'stopped' ? 'idle' : evt.state,
+        ...(evt.source ? {source: evt.source} : {}),
+        ...(evt.state === 'armed' || evt.state === 'stopped' ? {rms: 0, peak: 0} : {}),
+        ...(evt.error ? {error: evt.error} : {error: undefined}),
+      });
+    });
+    const chunkSub = hw.addListener('onVoiceChunk', evt => {
+      const res = this.voiceStream.sendChunk({
+        streamId: evt.utteranceId,
+        seq: evt.seq,
+        pcmBase64: evt.pcmBase64,
+        sampleRate: evt.sampleRate,
+        channels: evt.channels,
+        rms: evt.rms,
+        peak: evt.peak,
+        context: this.voiceContext,
+      });
+      this.updateVoiceStatus({
+        state: 'speaking',
+        rms: evt.rms,
+        peak: evt.peak,
+        streamingToPeer: res.streamingToPeer,
+        chunksSent: this.voiceStatus.chunksSent + (res.sent ? 1 : 0),
+      });
+    });
+    const endSub = hw.addListener('onVoiceUtteranceEnd', evt => {
+      void this.voiceStream.endStream({
+        streamId: evt.utteranceId,
+        totalChunks: evt.totalChunks,
+        durationMs: evt.durationMs,
+        reason: evt.reason,
+      }).then(sent => {
+        this.updateVoiceStatus({
+          state: 'armed',
+          rms: 0,
+          peak: 0,
+          utterancesSent: this.voiceStatus.utterancesSent + (sent ? 1 : 0),
+        });
+      });
+    });
+    this.voiceHardwareCleanups = [
+      () => stateSub.remove(),
+      () => chunkSub.remove(),
+      () => endSub.remove(),
+    ];
+
+    const started = await hw.startVoiceCapture(16000, 100);
+    if (!started.ok) {
+      this.clearVoiceHardwareListeners();
+      return this.updateVoiceStatus({
+        open: true,
+        permissionGranted: true,
+        state: 'error',
+        error: started.error || 'Could not start microphone capture.',
+      });
+    }
+    const activeLane = this.voiceStream.pickLane();
+    const peerLabel = activeLane
+      ? (this.peerNames.get(activeLane.peerPersonId) || activeLane.peerPersonId.slice(0, 8))
+      : undefined;
+    return this.updateVoiceStatus({
+      open: true,
+      permissionGranted: true,
+      state: 'armed',
+      source: started.source,
+      streamingToPeer: peerLabel,
+      rms: 0,
+      peak: 0,
+      error: undefined,
+    });
+  }
+
+  async openVoice(context?: VoiceStreamContext): Promise<FireVoiceStatus> {
+    this.voiceContext = context;
+    const hw = getFireHardwareModule();
+    if (!hw) {
+      return this.updateVoiceStatus({
+        open: true,
+        permissionGranted: false,
+        state: 'error',
+        error: 'Native Fire TV audio module is not available in this build.',
+      });
+    }
+    const granted = await hw.hasRecordAudioPermission();
+    if (!granted) {
+      return this.updateVoiceStatus({
+        open: true,
+        permissionGranted: false,
+        state: 'idle',
+        rms: 0,
+        peak: 0,
+        error: undefined,
+      });
+    }
+    return this.armVoiceCapture();
+  }
+
+  async grantVoiceConsent(): Promise<FireVoiceStatus> {
+    const hw = getFireHardwareModule();
+    if (!hw) {
+      return this.updateVoiceStatus({
+        open: true,
+        permissionGranted: false,
+        state: 'error',
+        error: 'Native Fire TV audio module is not available in this build.',
+      });
+    }
+    const granted = isPermissionGranted(await hw.requestRecordAudioPermission())
+      || await hw.hasRecordAudioPermission();
+    if (!granted) {
+      return this.updateVoiceStatus({
+        open: true,
+        permissionGranted: false,
+        state: 'error',
+        error: 'Fire OS did not show the microphone prompt. Choose “Open TV Settings” → Permissions → Microphone, then press Back.',
+      });
+    }
+    return this.armVoiceCapture();
+  }
+
+  async openVoiceSettings(): Promise<boolean> {
+    const hw = getFireHardwareModule();
+    if (!hw) return false;
+    return hw.openAppPermissionsSettings();
+  }
+
+  async closeVoice(): Promise<void> {
+    this.clearVoiceHardwareListeners();
+    const hw = getFireHardwareModule();
+    if (hw) {
+      try { await hw.stopVoiceCapture(); } catch { /* best effort */ }
+      try { await hw.stopPlayback(); } catch { /* best effort */ }
+    }
+    this.updateVoiceStatus({
+      open: false,
+      state: 'idle',
+      rms: 0,
+      peak: 0,
+      error: undefined,
+    });
   }
 
   subscribeChanges(listener: (change: FireTvChange) => void): () => void {
@@ -697,6 +1116,24 @@ class NativeFireTvBackend implements FireTvBackend {
   async close(): Promise<void> {
     this.initialized = false;
     this.networkingStarted = false;
+    this.projectedVideosByPeer.clear();
+    this.stopRenewals([...this.renewalStops.keys()]);
+    this.streamClient.handleAuthorizationChanged(() => false);
+    this.liveReceiverUnsub?.();
+    this.liveReceiverUnsub = undefined;
+    try {
+      await this.liveReceiver?.dispose();
+    } catch {
+      // Best effort live cast teardown.
+    }
+    this.liveReceiver = undefined;
+    this.liveSignalingCleanup?.();
+    this.liveSignalingCleanup = undefined;
+    this.liveCastState = undefined;
+    this.liveCastListeners.clear();
+    await this.closeVoice();
+    this.voiceStream.dispose();
+    this.voiceListeners.clear();
     this.connectionModule = undefined;
     this.invalidateSignatureCache();
     this.keyMismatchHandler = undefined;
@@ -720,9 +1157,15 @@ class NativeFireTvBackend implements FireTvBackend {
 
 export class FireTvRuntime extends RuntimeController {
   constructor() {
-    super(new NativeFireTvBackend(), {
+    const backend = new NativeFireTvBackend();
+    super(backend, {
       mediaCoalesceMs: 350,
       authorizationCoalesceMs: 120,
+      // Video leases die with the grant that allowed them, in the same tick
+      // as the gallery retire.
+      onAuthorizationRetire: () => {
+        backend.handleAuthorizationChanged();
+      },
     });
   }
 }

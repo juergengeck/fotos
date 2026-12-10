@@ -35,17 +35,16 @@ test('the installed native graph provides each retained owner schema without dup
   for (const name of ['Profile', 'Signature', 'AppSettings', 'Plan', 'Story', 'Assembly', 'Device',
     'Certificate', 'IssuerKeyLifecycleState', 'EffectiveIssuerKeyHead', 'PersonalTrustState',
     'OwnerCredentialTrustProjection', 'OwnerCredentialTrustState',
-    'FotosEntry', 'FotosMediaVariant', 'FotosShareCertificate', 'FotosShareCertificateChain', 'FotosShareManifest']) {
+    'FotosEntry', 'FotosMediaVariant', 'FotosShareIndex', 'FotosShareCertificate', 'FotosShareCertificateChain', 'FotosShareManifest']) {
     assert.equal(names.includes(name), true, `Missing current runtime schema: ${name}`);
   }
 });
 
-test('received-share authority indexes and Fotos-owned rules come from the public domain configuration', () => {
-  for (const type of ['FotosShareCertificate', 'FotosShareCertificateChain']) {
-    assert.deepEqual(config.reverseMaps.get(type), new Set(['subject', 'issuer']));
+test('received-share DAG roots and Fotos-owned rules come from the public domain configuration', () => {
+  for (const type of ['FotosShareCertificate', 'FotosShareCertificateChain', 'FotosSharePinProof']) {
+    assert.equal(config.reverseMaps.has(type), false, `Unexpected Fotos reverse map: ${type}`);
   }
-  assert.deepEqual(config.reverseMaps.get('FotosSharePinProof'), new Set(['sender', 'prover']));
-  for (const type of ['FotosShareCertificate', 'FotosShareCertificateChain', 'FotosShareManifest', 'FotosEntry']) {
+  for (const type of ['FotosShareIndex', 'FotosShareCertificate', 'FotosShareCertificateChain', 'FotosShareManifest', 'FotosEntry']) {
     assert.equal(domainRules.has(type), true, `Missing Fotos-owned sync rule: ${type}`);
     assert.equal(config.syncRules.get(type), domainRules.get(type));
   }

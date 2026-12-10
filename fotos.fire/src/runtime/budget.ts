@@ -161,6 +161,8 @@ export interface FireTvMaterializationPlan {
 const EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
   'image/gif': 'gif', 'image/heic': 'heic', 'image/avif': 'avif',
+  'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/x-m4v': 'm4v',
+  'video/webm': 'webm',
 };
 
 export function fireTvBlobCacheName(hash: string, mime: string): string {

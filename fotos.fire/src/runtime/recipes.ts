@@ -16,6 +16,7 @@ import {CHAT_CORE_RECIPES} from '@refinio/chat.core/recipes/index.js';
 import {ConnectionPhoneBookRecipes} from '@refinio/connection.core/recipes';
 import {SettingsRecipes} from '@refinio/settings.core/recipes/index.js';
 import {DeviceCoreRecipes, DeviceCoreReverseMaps} from '@refinio/device.core/recipes/index.js';
+import {RuntimeSupplyDemandRecipes} from '@refinio/matching.core';
 import {SourceCoreRecipes, SourceCoreReverseMaps} from '@refinio/source.core/recipes';
 import {AppSettingsRecipe} from '@vger/vger.core/recipes/AppSettingsRecipe.js';
 import {createFotosOneCoreConfig} from '@refinio/fotos.core/one-core-config';
@@ -27,7 +28,7 @@ export const fireOneCoreConfig = createFotosOneCoreConfig({
     ...GlueAuthorityRecipes, ...GlueInstanceAuthorizationRecipes, ...ConnectionPhoneBookRecipes,
     ...CubeCoreRecipes, AppSettingsRecipe, ...AssemblyCoreRecipes, ...CHAT_CORE_RECIPES,
     ...TrustRecipes, ...TrustApiRecipes, ...PersonalTrustRecipes, ...DeviceCoreRecipes,
-    ...SettingsRecipes, ...SourceCoreRecipes,
+    ...RuntimeSupplyDemandRecipes, ...SettingsRecipes, ...SourceCoreRecipes,
   ].map(ensureRecipeObj),
   reverseMaps: [
     ReverseMapsStable, ReverseMapsExperimental, TrustReverseMaps, PersonalTrustReverseMaps,

@@ -8,7 +8,7 @@ const compiled = await build({
     resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'ts'},
   bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent',
 });
-const {RuntimeController, BlobMediaCache, blobCacheName, projectVerifiedPhotos,
+const {RuntimeController, BlobMediaCache, blobCacheName, projectVerifiedPhotos, indexProjectedVideosByPeer,
   loadDeviceIdentity, openDeviceAccount, DEVICE_IDENTITY_KEY, DEVICE_STORAGE_DIRECTORY, classifyFotosArrival, admitRuntimeSchema,
   enablePairedPeerConnections, createPeerConnectionDemander} = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
 
@@ -198,6 +198,31 @@ test('only active verified scopes reach native media and desktop source paths ne
   assert.deepEqual(requested, ['b'.repeat(64), 'c'.repeat(64)]);
 });
 
+test('verified video entries project playable media with poster thumbnails and skip documents', async () => {
+  const imageEntry = {$type$: 'FotosEntry', contentHash: hash, streamId: 's', mime: 'image/jpeg', size: 4,
+    variants: new Set(['thumb'])};
+  const videoEntry = {$type$: 'FotosEntry', contentHash: 'c'.repeat(64), streamId: 's', mime: 'video/mp4', size: 8,
+    thumb: 'e'.repeat(64), variants: new Set(['original'])};
+  const docEntry = {$type$: 'FotosEntry', contentHash: 'f'.repeat(64), streamId: 's', mime: 'application/pdf', size: 8,
+    variants: new Set()};
+  const scopes = [{status: 'active', verified: true, entries: [imageEntry, videoEntry, docEntry]}];
+  const photos = await projectVerifiedPhotos(scopes, {
+    entryId: async value => value.contentHash,
+    getVariant: async variantHash => {
+      if (variantHash === 'thumb') return {$type$: 'FotosMediaVariant', family: hash, role: 'thumbnail', mime: 'image/jpeg', blob: 'b'.repeat(64)};
+      if (variantHash === 'original') return {$type$: 'FotosMediaVariant', family: 'c'.repeat(64), role: 'original', mime: 'video/mp4', blob: 'd'.repeat(64), byteSize: 1024};
+      throw new Error('unknown variant');
+    },
+    mediaUri: async (blob, mime) => `file:///cache/${blobCacheName(blob, mime)}`,
+  });
+  assert.equal(photos.length, 2);
+  const video = photos.find(photo => photo.id === 'c'.repeat(64));
+  assert.equal(video.mimeType, 'video/mp4');
+  assert.match(video.mediaUri, /\.mp4$/);
+  assert.match(video.thumbnailUri, /\.jpg$/);
+  assert.equal(photos.some(photo => photo.mimeType === 'application/pdf'), false);
+});
+
 test('metadata remains present when referenced variants or blobs have not arrived', async () => {
   const photos = await projectVerifiedPhotos([{status: 'active', verified: true, entries: [
     {$type$: 'FotosEntry', contentHash: hash, streamId: 's', mime: 'image/jpeg', size: 4, variants: new Set(['late'])},
@@ -278,7 +303,7 @@ test('blob-only arrivals retain the authorized gallery while native materializat
 });
 
 test('native arrivals distinguish authorization evidence from blob and variant materialization', () => {
-  for (const type of ['FotosShareCertificate', 'FotosShareCertificateChain', 'FotosShareManifest',
+  for (const type of ['FotosShareIndex', 'FotosShareCertificate', 'FotosShareCertificateChain', 'FotosShareManifest',
     'Signature', 'Profile', 'Someone', 'Keys', 'TrustKeysCertificate', 'Certificate',
     'IssuerKeyBundleStatus', 'EffectiveIssuerKeyHead', 'PersonalTrustAttestation',
     'PersonalTrustProjection', 'OwnerCredentialTrustProjection', 'OwnerCredentialTrustState']) {
@@ -1075,4 +1100,151 @@ test('RuntimeController touchPhoto updates LRU stats without re-projecting cache
   assert.equal(projectCalls, 2);
 
   await controller.dispose();
+});
+
+test('video lease opens for poster-only videos and closes on unmount', async () => {
+  const video = {id: 'clip', name: 'Clip', thumbnailUri: 'file:///poster.jpg', mimeType: 'video/mp4', contentHash: 'c'.repeat(64)};
+  const closed = [];
+  const opened = [];
+  const port = backend({
+    projectPhotos: async () => [video],
+    openVideoLease: async contentHash => {
+      opened.push(contentHash);
+      return {leaseId: 'lease-1', url: 'http://127.0.0.1:9/?lease=x'};
+    },
+    closeVideoLease: leaseId => { closed.push(leaseId); },
+    hasVideoLease: leaseId => leaseId === 'lease-1',
+  });
+  const runtime = new RuntimeController(port);
+  await runtime.start();
+  assert.equal(runtime.getSnapshot().photos.length, 1);
+  await runtime.openVideoStream('clip');
+  assert.deepEqual(opened, ['c'.repeat(64)]);
+  const patched = runtime.getSnapshot().photos[0];
+  assert.equal(patched.streamUrl, 'http://127.0.0.1:9/?lease=x');
+  assert.equal(patched.streamLeaseId, 'lease-1');
+  runtime.closeVideoStream('clip');
+  assert.deepEqual(closed, ['lease-1']);
+  assert.equal(runtime.getSnapshot().photos[0].streamUrl, undefined);
+  await runtime.dispose();
+});
+
+test('unleasable videos keep their poster with a retry hint', async () => {
+  const video = {id: 'clip', name: 'Clip', thumbnailUri: 'file:///poster.jpg', mimeType: 'video/mp4', contentHash: 'c'.repeat(64)};
+  const port = backend({
+    projectPhotos: async () => [video],
+    openVideoLease: async () => undefined,
+  });
+  const runtime = new RuntimeController(port);
+  await runtime.start();
+  await runtime.openVideoStream('clip');
+  assert.equal(runtime.getSnapshot().photos[0].streamFailed, true);
+  assert.equal(runtime.getSnapshot().photos[0].streamUrl, undefined);
+  await runtime.dispose();
+});
+
+test('sender revoke drops the viewer stream without clearing the gallery', async () => {
+  const video = {id: 'clip', name: 'Clip', mediaUri: 'file:///clip.mp4', mimeType: 'video/mp4', contentHash: 'c'.repeat(64),
+    streamUrl: 'http://127.0.0.1:9/?lease=x', streamLeaseId: 'lease-1'};
+  const closed = [];
+  const port = backend({
+    projectPhotos: async () => [video],
+    closeVideoLease: leaseId => { closed.push(leaseId); },
+  });
+  const runtime = new RuntimeController(port);
+  await runtime.start();
+  assert.equal(runtime.getSnapshot().photos[0].streamUrl, 'http://127.0.0.1:9/?lease=x');
+  port.onLeaseRevoked?.(['lease-1']);
+  await flush();
+  assert.equal(runtime.getSnapshot().photos.length, 1);
+  assert.equal(runtime.getSnapshot().photos[0].streamUrl, undefined);
+  assert.deepEqual(closed, []);
+  await runtime.dispose();
+});
+
+test('re-projection keeps live leases and closes vanished ones', async () => {
+  let gallery = [
+    {id: 'keep', name: 'Keep', mimeType: 'video/mp4', contentHash: 'k'.repeat(64)},
+    {id: 'gone', name: 'Gone', mimeType: 'video/mp4', contentHash: 'g'.repeat(64)},
+  ];
+  const live = new Set();
+  const closed = [];
+  const port = backend({
+    projectPhotos: async () => gallery,
+    openVideoLease: async contentHash => {
+      const leaseId = `lease-${contentHash.slice(0, 1)}`;
+      live.add(leaseId);
+      return {leaseId, url: `http://x/?lease=${leaseId}`};
+    },
+    closeVideoLease: leaseId => {
+      closed.push(leaseId);
+      live.delete(leaseId);
+    },
+    hasVideoLease: leaseId => live.has(leaseId),
+  });
+  const runtime = new RuntimeController(port);
+  await runtime.start();
+  await runtime.openVideoStream('keep');
+  await runtime.openVideoStream('gone');
+  assert.equal(runtime.getSnapshot().photos.find(photo => photo.id === 'keep')?.streamLeaseId, 'lease-k');
+  gallery = [{id: 'keep', name: 'Keep', mimeType: 'video/mp4', contentHash: 'k'.repeat(64)}];
+  port.arrival('media');
+  await flush();
+  await flush();
+  const photos = runtime.getSnapshot().photos;
+  assert.equal(photos.find(photo => photo.id === 'keep')?.streamLeaseId, 'lease-k');
+  assert.equal(photos.find(photo => photo.id === 'gone'), undefined);
+  assert.deepEqual(closed, ['lease-g']);
+  await runtime.dispose();
+});
+
+test('re-projection closes the last leased video even when no leases survive', async () => {
+  let gallery = [
+    {id: 'only', name: 'Only Video', mimeType: 'video/mp4', contentHash: 'o'.repeat(64)},
+  ];
+  const live = new Set();
+  const closed = [];
+  const port = backend({
+    projectPhotos: async () => gallery,
+    openVideoLease: async () => {
+      live.add('lease-only');
+      return {leaseId: 'lease-only', url: 'http://x/?lease=only'};
+    },
+    closeVideoLease: leaseId => {
+      closed.push(leaseId);
+      live.delete(leaseId);
+    },
+    hasVideoLease: leaseId => live.has(leaseId),
+  });
+  const runtime = new RuntimeController(port);
+  await runtime.start();
+  await runtime.openVideoStream('only');
+  assert.equal(runtime.getSnapshot().photos[0]?.streamLeaseId, 'lease-only');
+
+  gallery = [{id: 'still', name: 'Still Photo', mimeType: 'image/jpeg', contentHash: 's'.repeat(64)}];
+  port.arrival('media');
+  await flush();
+  await flush();
+
+  assert.deepEqual(closed, ['lease-only']);
+  assert.equal(live.size, 0);
+  await runtime.dispose();
+});
+
+test('indexProjectedVideosByPeer maps active verified videos only to the sharing issuer', () => {
+  const videoA = {$type$: 'FotosEntry', contentHash: '1'.repeat(64), streamId: 'a', mime: 'video/mp4', size: 10};
+  const videoB = {$type$: 'FotosEntry', contentHash: '2'.repeat(64), streamId: 'b', mime: 'video/quicktime', size: 20};
+  const photoA = {$type$: 'FotosEntry', contentHash: '3'.repeat(64), streamId: 'p', mime: 'image/jpeg', size: 5};
+  const byPeer = indexProjectedVideosByPeer([
+    {issuer: 'peer-a', status: 'active', verified: true, entries: [videoA, photoA]},
+    {issuer: 'peer-b', status: 'active', verified: true, entries: [videoB]},
+    {issuer: 'peer-a', status: 'revoked', verified: true, entries: [videoB]},
+    {issuer: 'peer-c', status: 'active', verified: false, entries: [videoB]},
+  ]);
+  assert.equal(byPeer.get('peer-a')?.has(videoA.contentHash), true);
+  assert.equal(byPeer.get('peer-a')?.has(videoB.contentHash), false);
+  assert.equal(byPeer.get('peer-a')?.has(photoA.contentHash), false);
+  assert.equal(byPeer.get('peer-b')?.has(videoB.contentHash), true);
+  assert.equal(byPeer.get('peer-b')?.has(videoA.contentHash), false);
+  assert.equal(byPeer.has('peer-c'), false);
 });

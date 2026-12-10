@@ -2,7 +2,7 @@
 export type FireTvChange = 'authorization' | 'media';
 
 const AUTHORIZATION_TYPES = new Set([
-  'FotosShareCertificate', 'FotosShareCertificateChain', 'FotosShareManifest', 'Signature',
+  'FotosShareIndex', 'FotosShareCertificate', 'FotosShareCertificateChain', 'FotosShareManifest', 'Signature',
 ]);
 const MEDIA_TYPES = new Set(['FotosEntry', 'FotosMediaVariant']);
 const TRUST_TYPES = new Set([

@@ -250,6 +250,14 @@ export class BlobMediaCache {
   }
 }
 
+function isShowableEntryMime(mime: string): boolean {
+  return mime.startsWith('image/') || mime.startsWith('video/');
+}
+
+function isShowableVariantMime(mime: string): boolean {
+  return mime.startsWith('image/') || mime.startsWith('video/');
+}
+
 export interface PhotoProjectionDependencies {
   entryId(entry: FotosEntry): Promise<string>;
   getVariant(hash: string): Promise<FotosMediaVariant>;
@@ -286,7 +294,7 @@ export async function projectVerifiedPhotos(
   for (const scope of scopes) {
     if (scope.status !== 'active' || !scope.verified) continue;
     for (const entry of scope.entries) {
-      if (!entry.mime.startsWith('image/')) continue;
+      if (!isShowableEntryMime(entry.mime)) continue;
       const scopeKind = scope.scope?.kind ?? 'gallery';
       const seen = entries.get(entry.contentHash);
       if (!seen) {
@@ -318,7 +326,7 @@ export async function projectVerifiedPhotos(
         try {
           const variant = await deps.getVariant(String(hash));
           if (variant.$type$ === 'FotosMediaVariant' && String(variant.family) === id
-            && variant.mime.startsWith('image/')) {
+            && isShowableVariantMime(variant.mime)) {
             return variant;
           }
         } catch (error) {
@@ -357,7 +365,7 @@ export async function projectVerifiedPhotos(
         if (mediaUri) break;
       }
       photos.push({id, name: photoName(entry), thumbnailUri, mediaUri, mimeType: entry.mime,
-        favorite, takenAt: entry.capturedAt ?? entry.exifDate});
+        favorite, takenAt: entry.capturedAt ?? entry.exifDate, contentHash: entry.contentHash});
     }
     return photos.sort(byTakenAt);
   }
@@ -448,10 +456,30 @@ export async function projectVerifiedPhotos(
       if (mediaUri) break;
     }
     photos.push({id, name: photoName(entry), thumbnailUri, mediaUri, mimeType: entry.mime,
-      favorite, takenAt: entry.capturedAt ?? entry.exifDate});
+      favorite, takenAt: entry.capturedAt ?? entry.exifDate, contentHash: entry.contentHash});
   }
   for (const evicted of plan.toEvict) budget.cache.deleteName(evicted.name);
   budget.cache.reconcileAuthorized(new Set(plan.toKeep.map(entry => entry.name)));
   budget.cache.flushIndex();
   return photos.sort(byTakenAt);
+}
+
+/** Map each verified active issuer to the video content hashes they share with this TV. */
+export function indexProjectedVideosByPeer(
+  scopes: readonly Pick<ReceivedFotosShareScope, 'issuer' | 'status' | 'verified' | 'entries'>[],
+): Map<string, Set<string>> {
+  const byPeer = new Map<string, Set<string>>();
+  for (const scope of scopes) {
+    if (scope.status !== 'active' || !scope.verified || !scope.issuer) continue;
+    for (const entry of scope.entries) {
+      if (!entry.mime?.startsWith('video/') || !entry.contentHash) continue;
+      let hashes = byPeer.get(scope.issuer);
+      if (!hashes) {
+        hashes = new Set<string>();
+        byPeer.set(scope.issuer, hashes);
+      }
+      hashes.add(entry.contentHash);
+    }
+  }
+  return byPeer;
 }

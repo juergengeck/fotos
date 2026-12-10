@@ -1,7 +1,9 @@
-import type {FirePhoto, FireTvAppProps, FireTvKeyMismatchPrompt, FireTvPeerStatus} from '../ui/types';
+import type {FireCollection, FirePhoto, FireTvAppProps, FireTvKeyMismatchPrompt, FireTvLiveCastState, FireTvPeerStatus, FireUsbVolume, FireVoiceStatus} from '../ui/types';
 import {DEVICE_NAME} from './identity';
 import type {FireTvChange} from './changes';
 import type {BlobMediaCacheStats} from './media';
+import type {UsbDiscoveryResult} from './usbGallery';
+import type {VoiceStreamContext} from './voiceStream';
 
 export type FireTvKeyMismatchRequest = FireTvKeyMismatchPrompt & {
   initiatedLocally?: boolean;
@@ -10,14 +12,45 @@ export type FireTvKeyMismatchRequest = FireTvKeyMismatchPrompt & {
 
 export type FireTvSnapshot = Omit<
   FireTvAppProps,
-  'onPair' | 'onClosePairing' | 'onRespondKeyMismatch' | 'onRetry' | 'onTouchPhoto'
+  | 'onPair'
+  | 'onClosePairing'
+  | 'onRespondKeyMismatch'
+  | 'onRetry'
+  | 'onTouchPhoto'
+  | 'onOpenVideoStream'
+  | 'onCloseVideoStream'
+  | 'onAcceptLiveCast'
+  | 'onRejectLiveCast'
+  | 'onStopLiveCast'
+  | 'onOpenVoice'
+  | 'onCloseVoice'
+  | 'onGrantVoiceConsent'
+  | 'onOpenVoiceSettings'
+  | 'onRescanUsb'
 > & {
   peers: FireTvPeerStatus[];
+  collections?: FireCollection[];
+  usbVolumes?: FireUsbVolume[];
+  voice?: FireVoiceStatus;
   cacheStats?: BlobMediaCacheStats;
 };
 
+/** A leased video playback URL minted from a live stream lease. */
+export interface FireTvVideoLease {
+  leaseId: string;
+  url: string;
+}
+
 /** The backend owns native ONE resources; this controller owns their UI lifecycle. */
 export interface FireTvBackend {
+  /** Sender pushed `stream-revoke`; the controller drops the matching stream state. */
+  onLeaseRevoked?: (leaseIds: string[]) => void;
+  /** Open a stream lease for one video content hash. Undefined when unleasable. */
+  openVideoLease?: (contentHash: string) => Promise<FireTvVideoLease | undefined>;
+  /** Best-effort `stream-close`; the local lease always drops. */
+  closeVideoLease?: (leaseId: string) => void;
+  /** True while the backend still holds a live lease. */
+  hasVideoLease?: (leaseId: string) => boolean;
   open(onProgress?: (stage: string, progress: number) => void): Promise<void>;
   /** Start background networking / CHUM routes after initial cached gallery hydration. */
   startNetworking?(): void;
@@ -34,6 +67,17 @@ export interface FireTvBackend {
   createPairingInvitation(): Promise<string>;
   touchPhoto?(id: string): Promise<void>;
   getCacheStats?(): BlobMediaCacheStats | undefined | Promise<BlobMediaCacheStats | undefined>;
+  projectUsbGalleries?(): Promise<UsbDiscoveryResult>;
+  subscribeUsbChanges?(listener: () => void): () => void;
+  openVoice?(context?: VoiceStreamContext): Promise<FireVoiceStatus>;
+  closeVoice?(): Promise<void>;
+  grantVoiceConsent?(): Promise<FireVoiceStatus>;
+  openVoiceSettings?(): Promise<boolean>;
+  subscribeVoiceStatus?(listener: (voice: FireVoiceStatus) => void): () => void;
+  subscribeLiveCast?(listener: (liveCast: FireTvLiveCastState | undefined) => void): () => void;
+  acceptLiveCast?(sessionId: string): Promise<void>;
+  rejectLiveCast?(sessionId: string): Promise<void>;
+  stopLiveCast?(): Promise<void>;
 }
 
 export interface RuntimeControllerOptions {
@@ -41,6 +85,12 @@ export interface RuntimeControllerOptions {
   mediaCoalesceMs?: number;
   /** Short trailing coalesce window (ms) for authorization bursts (cert + sig + chain + manifest). */
   authorizationCoalesceMs?: number;
+  /**
+   * Synchronous stream-lease teardown on authorization arrivals (Phase 1B
+   * binds `MediaStreamClient.handleAuthorizationChanged` here so leased
+   * playback dies in the same tick as the gallery, fail-closed).
+   */
+  onAuthorizationRetire?: () => void;
 }
 
 function extractPairingToken(url: string): string | undefined {
@@ -74,6 +124,13 @@ export class RuntimeController {
   private unsubscribeSyncActivity?: () => void;
   private unsubscribePairing?: () => void;
   private unsubscribePairingProgress?: () => void;
+  private unsubscribeUsb?: () => void;
+  private unsubscribeVoice?: () => void;
+  private unsubscribeLiveCast?: () => void;
+  private sharedPhotos: FirePhoto[] = [];
+  private usbDiscovery: UsbDiscoveryResult = {volumes: [], collections: [], photos: []};
+  private usbProjection?: Promise<void>;
+  private usbDirty = false;
   private syncIdleTimer?: ReturnType<typeof setTimeout>;
   private refreshCoalesceTimer?: ReturnType<typeof setTimeout>;
   private refreshCoalesceKind?: FireTvChange;
@@ -89,10 +146,12 @@ export class RuntimeController {
   private pendingKeyMismatch?: {resolve: (trust: boolean) => void};
   private readonly mediaCoalesceMs: number;
   private readonly authorizationCoalesceMs: number;
+  private readonly onAuthorizationRetire?: () => void;
 
   constructor(private readonly backend: FireTvBackend, options?: RuntimeControllerOptions) {
     this.mediaCoalesceMs = Math.max(0, options?.mediaCoalesceMs ?? 0);
     this.authorizationCoalesceMs = Math.max(0, options?.authorizationCoalesceMs ?? 0);
+    this.onAuthorizationRetire = options?.onAuthorizationRetire;
   }
 
   getSnapshot = (): FireTvSnapshot => this.snapshot;
@@ -133,7 +192,19 @@ export class RuntimeController {
         if (change === 'authorization' && this.snapshot.photos.length > 0) {
           // Retire fullscreen and gallery content synchronously. Materializing
           // the next verified projection may take much longer than revocation.
-          this.publish({status: 'starting', photos: [], error: undefined});
+          // Stream leases die in the same tick (fail-closed) via the backend.
+          try {
+            this.onAuthorizationRetire?.();
+          } finally {
+            this.dropAllStreams();
+            this.sharedPhotos = [];
+            this.publish({
+              status: 'starting',
+              photos: this.usbDiscovery.photos,
+              collections: this.buildCollections(this.sharedPhotos, this.usbDiscovery.collections),
+              error: undefined,
+            });
+          }
         }
         if (this.activePairingCount > 0) {
           // Defer projection scans while an incoming pairing handshake is writing
@@ -209,9 +280,21 @@ export class RuntimeController {
         void this.refreshPeers();
       });
       this.backend.setKeyMismatchHandler?.(request => this.handleKeyMismatch(request));
-      // Hydrate cached verified photos and paired peers FIRST so the Fire TV JS thread
+      this.backend.onLeaseRevoked = leaseIds => {
+        if (!this.disposed) this.dropStreamsForLeaseIds(leaseIds);
+      };
+      this.unsubscribeUsb = this.backend.subscribeUsbChanges?.(() => {
+        if (!this.disposed) void this.refreshUsb();
+      });
+      this.unsubscribeVoice = this.backend.subscribeVoiceStatus?.(voice => {
+        if (!this.disposed) this.publish({voice});
+      });
+      this.unsubscribeLiveCast = this.backend.subscribeLiveCast?.(liveCast => {
+        if (!this.disposed) this.publish({liveCast});
+      });
+      // Hydrate cached verified photos, attached USB galleries, and paired peers FIRST so the Fire TV JS thread
       // renders the gallery before background ConnectionsModel/CHUM networking starts.
-      await Promise.all([this.refresh(), this.refreshPeers()]);
+      await Promise.all([this.refresh(), this.refreshUsb(), this.refreshPeers()]);
       if (!this.disposed) {
         this.backend.startNetworking?.();
       }
@@ -287,6 +370,88 @@ export class RuntimeController {
     }
   }
 
+  private buildCollections(shared: FirePhoto[], usbCollections: FireCollection[]): FireCollection[] | undefined {
+    if (usbCollections.length === 0) return undefined;
+    const result: FireCollection[] = [];
+    if (shared.length > 0) {
+      result.push({
+        id: 'shared',
+        name: 'Shared',
+        source: 'shared',
+        count: shared.length,
+      });
+    }
+    result.push(...usbCollections);
+    return result;
+  }
+
+  private mergePhotos(shared: FirePhoto[], usbPhotos: FirePhoto[]): FirePhoto[] {
+    if (usbPhotos.length === 0) return shared;
+    const taggedShared = shared.map(photo => (
+      photo.collectionId ? photo : {...photo, collectionId: 'shared', collectionName: 'Shared', source: 'shared' as const}
+    ));
+    return [...taggedShared, ...usbPhotos];
+  }
+
+  private refreshUsb(): Promise<void> {
+    if (!this.backend.projectUsbGalleries) return Promise.resolve();
+    this.usbDirty = true;
+    if (this.usbProjection) return this.usbProjection;
+    const projection = this.reconcileUsb().finally(() => {
+      if (this.usbProjection === projection) this.usbProjection = undefined;
+    });
+    this.usbProjection = projection;
+    return projection;
+  }
+
+  private async reconcileUsb(): Promise<void> {
+    while (this.usbDirty && !this.disposed) {
+      this.usbDirty = false;
+      try {
+        const discovered = await this.backend.projectUsbGalleries?.();
+        if (!discovered || this.disposed) return;
+        this.usbDiscovery = discovered;
+        if (!this.usbDirty) {
+          const merged = this.mergePhotos(this.sharedPhotos, discovered.photos);
+          this.publish({
+            photos: this.reattachStreams(merged),
+            collections: this.buildCollections(this.sharedPhotos, discovered.collections),
+            usbVolumes: discovered.volumes,
+          });
+        }
+      } catch {
+        // USB discovery is best-effort and must never break encrypted ONE playback.
+      }
+    }
+  }
+
+  rescanUsb = (): Promise<void> => this.refreshUsb();
+
+  openVoice = async (context?: VoiceStreamContext): Promise<void> => {
+    if (this.disposed || !this.backend.openVoice) return;
+    const voice = await this.backend.openVoice(context);
+    if (!this.disposed) this.publish({voice});
+  };
+
+  closeVoice = async (): Promise<void> => {
+    if (this.disposed || !this.backend.closeVoice) return;
+    await this.backend.closeVoice();
+    if (!this.disposed && this.snapshot.voice) {
+      this.publish({voice: {...this.snapshot.voice, open: false, state: 'idle', rms: 0, peak: 0}});
+    }
+  };
+
+  grantVoiceConsent = async (): Promise<void> => {
+    if (this.disposed || !this.backend.grantVoiceConsent) return;
+    const voice = await this.backend.grantVoiceConsent();
+    if (!this.disposed) this.publish({voice});
+  };
+
+  openVoiceSettings = async (): Promise<void> => {
+    if (this.disposed || !this.backend.openVoiceSettings) return;
+    await this.backend.openVoiceSettings();
+  };
+
   private refresh(): Promise<void> {
     this.dirty = true;
     if (this.projection) return this.projection;
@@ -295,6 +460,99 @@ export class RuntimeController {
     });
     this.projection = projection;
     return projection;
+  }
+
+  /**
+   * Open a stream lease for one video photo. Posters (`thumbnailUri`) render
+   * immediately; the viewer swaps to `streamUrl` when the grant lands.
+   * Fail-closed: an unleasable video keeps its poster with a retry hint.
+   */
+  openVideoStream = async (id: string): Promise<void> => {
+    if (this.disposed || !this.backend.openVideoLease) return;
+    const photo = this.snapshot.photos.find(item => item.id === id);
+    if (!photo || photo.streamUrl || photo.streamLeaseId || !photo.contentHash) return;
+    try {
+      const lease = await this.backend.openVideoLease(photo.contentHash);
+      if (this.disposed || !lease) throw new Error('Stream lease unavailable');
+      if (!this.snapshot.photos.some(item => item.id === id)) {
+        this.backend.closeVideoLease?.(lease.leaseId);
+        return;
+      }
+      this.publish({photos: this.snapshot.photos.map(item => item.id === id
+        ? {...item, streamUrl: lease.url, streamLeaseId: lease.leaseId, streamFailed: false}
+        : item)});
+    } catch {
+      if (!this.disposed) {
+        this.publish({photos: this.snapshot.photos.map(item => item.id === id
+          ? {...item, streamFailed: true}
+          : item)});
+      }
+    }
+  };
+
+  closeVideoStream = (id: string): void => {
+    const photo = this.snapshot.photos.find(item => item.id === id);
+    if (photo?.streamLeaseId) this.backend.closeVideoLease?.(photo.streamLeaseId);
+    if (photo && (photo.streamUrl || photo.streamLeaseId || photo.streamFailed)) {
+      this.publish({photos: this.snapshot.photos.map(item => item.id === id
+        ? {...item, streamUrl: undefined, streamLeaseId: undefined, streamFailed: false}
+        : item)});
+    }
+  };
+
+  private dropStreamsForLeaseIds(leaseIds: readonly string[]): void {
+    if (leaseIds.length === 0) return;
+    const dropped = new Set(leaseIds);
+    if (!this.snapshot.photos.some(photo => photo.streamLeaseId && dropped.has(photo.streamLeaseId))) return;
+    this.publish({photos: this.snapshot.photos.map(photo => photo.streamLeaseId && dropped.has(photo.streamLeaseId)
+      ? {...photo, streamUrl: undefined, streamLeaseId: undefined, streamFailed: false}
+      : photo)});
+  }
+
+  /**
+   * Carry live stream state across re-projections by photo id. Vanished
+   * photos lose their leases (closed, never leaked); retained photos keep
+   * playing without re-opening while the backend still holds the lease.
+   */
+  private reattachStreams(photos: FirePhoto[]): FirePhoto[] {
+    const previous = new Map(this.snapshot.photos.map(photo => [photo.id, photo]));
+    if (previous.size === 0) return photos;
+    let carried = false;
+    const merged = photos.map(photo => {
+      const old = previous.get(photo.id);
+      if (!old?.streamLeaseId || !old.streamUrl) return photo;
+      if (!this.backend.hasVideoLease?.(old.streamLeaseId)) return photo;
+      carried = true;
+      return {...photo, streamUrl: old.streamUrl, streamLeaseId: old.streamLeaseId};
+    });
+    const retained = new Set(merged.map(photo => photo.streamLeaseId).filter(Boolean));
+    for (const old of previous.values()) {
+      if (old.streamLeaseId && !retained.has(old.streamLeaseId)) {
+        try {
+          this.backend.closeVideoLease?.(old.streamLeaseId);
+        } catch {
+          // Best effort: the backend drops the local lease regardless.
+        }
+      }
+    }
+    return carried ? merged : photos;
+  }
+
+  private dropAllStreams(): void {
+    let touched = false;
+    const photos = this.snapshot.photos.map(photo => {
+      if (!photo.streamLeaseId && !photo.streamUrl && !photo.streamFailed) return photo;
+      touched = true;
+      if (photo.streamLeaseId) {
+        try {
+          this.backend.closeVideoLease?.(photo.streamLeaseId);
+        } catch {
+          // Best effort: the backend drops the local lease regardless.
+        }
+      }
+      return {...photo, streamUrl: undefined, streamLeaseId: undefined, streamFailed: false};
+    });
+    if (touched) this.publish({photos});
   }
 
   touchPhoto = async (id: string): Promise<void> => {
@@ -321,19 +579,24 @@ export class RuntimeController {
       this.dirty = false;
       try {
         const photos = await this.backend.projectPhotos();
+        this.sharedPhotos = photos;
         const cacheStats = await this.backend.getCacheStats?.() ?? undefined;
         if (!this.dirty) {
+          const merged = this.mergePhotos(photos, this.usbDiscovery.photos);
           this.publish({
             status: 'ready',
             startupStage: undefined,
             startupProgress: undefined,
-            photos,
+            photos: this.reattachStreams(merged),
+            collections: this.buildCollections(photos, this.usbDiscovery.collections),
+            usbVolumes: this.usbDiscovery.volumes.length > 0 ? this.usbDiscovery.volumes : this.snapshot.usbVolumes,
             cacheStats,
             error: undefined,
           });
         }
       } catch (error) {
         if (!this.dirty) {
+          this.dropAllStreams();
           this.publish({
             status: 'error',
             startupStage: undefined,
@@ -428,6 +691,21 @@ export class RuntimeController {
     });
   };
 
+  acceptLiveCast = async (sessionId: string): Promise<void> => {
+    if (this.disposed) return;
+    await this.backend.acceptLiveCast?.(sessionId);
+  };
+
+  rejectLiveCast = async (sessionId: string): Promise<void> => {
+    if (this.disposed) return;
+    await this.backend.rejectLiveCast?.(sessionId);
+  };
+
+  stopLiveCast = async (): Promise<void> => {
+    if (this.disposed) return;
+    await this.backend.stopLiveCast?.();
+  };
+
   retry = (): Promise<void> => {
     if (this.disposed) return Promise.resolve();
     if (this.retrying) return this.retrying;
@@ -459,15 +737,21 @@ export class RuntimeController {
     this.unsubscribePairing = undefined;
     this.unsubscribePairingProgress?.();
     this.unsubscribePairingProgress = undefined;
+    this.unsubscribeUsb?.();
+    this.unsubscribeUsb = undefined;
+    this.unsubscribeVoice?.();
+    this.unsubscribeVoice = undefined;
+    this.unsubscribeLiveCast?.();
+    this.unsubscribeLiveCast = undefined;
     this.activePairingCount = 0;
     this.deferredRefresh = false;
     this.deferredPeerRefresh = false;
     this.backend.setKeyMismatchHandler?.(undefined);
     this.resolvePendingKeyMismatch(false, false);
-    await Promise.all([this.projection, this.peerProjection]);
+    await Promise.all([this.projection, this.peerProjection, this.usbProjection]);
     try {
       await this.backend.close();
-      this.publish({status: 'starting', startupStage: undefined, startupProgress: undefined, syncActivity: undefined, photos: [], peers: [], error: undefined});
+      this.publish({status: 'starting', startupStage: undefined, startupProgress: undefined, syncActivity: undefined, liveCast: undefined, photos: [], peers: [], error: undefined});
       await this.start();
     } catch (error) {
       this.publish({status: 'error', error: errorMessage(error), photos: []});
@@ -497,6 +781,12 @@ export class RuntimeController {
     this.unsubscribePairing = undefined;
     this.unsubscribePairingProgress?.();
     this.unsubscribePairingProgress = undefined;
+    this.unsubscribeUsb?.();
+    this.unsubscribeUsb = undefined;
+    this.unsubscribeVoice?.();
+    this.unsubscribeVoice = undefined;
+    this.unsubscribeLiveCast?.();
+    this.unsubscribeLiveCast = undefined;
     this.activePairingCount = 0;
     this.deferredRefresh = false;
     this.deferredPeerRefresh = false;
@@ -510,7 +800,7 @@ export class RuntimeController {
   private async close(): Promise<void> {
     await this.retrying;
     await this.opening;
-    await Promise.all([this.projection, this.peerProjection]);
+    await Promise.all([this.projection, this.peerProjection, this.usbProjection]);
     await this.backend.close();
   }
 }
