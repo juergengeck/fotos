@@ -7,6 +7,114 @@ Contract test: [`fotos.core/src/app-book/fotos-app-book.test.ts`](../fotos.core/
 
 This App Book documents every user-facing **App flow** and internal **Triggered flow** across `fotos.expo` (iOS/Android), `fotos.fire` (Fire TV / Android TV), `fotos.browser` (`fotos.one`), `fotos.core`, and the shared `../one` platform. It is also the operational instrument used to profile every flow on real hardware and govern flow-management fixes without ad-hoc hacks.
 
+## Current flow review — 2026-12-05
+
+**How does Library reopen without waiting for a full local index?** The mobile
+gallery first resolves the owner's current `FotosManifest`. It reuses the saved
+owned projection only when both owner and exact manifest hash match. A changed
+manifest reads its referenced entries and collections in batches of 16, yielding
+between uncached batches, and saves a derived snapshot for the next launch.
+Inbound shares still go through their authority verifier; the owned cache grants
+no access. Native PhotoKit pages can render while this work runs.
+
+**What if a child arrives after its manifest?** Available entries and collections
+remain visible, but a projection with a missing exact child is provisional: it
+must not be memoized or written as a complete projection. A later refresh retries
+missing entry and collection refs even when the exact manifest hash is unchanged.
+Restored snapshots must cover that manifest's complete entry and collection ref
+sets before reuse, including snapshots written before this rule. Entry variant
+refs remain present while their media bytes are unavailable. A visible image
+that could not load its thumbnail or original listens for its exact referenced
+thumbnail, variant and original BLOB arrivals and retries that media read;
+unrelated arrivals do not restart its preview work or discard the complete owned
+projection.
+
+**How does scrolling reuse thumbnails?** The mobile grid opens an indexed
+entry's thumbnail BLOB directly from the current instance's object store.
+When a local photo is unindexed or has edits in Apple Photos, the grid requests
+its current PhotoKit rendition. A final tile image is cached by asset revision
+and tile size for subsequent visits. If a received photo has an available small
+original and no available thumbnail, the grid can generate and retain a 512 px
+preview. A published thumbnail takes priority when its BLOB arrives. Full-screen
+viewing can still request the original.
+
+```mermaid
+flowchart TD
+  Open[Open mobile Library] --> Native[Page local PhotoKit assets]
+  Open --> Manifest[Resolve current owned FotosManifest]
+  Manifest --> Match{Owner and exact manifest hash match cached projection?}
+  Match -->|Yes and complete| Reuse[Reuse owned entries and collections]
+  Match -->|No or incomplete| Read[Read referenced objects in bounded batches]
+  Read --> Complete{All referenced entries and collections available?}
+  Complete -->|Yes| Save[Memoize and save complete derived snapshot]
+  Complete -->|No| Partial[Display provisional result; retry missing refs on next arrival refresh]
+  Reuse --> Merge[Merge local assets and owned entries]
+  Save --> Merge
+  Partial --> Merge
+  Verify[Verify incoming share authority and trust] --> Merge
+  Merge --> View[Filter, search, scrub or open Shared overview]
+```
+
+Evidence: [gallery producer](../fotos.expo/ios-ui/services/FotosMobileGallery.ts),
+[cache serialization tests](../fotos.expo/ios-ui/services/FotosStartupCache.test.ts),
+and [gallery tests](../fotos.expo/ios-ui/services/FotosMobileGallery.test.ts). Cache
+round-trip evidence does not measure launch latency on hardware.
+
+**What have I shared, and what did someone share with me?** Library's Shared
+overview separates outbound collections with recipient names from inbound scopes
+with issuer names. It builds previews from the current gallery and opens the
+selected scope; outbound management returns to Select Collections for that peer.
+Devices shows the paired device's sharing state and transport details. Settings
+offers explicit additional photo selection and trusted-sharing controls.
+
+```mermaid
+flowchart LR
+  Library[Library Shared overview] --> Out[Owned collections and recipients]
+  Library --> In[Verified inbound scopes and issuers]
+  Out --> Selection[Open scope photos and previews]
+  In --> Selection
+  Out --> Manage[Manage sharing for the selected peer]
+  Devices[Devices sharing summary] --> Manage
+  Manage --> Commit[Select Collections publishes grant or revocation]
+  Commit --> Verify[Recipient verifies signed authority before display]
+```
+
+Evidence: [overview producer and tests](../fotos.expo/ios-ui/services/FotosSharingOverview.test.ts),
+[Library](../fotos.expo/app/(tabs)/library.tsx),
+[Devices](../fotos.expo/app/(tabs)/devices.tsx), and
+[Settings](../fotos.expo/app/(tabs)/settings.tsx). These source-reviewed mobile
+changes are present in the working tree; this review does not certify a new
+TestFlight release or repeat the historical device measurements below.
+
+**How does this Book relate to ONE and to the browser catalog?** The separate
+[ONE Platform App Book](../../one/packages/one.headless/ONE-APP-BOOK.md) owns typed
+storage, sharing, Plan discovery and device matching. Fotos owns the photo and
+scope decisions above. The core product catalog retains the stable identity
+`fotos` and all 16 existing flows. The browser catalog retains its existing
+`fotos.one` identity and browser-specific publication and disclosure intent.
+Spatial disclosure remains proposed and unbound; no spatial tracker announcement
+is implemented. Gallery-invitation evidence requires the documented live
+protocol environment. Neither proposal nor a service-dependent protocol is a new
+offline end-to-end pass.
+
+The core's existing `./app-book` entrypoint exports `FOTOS_APP_BOOK_CATALOG`, a
+native `AppBookCatalog` covering all 16 flows and the same chapter seeds. The
+package manifest declares `appBook.name = fotos` and its built module so the ONE
+workspace resolver can find it. Every flow retains one active binding with
+runnable producer evidence whose `verifies` field states the tested boundary.
+The browser catalog cannot be materialized as a complete native catalog while
+its speculative spatial journey remains unbound. Existing browser identities,
+proposals, and all prior product flows remain intact.
+
+```mermaid
+flowchart LR
+  Package[fotos.core package appBook metadata] --> Export[Existing ./app-book export]
+  Export --> Validate[ONE validates native AppBookCatalog]
+  Validate --> Store[Materialize Book, chapters, flows and evidence bindings]
+  Store --> Reopen[Reopen native Book through workspace owner]
+  Reopen --> Guide[Read flow intent and exact producer evidence]
+```
+
 ---
 
 ## 1. People and purpose (`fotos.app.people-purpose`)
