@@ -110,6 +110,10 @@
       "path": "../../one/packages/vger.core"
     },
     {
+      "name": "@vger/vger.glue",
+      "path": "../../one/packages/vger.glue"
+    },
+    {
       "name": "@refinio/matching.core",
       "path": "../../one/packages/matching.core"
     },

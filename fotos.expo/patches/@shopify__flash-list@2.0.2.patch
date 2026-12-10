@@ -1,0 +1,73 @@
+diff --git a/dist/recyclerview/helpers/EngagedIndicesTracker.js b/dist/recyclerview/helpers/EngagedIndicesTracker.js
+index f501c15..a1e50f7 100644
+--- a/dist/recyclerview/helpers/EngagedIndicesTracker.js
++++ b/dist/recyclerview/helpers/EngagedIndicesTracker.js
+@@ -45,12 +45,7 @@ var RVEngagedIndicesTrackerImpl = /** @class */ (function () {
+         }
+         // Determine scroll direction to optimize buffer distribution
+         var isScrollingBackward = this.isScrollingBackward();
+-        var viewportStart = this.enableOffsetProjection && !this.forceDisableOffsetProjection
+-            ? this.getProjectedScrollOffset(offset, this.averageRenderTime)
+-            : offset;
+-        // console.log("timeMs", this.averageRenderTime, offset, viewportStart);
+         var viewportSize = isHorizontal ? windowSize.width : windowSize.height;
+-        var viewportEnd = viewportStart + viewportSize;
+         // STEP 2: Determine buffer size and distribution
+         // The total extra space where items will be pre-rendered
+         var totalBuffer = this.drawDistance * 2;
+@@ -65,6 +60,13 @@ var RVEngagedIndicesTrackerImpl = /** @class */ (function () {
+             : this.largeMultiplier;
+         var bufferBefore = Math.ceil(totalBuffer * beforeRatio);
+         var bufferAfter = Math.ceil(totalBuffer * afterRatio);
++        var projectedStart = this.enableOffsetProjection && !this.forceDisableOffsetProjection
++            ? this.getProjectedScrollOffset(offset, this.averageRenderTime)
++            : offset;
++        // Clamp offset projection so fast scrubbing never pushes the visible viewport outside the rendered window.
++        var viewportStart = Math.max(offset - bufferAfter, Math.min(offset + bufferBefore, projectedStart));
++        // console.log("timeMs", this.averageRenderTime, offset, viewportStart);
++        var viewportEnd = viewportStart + viewportSize;
+         // STEP 3: Calculate the extended viewport (visible area + buffers)
+         // The start position with buffer (never less than 0)
+         var extendedStart = Math.max(0, viewportStart - bufferBefore);
+diff --git a/src/recyclerview/helpers/EngagedIndicesTracker.ts b/src/recyclerview/helpers/EngagedIndicesTracker.ts
+index fc4483b..182714b 100644
+--- a/src/recyclerview/helpers/EngagedIndicesTracker.ts
++++ b/src/recyclerview/helpers/EngagedIndicesTracker.ts
+@@ -110,15 +110,7 @@ export class RVEngagedIndicesTrackerImpl implements RVEngagedIndicesTracker {
+ 
+     // Determine scroll direction to optimize buffer distribution
+     const isScrollingBackward = this.isScrollingBackward();
+-    const viewportStart =
+-      this.enableOffsetProjection && !this.forceDisableOffsetProjection
+-        ? this.getProjectedScrollOffset(offset, this.averageRenderTime)
+-        : offset;
+-
+-    // console.log("timeMs", this.averageRenderTime, offset, viewportStart);
+-
+     const viewportSize = isHorizontal ? windowSize.width : windowSize.height;
+-    const viewportEnd = viewportStart + viewportSize;
+ 
+     // STEP 2: Determine buffer size and distribution
+     // The total extra space where items will be pre-rendered
+@@ -137,6 +129,21 @@ export class RVEngagedIndicesTrackerImpl implements RVEngagedIndicesTracker {
+     const bufferBefore = Math.ceil(totalBuffer * beforeRatio);
+     const bufferAfter = Math.ceil(totalBuffer * afterRatio);
+ 
++    const projectedStart =
++      this.enableOffsetProjection && !this.forceDisableOffsetProjection
++        ? this.getProjectedScrollOffset(offset, this.averageRenderTime)
++        : offset;
++
++    // Clamp offset projection so fast scrubbing never pushes the visible viewport outside the rendered window.
++    const viewportStart = Math.max(
++      offset - bufferAfter,
++      Math.min(offset + bufferBefore, projectedStart)
++    );
++
++    // console.log("timeMs", this.averageRenderTime, offset, viewportStart);
++
++    const viewportEnd = viewportStart + viewportSize;
++
+     // STEP 3: Calculate the extended viewport (visible area + buffers)
+     // The start position with buffer (never less than 0)
+     let extendedStart = Math.max(0, viewportStart - bufferBefore);
