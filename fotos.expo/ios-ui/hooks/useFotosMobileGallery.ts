@@ -2,21 +2,57 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AppState} from 'react-native';
 import * as MediaLibrary from 'expo-media-library';
 import type {ModelType} from '..';
-import {getFotosPhotoKit, type FotosPhotoKitAsset} from '../services/FotosPhotoKit';
+import {getFotosPhotoKit} from '../services/FotosPhotoKit';
 import {getFotosLibraryAutoSync} from '../services/FotosLibraryAutoSync';
 import {getFotosFaceNames, readFotosMobileFaceDetections} from '../services/FotosMobileFaces';
 import {
     emptyFotosGallery,
-    mergeFotosMobileGallery,
+    FotosMobileGalleryIndex,
     observeFotosMobileGallery,
     readFotosMobileGallery,
     readOwnedFotosCollectionsFast,
     readOwnedFotosMobileGallery,
+    reconcileFotosOwnedGallery,
     type FotosGalleryLibrary,
+    type FotosMobileGalleryAssetPage,
     type FotosOwnedCollectionsSnapshot,
 } from '../services/FotosMobileGallery';
 
 const PAGE_SIZE = 90;
+
+interface PrefetchedPhotoKitPage {
+    access: MediaLibrary.PermissionResponse;
+    native?: ReturnType<typeof getFotosPhotoKit>;
+    page?: Awaited<ReturnType<ReturnType<typeof getFotosPhotoKit>['listAssets']>>;
+}
+
+let prefetchedPhotoKitPage: Promise<PrefetchedPhotoKitPage | null> | null = null;
+
+/**
+ * Start PhotoKit permission check + first page fetch in parallel with ONE.core
+ * session restore so the first 90 local tiles are already warm when Library mounts.
+ */
+export function prefetchInitialPhotoKitPage(): void {
+    if (prefetchedPhotoKitPage) return;
+    if (typeof MediaLibrary.getPermissionsAsync !== 'function') return;
+    prefetchedPhotoKitPage = (async (): Promise<PrefetchedPhotoKitPage | null> => {
+        try {
+            const access = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']);
+            if (!access.granted) return {access};
+            const native = getFotosPhotoKit();
+            const page = await native.listAssets(0, PAGE_SIZE);
+            return {access, native, page};
+        } catch {
+            return null;
+        }
+    })();
+}
+
+function takePrefetchedPhotoKitPage(): Promise<PrefetchedPhotoKitPage | null> | null {
+    const pending = prefetchedPhotoKitPage;
+    prefetchedPhotoKitPage = null;
+    return pending;
+}
 
 const emptyOwnedCollections: FotosOwnedCollectionsSnapshot = {
     collections: [],
@@ -119,7 +155,7 @@ export function useFotosOwnedCollections(model: ModelType, enabled = true) {
     };
 }
 
-export function useFotosGalleryEntries(model: ModelType, enabled = true) {
+export function useFotosGalleryEntries(model: ModelType, enabled = true, refreshOnBlobArrival = true) {
     const [library, setLibrary] = useState(emptyFotosGallery);
     const [loading, setLoading] = useState(enabled);
     const [error, setError] = useState<string>();
@@ -135,7 +171,7 @@ export function useFotosGalleryEntries(model: ModelType, enabled = true) {
         let pendingMode: 'none' | 'owned' | 'full' = 'none';
         let running = false;
         let shareRevision = 0;
-        const load = async (mode: 'owned' | 'full') => {
+        const load = async (mode: 'owned' | 'full', progressive = false) => {
             if (running) {
                 pendingMode = pendingMode === 'full' || mode === 'full' ? 'full' : 'owned';
                 return;
@@ -144,18 +180,25 @@ export function useFotosGalleryEntries(model: ModelType, enabled = true) {
             const revision = shareRevision;
             try {
                 if (mode === 'full') {
+                    let fullDone = false;
+                    if (progressive) {
+                        void readOwnedFotosMobileGallery(model).then(nextOwned => {
+                            if (!disposed && !fullDone) {
+                                setLibrary(current => reconcileFotosOwnedGallery(current, nextOwned, revision === shareRevision));
+                                setError(undefined);
+                            }
+                        }).catch(() => {});
+                    }
                     const next = await readFotosMobileGallery(model);
+                    fullDone = true;
                     if (!disposed) {
-                        setLibrary(revision === shareRevision ? next : {...next, shared: []});
+                        setLibrary(revision === shareRevision ? next : {...next, shared: [], sharedScopes: []});
                         setError(undefined);
                     }
                 } else {
                     const nextOwned = await readOwnedFotosMobileGallery(model);
                     if (!disposed) {
-                        setLibrary(current => ({
-                            ...nextOwned,
-                            shared: revision === shareRevision ? current.shared : [],
-                        }));
+                        setLibrary(current => reconcileFotosOwnedGallery(current, nextOwned, revision === shareRevision));
                         setError(undefined);
                     }
                 }
@@ -199,18 +242,23 @@ export function useFotosGalleryEntries(model: ModelType, enabled = true) {
             // Clear shared entries synchronously for immediate revocation visibility,
             // then coalesce the follow-up full read so bursts of pairing/trust writes
             // do not hammer storage and trust.refreshCaches() mid-handshake.
-            setLibrary(current => current.shared.length ? {...current, shared: []} : current);
+            setLibrary(current =>
+                current.shared.length || current.sharedScopes?.length
+                    ? {...current, shared: [], sharedScopes: []}
+                    : current,
+            );
             scheduleRefresh('full');
         };
         const stop = observeFotosMobileGallery(
             () => scheduleRefresh('owned'),
             invalidateShared,
             () => scheduleRefresh('full'),
+            {refreshOnBlobArrival},
         );
         const trust = model.leuteModel.trust;
         const stopKeys = trust.onTrustedKeysChanged.listen(invalidateShared);
         const stopRights = trust.onPersonRightsChanged.listen(invalidateShared);
-        void load('full');
+        void load('full', true);
         return () => {
             disposed = true;
             if (debounceTimer !== null) clearTimeout(debounceTimer);
@@ -218,7 +266,7 @@ export function useFotosGalleryEntries(model: ModelType, enabled = true) {
             stopKeys();
             stopRights();
         };
-    }, [model, enabled]);
+    }, [model, enabled, refreshOnBlobArrival]);
     return {library, loading, error, refresh: useCallback(() => refresh.current(), [])};
 }
 
@@ -248,16 +296,29 @@ function useGalleryPeople(library: FotosGalleryLibrary, enabled: boolean) {
 }
 
 export function useFotosMobileGallery(model: ModelType, searchPeople: boolean) {
-    const {library, loading: loadingEntries, error: entryError, refresh} = useFotosGalleryEntries(model);
-    const people = useGalleryPeople(library, searchPeople);
     const supportsPhotos = model.platformCapabilities.supportsPhotoLibrarySync;
-    const [assets, setAssets] = useState<FotosPhotoKitAsset[]>([]);
+    // Let the first PhotoKit page resolve and paint uncontended before kicking off
+    // ONE.core gallery hydration (important on cold cache misses), with a short
+    // fallback timer so non-PhotoKit or denied-permission sessions never wait.
+    const [entriesReady, setEntriesReady] = useState(!supportsPhotos);
+    // Grid images subscribe to exact arrivals. Face-name search still needs the
+    // catalog notification to retry a face-detection BLOB that arrived late.
+    const {library, loading: loadingEntries, error: entryError, refresh} = useFotosGalleryEntries(model, entriesReady, searchPeople);
+    const people = useGalleryPeople(library, searchPeople);
+    const [assetPage, setAssetPage] = useState<FotosMobileGalleryAssetPage>();
+    const galleryIndex = useMemo(() => new FotosMobileGalleryIndex(), [model]);
     const [permission, setPermission] = useState<MediaLibrary.PermissionResponse>();
     const [localError, setLocalError] = useState<string>();
     const [loadingPhotos, setLoadingPhotos] = useState(false);
     const [canLoadMore, setCanLoadMore] = useState(false);
     const [revision, setRevision] = useState(0);
     const nextPage = useRef<() => void>(() => {});
+
+    useEffect(() => {
+        if (!supportsPhotos || entriesReady) return;
+        const timer = setTimeout(() => setEntriesReady(true), 250);
+        return () => clearTimeout(timer);
+    }, [supportsPhotos, entriesReady]);
     const requestPermission = useCallback(async () => {
         try {
             const access = await MediaLibrary.requestPermissionsAsync(false, ['photo', 'video']);
@@ -298,29 +359,55 @@ export function useFotosMobileGallery(model: ModelType, searchPeople: boolean) {
             inFlight = true;
             setLoadingPhotos(true);
             try {
-                if (!native) {
-                    const access = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']);
-                    if (disposed) return;
-                    setPermission(access);
-                    if (!access.granted) {
-                        setAssets([]);
+                const first = offset === 0;
+                const prefetched = first && revision === 0 ? await takePrefetchedPhotoKitPage() : null;
+                if (disposed) {
+                    if (prefetched?.page?.cursor) await prefetched.native?.releaseCursor(prefetched.page.cursor);
+                    return;
+                }
+                let page: Awaited<ReturnType<ReturnType<typeof getFotosPhotoKit>['listAssets']>>;
+                if (prefetched) {
+                    setPermission(prefetched.access);
+                    if (!prefetched.access.granted || !prefetched.native || !prefetched.page) {
+                        setAssetPage(undefined);
                         setCanLoadMore(false);
+                        setEntriesReady(true);
                         return;
                     }
-                    native = getFotosPhotoKit();
+                    native = prefetched.native;
                     subscription = native.addListener('onLibraryChange', () => setRevision(value => value + 1));
-                }
-                const first = offset === 0;
-                const page = await native.listAssets(offset, PAGE_SIZE, cursor);
-                if (disposed) {
-                    if (page.cursor) await native.releaseCursor(page.cursor);
-                    return;
+                    page = prefetched.page;
+                } else {
+                    if (!native) {
+                        const access = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']);
+                        if (disposed) return;
+                        setPermission(access);
+                        if (!access.granted) {
+                            setAssetPage(undefined);
+                            setCanLoadMore(false);
+                            setEntriesReady(true);
+                            return;
+                        }
+                        native = getFotosPhotoKit();
+                        subscription = native.addListener('onLibraryChange', () => setRevision(value => value + 1));
+                    }
+                    page = await native.listAssets(offset, PAGE_SIZE, cursor);
+                    if (disposed) {
+                        if (page.cursor) await native.releaseCursor(page.cursor);
+                        return;
+                    }
                 }
                 cursor = page.cursor;
                 offset = page.nextOffset;
-                setAssets(previous => first ? page.assets : previous.concat(page.assets));
+                setAssetPage(previous => ({assets: page.assets, previous: first ? undefined : previous}));
                 setCanLoadMore(offset !== undefined);
                 setLocalError(undefined);
+                if (first) {
+                    // Schedule ONE.core gallery hydration after this PhotoKit paint commits.
+                    setTimeout(() => {
+                        if (!disposed) setEntriesReady(true);
+                    }, 0);
+                }
             } catch (reason) {
                 if (!disposed) setLocalError(reason instanceof Error ? reason.message : String(reason));
             } finally {
@@ -337,13 +424,13 @@ export function useFotosMobileGallery(model: ModelType, searchPeople: boolean) {
         };
     }, [supportsPhotos, revision]);
 
-    const items = useMemo(() => mergeFotosMobileGallery(assets, library), [assets, library]);
+    const projection = useMemo(() => galleryIndex.project(assetPage, library), [galleryIndex, assetPage, library]);
     const reload = useCallback(() => {
         refresh();
         setRevision(value => value + 1);
     }, [refresh]);
     return {
-        items, people, loadingEntries, loadingPhotos, entryError, localError, supportsPhotos, permission, canLoadMore,
+        items: projection.items, projection, library, people, loadingEntries, loadingPhotos, entryError, localError, supportsPhotos, permission, canLoadMore,
         reload, requestPermission, loadMore: useCallback(() => nextPage.current(), []),
     };
 }

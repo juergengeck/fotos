@@ -23,6 +23,7 @@ import { Model, ModelProvider, getModel, setGlobalModel } from '../ios-ui';
 import { installCommServerGuard } from '../src/install-commserver-guard';
 import { palette } from '../src/theme';
 import {useFotosLibraryAutoSync} from '../ios-ui/hooks/useFotosLibraryAutoSync';
+import {prefetchInitialPhotoKitPage} from '../ios-ui/hooks/useFotosMobileGallery';
 import {
   useFotosShareInboxAutoDrain,
   useFotosShareInboxAutoDrainStatus,
@@ -332,6 +333,7 @@ function useAppInit() {
   useEffect(() => {
     mountedRef.current = true;
     installCommServerGuard();
+    prefetchInitialPhotoKitPage();
     if (!startupRestore.current) {
       startupRestore.current = (async () => {
         const existingModel = getModel();

@@ -1,5 +1,5 @@
 import type {FotosEntry} from '@refinio/fotos.core';
-import type {FotosGalleryItem, FotosGalleryLibrary} from './FotosMobileGallery';
+import {resolveFotosGalleryAssetId, type FotosGalleryItem, type FotosGalleryLibrary} from './FotosMobileGallery';
 
 export interface FotosLightboxItem {
     id: string;
@@ -16,7 +16,7 @@ export function toFotosLightboxItem(photo: FotosGalleryItem): FotosLightboxItem 
     return {
         id: photo.id,
         contentHash,
-        assetId: photo.asset?.id,
+        assetId: resolveFotosGalleryAssetId(photo),
         title: photo.name,
         entry: photo.entry,
     };
@@ -81,6 +81,10 @@ export function resolveFotosLightboxSession(
     }
 
     const byHash = new Map<string, FotosLightboxItem>();
+    const localAssetIds = new Map<string, string>();
+    for (const [assetId, hash] of library.localHashes) {
+        if (!localAssetIds.has(hash)) localAssetIds.set(hash, assetId);
+    }
     for (const entry of [...library.owned, ...library.shared]) {
         if (byHash.has(entry.contentHash)) continue;
         byHash.set(entry.contentHash, {
@@ -88,6 +92,9 @@ export function resolveFotosLightboxSession(
             contentHash: entry.contentHash,
             title: entry.originalFilename ?? 'Photo',
             entry,
+            assetId: entry.contentHash === target.contentHash
+                ? (target.assetId ?? localAssetIds.get(entry.contentHash))
+                : localAssetIds.get(entry.contentHash),
         });
     }
     const fallbackList = [...byHash.values()];

@@ -7,7 +7,7 @@ import {
     resolveFotosLightboxSession,
     setFotosLightboxQueue,
 } from './FotosLightboxQueue';
-import {emptyFotosGallery, type FotosGalleryItem, type FotosGalleryLibrary} from './FotosMobileGallery';
+import {emptyFotosGallery, mergeFotosMobileGallery, type FotosGalleryItem, type FotosGalleryLibrary} from './FotosMobileGallery';
 
 function makeEntry(contentHash: string, originalFilename: string): FotosEntry {
     return {
@@ -34,6 +34,32 @@ function makeGalleryItem(id: string, name: string, options?: {assetId?: string; 
 describe('FotosLightboxQueue', () => {
     beforeEach(() => {
         clearFotosLightboxQueue();
+    });
+
+    it('keeps an indexed Local photo native-renderable and exportable beyond metadata pages', () => {
+        const first = makeEntry('hash-first', 'First.jpg');
+        const distant = makeEntry('hash-distant', 'Distant.jpg');
+        const library: FotosGalleryLibrary = {...emptyFotosGallery, owned: [first, distant],
+            localHashes: new Map([['native-first', first.contentHash], ['native-distant', distant.contentHash]])};
+        const photos = mergeFotosMobileGallery([], library);
+        setFotosLightboxQueue(photos);
+        const session = resolveFotosLightboxSession(getFotosLightboxQueue(), {contentHash: distant.contentHash, assetId: 'native-distant'}, library);
+        const selected = session.items[session.initialIndex];
+        expect(selected.assetId).toBe('native-distant');
+        expect(selected.contentHash).toBe(distant.contentHash);
+        // Immutable original/share actions keep the exact admitted entry.
+        expect(selected.entry).toBe(distant);
+        expect(session.items.map(item => item.assetId)).toEqual(photos.map(item => item.localAssetId));
+    });
+
+    it('preserves local locators on direct deep links and gives an explicit current locator precedence', () => {
+        const first = makeEntry('hash-first', 'First.jpg');
+        const distant = makeEntry('hash-distant', 'Distant.jpg');
+        const library: FotosGalleryLibrary = {...emptyFotosGallery, owned: [first, distant],
+            localHashes: new Map([['native-first', first.contentHash], ['remembered', distant.contentHash]])};
+        const session = resolveFotosLightboxSession([], {contentHash: distant.contentHash, assetId: 'current'}, library);
+        expect(session.items[session.initialIndex].assetId).toBe('current');
+        expect(session.items[0].assetId).toBe('native-first');
     });
 
     it('preserves filtered library order and resolves initial index by contentHash or assetId', () => {

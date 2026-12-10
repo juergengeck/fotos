@@ -164,6 +164,28 @@ export default function PhotoLightbox() {
         return () => { disposed = true; };
     }, [details, entry]);
 
+    useEffect(() => {
+        if (activeAssetId || !entry || !entry.mime.startsWith('image/')) return;
+        const ext = extensions[entry.mime];
+        if (!ext) return;
+        if (original?.entry === entry) return;
+        let disposed = false;
+        void (async () => {
+            try {
+                const {content} = await readFotosOriginal(entry);
+                if (disposed || !alive.current || currentEntry.current !== entry) return;
+                const file = new File(Paths.cache, `fotos-${entry.contentHash}-${Date.now()}.${ext}`);
+                files.current.add(file);
+                file.create();
+                file.write(new Uint8Array(content));
+                setOriginal({entry, uri: file.uri});
+            } catch {
+                // Keep thumbnail fallback visible; the user can retry via "Load original".
+            }
+        })();
+        return () => { disposed = true; };
+    }, [activeAssetId, entry, original]);
+
     async function loadOriginal(save: boolean) {
         if (!entry || busy) return;
         const ext = extensions[entry.mime];
@@ -305,7 +327,7 @@ export default function PhotoLightbox() {
                         <Image style={StyleSheet.absoluteFill} source={{uri: pagePreview}} resizeMode="contain" />
                     ) : (
                         <FotosGalleryImage
-                            item={{asset: item.assetId ? {id: item.assetId} : undefined, entry: item.entry}}
+                            item={{localAssetId: item.assetId, entry: item.entry}}
                             resizeMode="contain"
                             allowNetworkAccess={isCurrent && networkAccess}
                         />

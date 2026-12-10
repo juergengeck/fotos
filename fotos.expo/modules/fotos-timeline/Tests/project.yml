@@ -1,0 +1,59 @@
+name: FotosTimelineTests
+options:
+  deploymentTarget:
+    iOS: '15.1'
+settings:
+  base:
+    CODE_SIGNING_ALLOWED: NO
+    SWIFT_VERSION: '5.0'
+    TARGETED_DEVICE_FAMILY: '1,2'
+targets:
+  FotosTimelineCore:
+    type: framework
+    platform: iOS
+    sources:
+      - path: '${FOTOS_TIMELINE_MODULE_ROOT}/ios/FotosTimelineGeometry.swift'
+      - path: '${FOTOS_TIMELINE_MODULE_ROOT}/ios/FotosTimelineControl.swift'
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: one.fotos.tests.TimelineCore
+        GENERATE_INFOPLIST_FILE: YES
+        ENABLE_TESTABILITY: YES
+  TimelineTestHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: '${FOTOS_TIMELINE_MODULE_ROOT}/Tests/Host'
+    dependencies:
+      - target: FotosTimelineCore
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: one.fotos.tests.TimelineHost
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  UIKitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: '${FOTOS_TIMELINE_MODULE_ROOT}/Tests/GeometryTests.swift'
+      - path: '${FOTOS_TIMELINE_MODULE_ROOT}/Tests/UIKitControlTests.swift'
+    dependencies:
+      - target: FotosTimelineCore
+      - target: TimelineTestHost
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: one.fotos.tests.TimelineTests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: '$(BUILT_PRODUCTS_DIR)/TimelineTestHost.app/TimelineTestHost'
+        BUNDLE_LOADER: '$(TEST_HOST)'
+schemes:
+  FotosTimelineUIKitTests:
+    build:
+      targets:
+        FotosTimelineCore: all
+        TimelineTestHost: all
+        UIKitTests: [test]
+    test:
+      targets: [UIKitTests]
+      gatherCoverageData: false

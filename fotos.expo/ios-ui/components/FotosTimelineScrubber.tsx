@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { PanResponder, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 import { ArrowUp, ChevronsUpDown } from 'lucide-react-native';
 import {
   clampUnit,
-  computeDockTopOffset,
   resolveTimelineSectionAtRatio,
+  type FotosTimelineViewport,
   type FotosTimelineLayout,
 } from '../services/FotosTimelineScrubberModel';
 import { borderColor, palette } from '../../src/theme';
@@ -14,8 +15,8 @@ const HOLD_DELAY_MS = 260;
 
 export interface FotosTimelineScrubberProps {
   layout: FotosTimelineLayout;
-  progress: number;
-  activeLabel?: string;
+  viewport: FotosTimelineViewport;
+  maxScroll: number;
   onScrubToRatio: (ratio: number) => void;
   onScrollToTop: () => void;
   onScrubbingChange?: (scrubbing: boolean) => void;
@@ -28,12 +29,21 @@ export interface FotosTimelineScrubberProps {
  */
 export function FotosTimelineScrubber({
   layout,
-  progress,
-  activeLabel,
+  viewport,
+  maxScroll,
   onScrubToRatio,
   onScrollToTop,
   onScrubbingChange,
 }: FotosTimelineScrubberProps) {
+  const readProgress = () => maxScroll > 0 ? clampUnit(viewport.getSnapshot() / maxScroll) : 0;
+  const readSection = () => resolveTimelineSectionAtRatio(layout.sections, readProgress());
+  const currentSection = useSyncExternalStore(viewport.subscribe, readSection, readSection);
+  const markerProgress = useSharedValue(0);
+  useLayoutEffect(() => {
+    const update = () => { markerProgress.value = maxScroll > 0 ? clampUnit(viewport.getSnapshot() / maxScroll) : 0; };
+    update();
+    return viewport.subscribe(update);
+  }, [viewport, maxScroll, markerProgress]);
   const isDark = useColorScheme() === 'dark';
   const [scrubbing, setScrubbing] = useState(false);
   const [sliderDragging, setSliderDragging] = useState(false);
@@ -41,8 +51,15 @@ export function FotosTimelineScrubber({
   const [trackHeight, setTrackHeight] = useState(0);
   const [dockHeight, setDockHeight] = useState(0);
 
-  const progressRef = useRef(progress);
-  progressRef.current = clampUnit(progress);
+  const progressRef = useRef(readProgress);
+  progressRef.current = readProgress;
+  const markerStyle = useAnimatedStyle(() => ({
+    transform: [{translateY: (scrubRatio ?? markerProgress.value) * SLIDER_HEIGHT - 1.75}],
+  }));
+  const dockStyle = useAnimatedStyle(() => ({
+    top: 0,
+    transform: [{translateY: Math.max(0, trackHeight - dockHeight) * (scrubbing ? (scrubRatio ?? markerProgress.value) : 1)}],
+  }));
   const scrubbingRef = useRef(scrubbing);
   scrubbingRef.current = scrubbing;
   const trackHeightRef = useRef(trackHeight);
@@ -92,7 +109,7 @@ export function FotosTimelineScrubber({
           clearHold();
           const currentScrubbing = scrubbingRef.current;
           buttonGestureRef.current = {
-            startRatio: progressRef.current,
+            startRatio: progressRef.current(),
             wasScrubbing: currentScrubbing,
             entered: currentScrubbing,
             moved: false,
@@ -106,7 +123,7 @@ export function FotosTimelineScrubber({
               updateScrubbing(true);
             }, HOLD_DELAY_MS);
           } else {
-            setScrubRatio(progressRef.current);
+            setScrubRatio(progressRef.current());
           }
         },
         onPanResponderMove: (_event, gestureState) => {
@@ -162,7 +179,7 @@ export function FotosTimelineScrubber({
           const localY = event.nativeEvent.locationY;
           const initialRatio = Number.isFinite(localY)
             ? clampUnit(localY / SLIDER_HEIGHT)
-            : progressRef.current;
+            : progressRef.current();
           sliderGestureRef.current = { startRatio: initialRatio };
           setSliderDragging(true);
           setScrubRatio(initialRatio);
@@ -196,18 +213,10 @@ export function FotosTimelineScrubber({
     return null;
   }
 
-  const effectiveProgress = scrubRatio ?? clampUnit(progress);
   const isActivelyScrubbing = scrubbing || sliderDragging;
-  const dockRatio = scrubbing ? effectiveProgress : 1;
-  const dockTop = computeDockTopOffset(trackHeight, dockHeight, dockRatio);
-
-  const previewSection = resolveTimelineSectionAtRatio(layout.sections, effectiveProgress);
-  const displayLabel = isActivelyScrubbing
-    ? (previewSection?.label ?? activeLabel)
-    : (activeLabel ?? previewSection?.label);
-  const shortActiveLabel = isActivelyScrubbing
-    ? (previewSection?.shortLabel ?? layout.firstShortLabel)
-    : (previewSection?.shortLabel ?? layout.firstShortLabel);
+  const section = scrubRatio === null ? currentSection : resolveTimelineSectionAtRatio(layout.sections, scrubRatio);
+  const displayLabel = section?.label;
+  const shortActiveLabel = section?.shortLabel ?? layout.firstShortLabel;
 
   const surfaceBg = isDark ? 'rgba(26, 28, 26, 0.88)' : 'rgba(255, 255, 255, 0.90)';
   const pillBg = isDark ? 'rgba(22, 24, 22, 0.94)' : 'rgba(23, 23, 23, 0.88)';
@@ -223,13 +232,13 @@ export function FotosTimelineScrubber({
       style={styles.track}
       onLayout={(event) => setTrackHeight(event.nativeEvent.layout.height)}
     >
-      <View
+      <Animated.View
         pointerEvents="box-none"
         onLayout={(event) => setDockHeight(event.nativeEvent.layout.height)}
         style={[
           styles.dockWrapper,
           trackHeight > 0 && dockHeight > 0
-            ? { top: dockTop }
+            ? dockStyle
             : { bottom: 0 },
         ]}
       >
@@ -302,15 +311,9 @@ export function FotosTimelineScrubber({
                   ]}
                 />
               ))}
-              <View
+              <Animated.View
                 pointerEvents="none"
-                style={[
-                  styles.marker,
-                  {
-                    backgroundColor: palette.accent,
-                    top: effectiveProgress * SLIDER_HEIGHT,
-                  },
-                ]}
+                style={[styles.marker, {backgroundColor: palette.accent}, markerStyle]}
               />
             </View>
 
@@ -321,7 +324,7 @@ export function FotosTimelineScrubber({
             ) : null}
           </View>
         </View>
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -423,7 +426,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 3.5,
     borderRadius: 999,
-    transform: [{ translateY: -1.75 }],
+    top: 0,
     shadowColor: palette.accent,
     shadowOpacity: 0.55,
     shadowRadius: 6,

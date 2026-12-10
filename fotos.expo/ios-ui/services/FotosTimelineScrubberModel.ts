@@ -1,6 +1,6 @@
 export type FotosTimelineRowDescriptor =
   | { kind: 'day'; label: string; shortLabel: string }
-  | { kind: 'photos' };
+  | { kind: 'photos'; count?: number };
 
 export interface FotosTimelineSection {
   label: string;
@@ -50,6 +50,7 @@ export function buildFotosTimelineLayout(options: {
   } = options;
 
   let offset = paddingTop;
+  let rowIndex = 0;
   const rawSections: Array<{ label: string; shortLabel: string; top: number; rowIndex: number }> = [];
 
   for (let index = 0; index < rows.length; index++) {
@@ -59,11 +60,14 @@ export function buildFotosTimelineLayout(options: {
         label: row.label,
         shortLabel: row.shortLabel,
         top: offset,
-        rowIndex: index,
+        rowIndex,
       });
       offset += dayRowHeight;
+      rowIndex++;
     } else {
-      offset += photoRowHeight;
+      const count = row.count ?? 1;
+      offset += photoRowHeight * count;
+      rowIndex += count;
     }
   }
 
@@ -118,18 +122,27 @@ function sampleTimelineTicks(sections: readonly FotosTimelineSection[], maxTicks
   return ticks;
 }
 
+function findTimelineSection(
+  sections: readonly FotosTimelineSection[],
+  before: (section: FotosTimelineSection) => boolean,
+): FotosTimelineSection | undefined {
+  let low = 0;
+  let high = sections.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (before(sections[middle])) low = middle + 1;
+    else high = middle;
+  }
+  return sections[Math.max(0, low - 1)];
+}
+
 export function resolveActiveTimelineSection(
   sections: readonly FotosTimelineSection[],
   scrollOffset: number,
   threshold = 28,
 ): FotosTimelineSection | undefined {
   if (sections.length === 0) return undefined;
-  let active = sections[0];
-  for (const section of sections) {
-    if (section.top > scrollOffset + threshold) break;
-    active = section;
-  }
-  return active;
+  return findTimelineSection(sections, section => section.top <= scrollOffset + threshold);
 }
 
 export function resolveTimelineSectionAtRatio(
@@ -138,15 +151,28 @@ export function resolveTimelineSectionAtRatio(
 ): FotosTimelineSection | undefined {
   if (sections.length === 0) return undefined;
   const clamped = clampUnit(ratio);
-  let active = sections[0];
-  for (const section of sections) {
-    if (section.ratio > clamped + 0.002) break;
-    active = section;
-  }
-  return active;
+  return findTimelineSection(sections, section => section.ratio <= clamped);
 }
 
 export function computeDockTopOffset(trackHeight: number, dockHeight: number, ratio: number): number {
   const travel = Math.max(0, trackHeight - dockHeight);
   return travel * clampUnit(ratio);
+}
+
+/** Scroll updates notify only the dock subscriber, keeping the gallery screen idle. */
+export class FotosTimelineViewport {
+  private offset = 0;
+  private listeners = new Set<() => void>();
+
+  getSnapshot = (): number => this.offset;
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+  setOffset(offset: number): void {
+    const next = Number.isFinite(offset) ? Math.max(0, offset) : 0;
+    if (next === this.offset) return;
+    this.offset = next;
+    for (const listener of this.listeners) listener();
+  }
 }

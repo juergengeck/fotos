@@ -1,0 +1,6 @@
+{
+  "name": "fotos-timeline",
+  "version": "0.1.0",
+  "private": true,
+  "description": "App-owned native Fotos gallery timeline control"
+}

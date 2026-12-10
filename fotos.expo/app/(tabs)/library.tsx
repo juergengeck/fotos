@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useRef, useState} from 'react';
+import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {
     ActivityIndicator,
     Linking,
@@ -13,156 +13,421 @@ import {
     type NativeSyntheticEvent,
 } from 'react-native';
 import {FlashList, type FlashListRef} from '@shopify/flash-list';
-import {useRouter} from 'expo-router';
-import {Check, Cloud, FolderOpen, Images, Search, Tag, Users} from 'lucide-react-native';
+import {useFocusEffect, useRouter} from 'expo-router';
+import {ArrowLeft, Cloud, Images, Search} from 'lucide-react-native';
 import {useModel} from '../../ios-ui';
-import {FotosGalleryImage} from '../../ios-ui/components/FotosGalleryImage';
+import {FotosGalleryImage, setGalleryScrubbing} from '../../ios-ui/components/FotosGalleryImage';
+import {FotosSharedOverview} from '../../ios-ui/components/FotosSharedOverview';
+import {FotosNativeTimelineScrubber, isNativeFotosTimelineAvailable} from '../../ios-ui/components/FotosNativeTimelineScrubber';
 import {FotosTimelineScrubber} from '../../ios-ui/components/FotosTimelineScrubber';
 import {useFotosLibraryAutoSyncStatus} from '../../ios-ui/hooks/useFotosLibraryAutoSync';
 import {useFotosMobileGallery} from '../../ios-ui/hooks/useFotosMobileGallery';
 import {useFotosShareInboxAutoDrainStatus} from '../../ios-ui/hooks/useFotosShareInboxAutoDrain';
 import {setFotosLightboxQueue} from '../../ios-ui/services/FotosLightboxQueue';
-import type {FotosGalleryItem} from '../../ios-ui/services/FotosMobileGallery';
+import type {FotosNativeAlbumSummary} from '../../ios-ui/services/FotosMediaLibrarySync';
+import {
+    observeFotosMobileGallery,
+    type FotosGalleryItem,
+} from '../../ios-ui/services/FotosMobileGallery';
+import {
+    buildFotosSharingOverview,
+    type ActiveSharedSelection,
+    type FotosSharedPreviewItem,
+} from '../../ios-ui/services/FotosSharingOverview';
 import {
     buildFotosTimelineLayout,
     clampUnit,
-    resolveActiveTimelineSection,
-    type FotosTimelineRowDescriptor,
+    FotosTimelineViewport,
 } from '../../ios-ui/services/FotosTimelineScrubberModel';
+import {FotosMobileGalleryRowsIndex, type FotosMobileGalleryRow as Row, type FotosMobileGalleryFilter as Filter} from '../../ios-ui/services/FotosMobileGalleryRows';
+import {useFotosRuntime} from '../../src/hooks/use-fotos-runtime';
 import {borderColor, cardBackground, mutedCardBackground, mutedTextColor, palette, screenBackground, textColor} from '../../src/theme';
 
 const filters = ['All', 'Local', 'Shared', 'Albums', 'People'] as const;
-type Filter = typeof filters[number];
-type Row =
-    | {kind: 'day'; id: string; label: string; shortLabel: string}
-    | {kind: 'photos'; id: string; items: FotosGalleryItem[]};
-const dateLabel = new Intl.DateTimeFormat(undefined, {dateStyle: 'long'});
-const shortDayMonth = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short'});
-const shortMonthYear = new Intl.DateTimeFormat(undefined, {month: 'short', year: '2-digit'});
 const numberOfColumns = 3;
 const DAY_ROW_HEIGHT = 44;
 
-function formatShortDayLabel(timestamp: number, currentYear: number): string {
-    const date = new Date(timestamp);
-    return date.getFullYear() === currentYear
-        ? shortDayMonth.format(date)
-        : shortMonthYear.format(date);
+const rowKeyExtractor = (row: Row) => row.id;
+const rowItemType = (row: Row) => row.kind;
+
+function formatTileBadges(photo: FotosGalleryItem): string {
+    let text = '';
+    if (photo.owned) text += '✓';
+    if (photo.shared) text += text ? ' ☁' : '☁';
+    if (photo.albums.length > 0) text += text ? ' ▣' : '▣';
+    if (photo.entry?.tags?.size) text += text ? ' #' : '#';
+    if (photo.entry?.faceCount) text += text ? ' ◉' : '◉';
+    return text;
 }
 
-function makeRows(items: FotosGalleryItem[], filter: Filter, search: string, people?: ReadonlyMap<string, string[]>): Row[] {
-    const groups = new Map<string | undefined, {shortLabel: string; photos: FotosGalleryItem[]}>();
-    const query = search.trim().toLocaleLowerCase();
-    const currentYear = new Date().getFullYear();
-    for (const item of items) {
-        if ((filter === 'Local' && !item.asset) || (filter === 'Shared' && !item.shared)
-            || (filter === 'Albums' && !item.albums.length) || (filter === 'People' && !item.entry?.faceCount)) continue;
-        if (query && ![
-            item.name, item.entry?.folderPath, item.entry?.exifCamera, item.entry?.exifLens,
-            item.date, ...(item.entry?.mediaSubtypes ?? []), ...(item.entry?.tags ?? []), ...item.albums,
-            ...(people?.get(item.id) ?? []),
-        ].some(value => value?.toLocaleLowerCase().includes(query))) continue;
-        const timestamp = item.date ? Date.parse(item.date) : NaN;
-        const day = Number.isFinite(timestamp) ? dateLabel.format(timestamp) : undefined;
-        let group = groups.get(day);
-        if (!group) {
-            group = {
-                shortLabel: Number.isFinite(timestamp) ? formatShortDayLabel(timestamp, currentYear) : 'Undated',
-                photos: [],
-            };
-            groups.set(day, group);
-        }
-        group.photos.push(item);
+const GalleryDayRow = memo(function GalleryDayRow({label, dark}: {label: string; dark: boolean}) {
+    return (
+        <View style={styles.dayRow}>
+            <Text accessibilityRole="header" numberOfLines={1} style={[styles.day, dark ? styles.dayDark : styles.dayLight]}>
+                {label}
+            </Text>
+        </View>
+    );
+});
+
+const GalleryTile = memo(function GalleryTile({
+    photo,
+    dark,
+    onOpen,
+}: {
+    photo: FotosGalleryItem;
+    dark: boolean;
+    onOpen: (photo: FotosGalleryItem) => void;
+}) {
+    const badges = formatTileBadges(photo);
+    const handlePress = useCallback(() => onOpen(photo), [onOpen, photo]);
+    return (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={photo.name}
+            onPress={handlePress}
+            style={[styles.tile, dark ? styles.tileDark : styles.tileLight]}
+        >
+            <FotosGalleryImage item={photo} />
+            {badges ? (
+                <View style={styles.badges} pointerEvents="none">
+                    <Text style={styles.badgeText} numberOfLines={1}>{badges}</Text>
+                </View>
+            ) : null}
+        </Pressable>
+    );
+});
+
+const GalleryPhotoRow = memo(function GalleryPhotoRow({
+    items,
+    dark,
+    rowHeight,
+    onOpen,
+}: {
+    items: FotosGalleryItem[];
+    dark: boolean;
+    rowHeight: number;
+    onOpen: (photo: FotosGalleryItem) => void;
+}) {
+    const missing = numberOfColumns - items.length;
+    return (
+        <View style={[styles.photoRow, {height: rowHeight}]}>
+            {items.map((photo, column) => (
+                <GalleryTile key={column} photo={photo} dark={dark} onOpen={onOpen} />
+            ))}
+            {missing > 0 ? <View style={styles.tile} /> : null}
+            {missing > 1 ? <View style={styles.tile} /> : null}
+        </View>
+    );
+});
+
+function readScrollViewTag(list: FlashListRef<Row> | null): number | undefined {
+    if (!list) return undefined;
+    try {
+        const node = list.getScrollableNode?.();
+        return typeof node === 'number' && Number.isFinite(node) && node > 0 ? node : undefined;
+    } catch {
+        return undefined;
     }
-    return [...groups].flatMap(([day, {shortLabel, photos}]) => {
-        const rows: Row[] = [{kind: 'day', id: `day:${day}`, label: day ?? 'Undated', shortLabel}];
-        for (let offset = 0; offset < photos.length; offset += numberOfColumns) {
-            const group = photos.slice(offset, offset + numberOfColumns);
-            rows.push({kind: 'photos', id: `row:${group[0].id}`, items: group});
-        }
-        return rows;
-    });
 }
 
 export default function LibraryScreen() {
     const model = useModel();
+    const [filter, setFilter] = useState<Filter>('All');
+    const runtime = useFotosRuntime(filter === 'Shared');
     const inbox = useFotosShareInboxAutoDrainStatus(model);
     const librarySync = useFotosLibraryAutoSyncStatus(model);
     const router = useRouter();
     const dark = useColorScheme() === 'dark';
     const window = useWindowDimensions();
-    const listRef = useRef<FlashListRef<Row>>(null);
-    const [filter, setFilter] = useState<Filter>('All');
+    const useNativeScrubber = isNativeFotosTimelineAvailable();
+    const listRef = useRef<FlashListRef<Row> | null>(null);
+    const [scrollViewTag, setScrollViewTag] = useState<number>();
+    const scrubActive = useRef(false);
+    const bindList = useCallback((list: FlashListRef<Row> | null) => {
+        listRef.current = list;
+        if (useNativeScrubber) {
+            setScrollViewTag(readScrollViewTag(list));
+        }
+        if (!list) {
+            scrubActive.current = false;
+            setGalleryScrubbing(false);
+        }
+    }, [useNativeScrubber]);
+    const viewport = useMemo(() => new FotosTimelineViewport(), []);
+    const [activeShare, setActiveShare] = useState<ActiveSharedSelection | null>(null);
     const [search, setSearch] = useState('');
     const [listSize, setListSize] = useState({width: window.width, height: 0});
     const [contentHeight, setContentHeight] = useState(0);
-    const [scrollOffset, setScrollOffset] = useState(0);
-    const searchPeople = filter === 'People' || Boolean(search.trim());
+    const rowsIndex = useMemo(() => new FotosMobileGalleryRowsIndex(), []);
+    const [trustedPeers, setTrustedPeers] = useState<Array<{id: string; name: string}>>([]);
+    const [sharedCollectionIdsByPeer, setSharedCollectionIdsByPeer] = useState<Map<string, Set<string>>>(() => new Map());
+    const [nativeAlbums, setNativeAlbums] = useState<ReadonlyMap<string, FotosNativeAlbumSummary>>(() => new Map());
+    const [loadingSharingOverview, setLoadingSharingOverview] = useState(false);
+    const [sharingRefreshTick, setSharingRefreshTick] = useState(0);
+    const searchPeople = filter === 'People' || (Boolean(search.trim()) && !(filter === 'Shared' && !activeShare));
     const gallery = useFotosMobileGallery(model, searchPeople);
-    const rows = useMemo(() => makeRows(gallery.items, filter, search, gallery.people), [gallery.items, filter, search, gallery.people]);
-    const visiblePhotos = useMemo(
-        () => rows.flatMap(row => (row.kind === 'photos' ? row.items : [])),
-        [rows],
+
+    const collectionIdsKey = useMemo(
+        () => gallery.library.collections.map(collection => collection.id).sort().join('\0'),
+        [gallery.library.collections],
+    );
+
+    useFocusEffect(useCallback(() => {
+        if (filter === 'Shared') {
+            setSharingRefreshTick(tick => tick + 1);
+        }
+    }, [filter]));
+
+    useEffect(() => {
+        if (filter !== 'Shared') return;
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const scheduleBump = () => {
+            if (timer !== null) return;
+            timer = setTimeout(() => {
+                timer = null;
+                setSharingRefreshTick(tick => tick + 1);
+            }, 250);
+        };
+        const stopGallery = observeFotosMobileGallery(() => {}, scheduleBump, scheduleBump, {refreshOnBlobArrival: false});
+        return () => {
+            if (timer !== null) clearTimeout(timer);
+            stopGallery();
+        };
+    }, [filter]);
+
+    useEffect(() => {
+        if (filter !== 'Shared') return;
+        let cancelled = false;
+        const collectionIds = gallery.library.collections.map(collection => collection.id);
+        setLoadingSharingOverview(true);
+        void (async () => {
+            try {
+                const [peers, albums] = await Promise.all([
+                    model.listTrustedFotosPeers().catch(() => [] as Array<{id: string; name: string}>),
+                    model.getNativeFotosAlbumSummaries().catch(() => new Map<string, FotosNativeAlbumSummary>()),
+                ]);
+                const perPeer = await Promise.all(
+                    peers.map(async peer => {
+                        const sharedIds = collectionIds.length > 0
+                            ? await model.listSharedFotosCollectionsForPeer(collectionIds, peer.id).catch(() => new Set<string>())
+                            : new Set<string>();
+                        return [peer.id, sharedIds] as const;
+                    }),
+                );
+                if (cancelled) return;
+                setTrustedPeers(peers);
+                setNativeAlbums(albums);
+                setSharedCollectionIdsByPeer(new Map(perPeer));
+            } finally {
+                if (!cancelled) setLoadingSharingOverview(false);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [filter, model, collectionIdsKey, gallery.library.collections, sharingRefreshTick]);
+
+    const unfilteredSharingOverview = useMemo(
+        () => filter === 'Shared' ? buildFotosSharingOverview({
+            library: gallery.library,
+            trustedPeers,
+            sharedCollectionIdsByPeer,
+            nativeAlbums,
+        }) : undefined,
+        [filter, gallery.library, trustedPeers, sharedCollectionIdsByPeer, nativeAlbums],
+    );
+
+    const sharingOverview = useMemo(
+        () => (unfilteredSharingOverview && !activeShare && search.trim()
+            ? buildFotosSharingOverview({
+                library: gallery.library,
+                trustedPeers,
+                sharedCollectionIdsByPeer,
+                nativeAlbums,
+                search,
+            })
+            : unfilteredSharingOverview),
+        [gallery.library, trustedPeers, sharedCollectionIdsByPeer, nativeAlbums, search, unfilteredSharingOverview, activeShare],
+    );
+
+    const resolvedActiveShare = useMemo<ActiveSharedSelection | null>(() => {
+        if (!unfilteredSharingOverview || !activeShare) return null;
+        if (activeShare.kind === 'outbound') {
+            const match = unfilteredSharingOverview.outbound.find(item => item.id === activeShare.id);
+            if (!match) return activeShare;
+            return {
+                kind: 'outbound',
+                id: match.id,
+                title: match.name,
+                subtitle: match.subtitle,
+                photoHashes: match.photoHashes,
+                primaryPeer: match.recipients[0],
+            };
+        }
+        const match = unfilteredSharingOverview.inbound.find(item => item.id === activeShare.id);
+        if (!match) return activeShare;
+        return {
+            kind: 'inbound',
+            id: match.id,
+            title: match.title,
+            subtitle: match.subtitle,
+            photoHashes: match.photoHashes,
+        };
+    }, [filter, activeShare, unfilteredSharingOverview]);
+
+    useEffect(() => {
+        if (!unfilteredSharingOverview || !activeShare || loadingSharingOverview) return;
+        const stillExists = activeShare.kind === 'outbound'
+            ? unfilteredSharingOverview.outbound.some(item => item.id === activeShare.id)
+            : unfilteredSharingOverview.inbound.some(item => item.id === activeShare.id);
+        if (!stillExists) {
+            setActiveShare(null);
+        }
+    }, [filter, activeShare, loadingSharingOverview, unfilteredSharingOverview]);
+
+    const showSharedOverview = filter === 'Shared' && !resolvedActiveShare;
+    const isSharedDrilldown = filter === 'Shared' && Boolean(resolvedActiveShare);
+
+    const rowOptions = useMemo(() => ({
+        filter, search, people: gallery.people, sharedPhotoHashes: resolvedActiveShare?.photoHashes,
+    }), [filter, search, gallery.people, resolvedActiveShare?.photoHashes]);
+    const {rows, timelineRows} = useMemo(
+        () => rowsIndex.project(gallery.projection, rowOptions),
+        [rowsIndex, gallery.projection, rowOptions],
     );
     const error = gallery.localError ?? gallery.entryError;
-    const indexingEmpty = librarySync.running && (filter === 'Albums' || filter === 'People' || gallery.items.length === 0);
-    const loading = gallery.loadingEntries || gallery.loadingPhotos || indexingEmpty || (searchPeople && !gallery.people);
+    const indexingEmpty = !isSharedDrilldown && librarySync.running && (filter === 'Albums' || filter === 'People' || gallery.items.length === 0);
+    const loading = isSharedDrilldown
+        ? (gallery.loadingEntries || (searchPeople && !gallery.people))
+        : (gallery.loadingEntries || gallery.loadingPhotos || indexingEmpty || (searchPeople && !gallery.people));
     const syncIssue = librarySync.lastError ?? inbox.lastError;
     const syncLabel = librarySync.running
         ? (librarySync.discoveredCount > 0 ? `${librarySync.processedCount}/${librarySync.discoveredCount}` : 'Syncing…')
         : inbox.running ? 'Importing' : syncIssue ? 'Sync issue' : 'Sync';
     const showLocalPaging = filter === 'All' || filter === 'Local';
+    const searchPlaceholder = showSharedOverview
+        ? 'Search shared collections'
+        : resolvedActiveShare
+            ? `Search in ${resolvedActiveShare.title}`
+            : 'Search photos';
+
+    const handleSelectFilter = useCallback((nextFilter: Filter) => {
+        setFilter(nextFilter);
+        setActiveShare(null);
+    }, []);
+
+    const handleSelectShare = useCallback((selection: ActiveSharedSelection) => {
+        setSearch('');
+        viewport.setOffset(0);
+        setActiveShare(selection);
+    }, [viewport]);
+
+    const handleOpenSharedPhoto = useCallback((selection: ActiveSharedSelection, photo: FotosSharedPreviewItem) => {
+        const queue = gallery.items.filter(item =>
+            selection.photoHashes.has(item.entry?.contentHash ?? item.id),
+        );
+        if (queue.length > 0) {
+            setFotosLightboxQueue(queue);
+        }
+        router.push({
+            pathname: '/photo/[contentHash]',
+            params: {
+                contentHash: photo.entry.contentHash,
+                assetId: photo.assetId,
+                title: photo.name,
+            },
+        });
+    }, [gallery.items, router]);
+
+    const handleManagePeer = useCallback((peer: {id: string; name: string}) => {
+        router.push({pathname: '/pair-device', params: {peerId: peer.id, peerName: peer.name}});
+    }, [router]);
+
+    const handleOpenDevices = useCallback(() => {
+        router.push('/(tabs)/devices');
+    }, [router]);
+
+    const handleOpenSettings = useCallback(() => {
+        router.push('/(tabs)/settings');
+    }, [router]);
 
     const photoRowHeight = useMemo(() => {
         const availableWidth = Math.max(120, (listSize.width || window.width) - 12 - (numberOfColumns - 1) * 3);
         return availableWidth / numberOfColumns + 3;
     }, [listSize.width, window.width]);
 
-    const timelineLayout = useMemo(() => {
-        const descriptors: FotosTimelineRowDescriptor[] = rows.map(row =>
-            row.kind === 'day'
-                ? {kind: 'day', label: row.label, shortLabel: row.shortLabel}
-                : {kind: 'photos'},
-        );
-        return buildFotosTimelineLayout({
-            rows: descriptors,
-            dayRowHeight: DAY_ROW_HEIGHT,
-            photoRowHeight,
-            viewportHeight: listSize.height,
-        });
-    }, [rows, photoRowHeight, listSize.height]);
+    const timelineLayout = useMemo(() => buildFotosTimelineLayout({
+        rows: timelineRows,
+        dayRowHeight: DAY_ROW_HEIGHT,
+        photoRowHeight,
+        viewportHeight: listSize.height,
+    }), [timelineRows, photoRowHeight, listSize.height]);
 
-    const effectiveMaxScroll = useMemo(() => {
-        const measuredMax = contentHeight > 0 && listSize.height > 0
-            ? Math.max(0, contentHeight - listSize.height)
-            : 0;
-        return Math.max(measuredMax, timelineLayout.maxScroll);
-    }, [contentHeight, listSize.height, timelineLayout.maxScroll]);
+    const maxScroll = contentHeight > 0 && listSize.height > 0
+        ? Math.max(0, contentHeight - listSize.height)
+        : timelineLayout.maxScroll;
 
-    const scrollProgress = effectiveMaxScroll > 0 ? clampUnit(scrollOffset / effectiveMaxScroll) : 0;
-    const activeSection = useMemo(
-        () => resolveActiveTimelineSection(timelineLayout.sections, scrollOffset),
-        [timelineLayout.sections, scrollOffset],
-    );
-
-    const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-        const nextOffset = Math.max(0, event.nativeEvent.contentOffset.y);
-        setScrollOffset(nextOffset);
-    }, []);
-
-    const handleScrubToRatio = useCallback((ratio: number) => {
-        const clamped = clampUnit(ratio);
-        const targetOffset = clamped * effectiveMaxScroll;
-        setScrollOffset(targetOffset);
-        listRef.current?.scrollToOffset({offset: targetOffset, animated: false});
-        if (clamped >= 0.92 && rows.length > 0 && gallery.canLoadMore && showLocalPaging && !search.trim()) {
+    const loadMoreAtEnd = useCallback(() => {
+        if (rows.length && gallery.canLoadMore && showLocalPaging && !search.trim() && !scrubActive.current) {
             gallery.loadMore();
         }
-    }, [effectiveMaxScroll, rows.length, gallery, showLocalPaging, search]);
+    }, [rows.length, gallery.canLoadMore, gallery.loadMore, showLocalPaging, search]);
 
-    const handleScrollToTop = useCallback(() => {
-        setScrollOffset(0);
-        listRef.current?.scrollToOffset({offset: 0, animated: true});
+    useEffect(() => () => setGalleryScrubbing(false), []);
+
+    const handleScrubStart = useCallback(() => {
+        scrubActive.current = true;
+        setGalleryScrubbing(true);
     }, []);
+    const handleScrubEnd = useCallback(({nativeEvent}: NativeSyntheticEvent<{ratio: number; cancelled: boolean}>) => {
+        scrubActive.current = false;
+        setGalleryScrubbing(false);
+        if (!nativeEvent.cancelled && nativeEvent.ratio >= 0.92) loadMoreAtEnd();
+    }, [loadMoreAtEnd]);
+    const handleContentSizeChange = useCallback((_width: number, height: number) => {
+        setContentHeight(current => (Math.abs(current - height) < 1 ? current : height));
+    }, []);
+
+    // The iOS control observes its UIScrollView directly. Other platforms use
+    // the existing React Native timeline and list ref.
+    const handleScroll = useCallback(({nativeEvent}: NativeSyntheticEvent<NativeScrollEvent>) => {
+        viewport.setOffset(nativeEvent.contentOffset.y);
+    }, [viewport]);
+    const handleScrubToRatio = useCallback((ratio: number) => {
+        const offset = clampUnit(ratio) * maxScroll;
+        viewport.setOffset(offset);
+        listRef.current?.scrollToOffset({offset, animated: false});
+        if (ratio >= 0.92) loadMoreAtEnd();
+    }, [viewport, maxScroll, loadMoreAtEnd]);
+    const handleScrollToTop = useCallback(() => {
+        viewport.setOffset(0);
+        listRef.current?.scrollToOffset({offset: 0, animated: true});
+    }, [viewport]);
+
+    const currentRows = useRef(rows);
+    useLayoutEffect(() => { currentRows.current = rows; }, [rows]);
+    useLayoutEffect(() => {
+        if (!useNativeScrubber || showSharedOverview) return;
+        const tag = readScrollViewTag(listRef.current);
+        if (tag !== undefined) {
+            setScrollViewTag(current => (current === tag ? current : tag));
+        }
+    }, [useNativeScrubber, showSharedOverview, rows.length, listSize.height, contentHeight]);
+    const openPhoto = useCallback((photo: FotosGalleryItem) => {
+        setFotosLightboxQueue(currentRows.current.flatMap(row => row.kind === 'photos' ? row.items : []));
+        router.push({pathname: '/photo/[contentHash]', params: {
+            contentHash: photo.entry?.contentHash ?? (photo.id === photo.asset?.id ? 'local' : photo.id),
+            assetId: photo.asset?.id ?? photo.localAssetId, title: photo.name,
+        }});
+    }, [router]);
+
+    // FlashList reassigns rows. Each column keeps its mounted tile as its photo changes.
+    const renderRow = useCallback(({item}: {item: Row}) => item.kind === 'day' ? (
+        <GalleryDayRow label={item.label} dark={dark} />
+    ) : (
+        <GalleryPhotoRow items={item.items} dark={dark} rowHeight={photoRowHeight} onOpen={openPhoto} />
+    ), [dark, photoRowHeight, openPhoto]);
 
     return (
         <View style={[styles.screen, {backgroundColor: screenBackground(dark)}]}>
@@ -170,8 +435,8 @@ export default function LibraryScreen() {
                 <View style={styles.toolbar}>
                     <View style={[styles.search, {backgroundColor: cardBackground(dark), borderColor: borderColor(dark)}]}>
                         <Search size={17} color={mutedTextColor(dark)} />
-                        <TextInput accessibilityLabel="Search photos" value={search} onChangeText={setSearch}
-                            placeholder="Search photos" placeholderTextColor={mutedTextColor(dark)}
+                        <TextInput accessibilityLabel={searchPlaceholder} value={search} onChangeText={setSearch}
+                            placeholder={searchPlaceholder} placeholderTextColor={mutedTextColor(dark)}
                             style={[styles.searchInput, {color: textColor(dark)}]} returnKeyType="search" clearButtonMode="while-editing" />
                     </View>
                     <Pressable accessibilityRole="button" accessibilityLabel="Open sync status" onPress={() => router.push('/runtime')}
@@ -185,11 +450,50 @@ export default function LibraryScreen() {
                 <View style={styles.filters}>
                     {filters.map(name => (
                         <Pressable key={name} accessibilityRole="button" accessibilityState={{selected: name === filter}}
-                            onPress={() => setFilter(name)} style={[styles.filter, name === filter && {backgroundColor: palette.accentSoft}]}>
+                            onPress={() => handleSelectFilter(name)} style={[styles.filter, name === filter && {backgroundColor: palette.accentSoft}]}>
                             <Text style={{color: name === filter ? palette.accentStrong : mutedTextColor(dark), fontWeight: '700', fontSize: 13}}>{name}</Text>
                         </Pressable>
                     ))}
                 </View>
+                {resolvedActiveShare ? (
+                    <View style={[styles.shareBanner, {backgroundColor: cardBackground(dark), borderColor: palette.accent}]}>
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Back to shared collections"
+                            onPress={() => {
+                                setSearch('');
+                                setActiveShare(null);
+                            }}
+                            style={[styles.shareBackButton, {backgroundColor: palette.accentSoft}]}
+                        >
+                            <ArrowLeft size={18} color={palette.accentStrong} />
+                        </Pressable>
+                        <View style={styles.shareBannerBody}>
+                            <Text numberOfLines={1} style={[styles.shareBannerTitle, {color: textColor(dark)}]}>
+                                {resolvedActiveShare.title}
+                            </Text>
+                            <Text numberOfLines={1} style={[styles.shareBannerSubtitle, {color: palette.accentStrong}]}>
+                                {resolvedActiveShare.subtitle}
+                            </Text>
+                        </View>
+                        {resolvedActiveShare.kind === 'outbound' ? (
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={`Manage sharing for ${resolvedActiveShare.title}`}
+                                onPress={() => {
+                                    if (resolvedActiveShare.primaryPeer) {
+                                        handleManagePeer(resolvedActiveShare.primaryPeer);
+                                    } else {
+                                        handleOpenDevices();
+                                    }
+                                }}
+                                style={[styles.shareManagePill, {backgroundColor: palette.accentSoft}]}
+                            >
+                                <Text style={[styles.shareManageText, {color: palette.accentStrong}]}>Manage</Text>
+                            </Pressable>
+                        ) : null}
+                    </View>
+                ) : null}
                 {gallery.supportsPhotos && gallery.permission && !gallery.permission.granted ? (
                     <Pressable accessibilityRole="button" onPress={() => void (
                         gallery.permission?.canAskAgain ? gallery.requestPermission() : Linking.openSettings()
@@ -203,84 +507,78 @@ export default function LibraryScreen() {
                     </Pressable>
                 ) : null}
             </View>
-            <View
-                style={styles.listContainer}
-                onLayout={event => {
-                    const {width, height} = event.nativeEvent.layout;
-                    setListSize(current =>
-                        Math.abs(current.width - width) < 1 && Math.abs(current.height - height) < 1
-                            ? current
-                            : {width, height},
-                    );
-                }}
-            >
-                <FlashList<Row>
-                    ref={listRef}
-                    data={rows}
-                    keyExtractor={row => row.id}
-                    getItemType={row => row.kind}
-                    contentContainerStyle={styles.grid}
-                    keyboardShouldPersistTaps="handled"
-                    showsVerticalScrollIndicator={false}
-                    scrollEventThrottle={16}
-                    onScroll={handleScroll}
-                    onContentSizeChange={(_width, height) => setContentHeight(height)}
-                    onEndReached={() => { if (rows.length > 0 && gallery.canLoadMore && showLocalPaging && !search.trim()) gallery.loadMore(); }}
-                    onEndReachedThreshold={0.55}
-                    ListEmptyComponent={(
-                        <View style={styles.empty}>
-                            {loading ? <ActivityIndicator color={palette.accent} /> : <Images color={mutedTextColor(dark)} size={32} />}
-                            <Text style={{color: mutedTextColor(dark)}}>
-                                {indexingEmpty
-                                    ? (librarySync.discoveredCount > 0
-                                        ? `Indexing local photos and albums… (${librarySync.processedCount}/${librarySync.discoveredCount})`
-                                        : 'Indexing local photos and albums…')
-                                    : loading ? 'Loading photos…' : search ? 'No photos match your search' : 'No photos to show'}
-                            </Text>
-                        </View>
-                    )}
-                    ListFooterComponent={rows.length > 0 && gallery.canLoadMore && showLocalPaging ? (
-                        <Pressable accessibilityRole="button" onPress={gallery.loadMore} disabled={gallery.loadingPhotos} style={styles.more}>
-                            <Text style={styles.action}>{gallery.loadingPhotos ? 'Loading photos…' : 'Load more local photos'}</Text>
-                        </Pressable>
-                    ) : null}
-                    renderItem={({item}) => item.kind === 'day' ? (
-                        <Text accessibilityRole="header" style={[styles.day, {color: textColor(dark)}]}>{item.label}</Text>
+            {showSharedOverview && sharingOverview ? (
+                <FotosSharedOverview
+                    overview={sharingOverview}
+                    loading={loadingSharingOverview || gallery.loadingEntries}
+                    search={search}
+                    acceptSharingEnabled={runtime.snapshot.fotosSettings.acceptSharing}
+                    onSelectShare={handleSelectShare}
+                    onOpenPhoto={handleOpenSharedPhoto}
+                    onManagePeer={handleManagePeer}
+                    onOpenDevices={handleOpenDevices}
+                    onOpenSettings={handleOpenSettings}
+                />
+            ) : (
+                <View
+                    style={styles.listContainer}
+                    onLayout={event => {
+                        const {width, height} = event.nativeEvent.layout;
+                        setListSize(current =>
+                            Math.abs(current.width - width) < 1 && Math.abs(current.height - height) < 1
+                                ? current
+                                : {width, height},
+                        );
+                    }}
+                >
+                    <FlashList<Row>
+                        ref={bindList}
+                        data={rows}
+                        keyExtractor={rowKeyExtractor}
+                        getItemType={rowItemType}
+                        drawDistance={600}
+                        contentContainerStyle={styles.grid}
+                        keyboardShouldPersistTaps="handled"
+                        showsVerticalScrollIndicator={false}
+                        scrollEventThrottle={16}
+                        onScroll={useNativeScrubber ? undefined : handleScroll}
+                        onContentSizeChange={useNativeScrubber ? undefined : handleContentSizeChange}
+                        onEndReached={loadMoreAtEnd}
+                        onEndReachedThreshold={0.55}
+                        ListEmptyComponent={(
+                            <View style={styles.empty}>
+                                {loading ? <ActivityIndicator color={palette.accent} /> : <Images color={mutedTextColor(dark)} size={32} />}
+                                <Text style={{color: mutedTextColor(dark), textAlign: 'center'}}>
+                                    {indexingEmpty
+                                        ? (librarySync.discoveredCount > 0
+                                            ? `Indexing local photos and albums… (${librarySync.processedCount}/${librarySync.discoveredCount})`
+                                            : 'Indexing local photos and albums…')
+                                        : loading
+                                            ? 'Loading photos…'
+                                            : search
+                                                ? 'No photos match your search'
+                                                : isSharedDrilldown
+                                                    ? 'No synced photos in this shared collection yet'
+                                                    : 'No photos to show'}
+                                </Text>
+                            </View>
+                        )}
+                        ListFooterComponent={rows.length > 0 && gallery.canLoadMore && showLocalPaging ? (
+                            <Pressable accessibilityRole="button" onPress={gallery.loadMore} disabled={gallery.loadingPhotos} style={styles.more}>
+                                <Text style={styles.action}>{gallery.loadingPhotos ? 'Loading photos…' : 'Load more local photos'}</Text>
+                            </Pressable>
+                        ) : null}
+                        renderItem={renderRow}
+                    />
+                    {useNativeScrubber ? (
+                        <FotosNativeTimelineScrubber layout={timelineLayout} scrollViewTag={scrollViewTag} dark={dark}
+                            onScrubStart={handleScrubStart} onScrubEnd={handleScrubEnd} />
                     ) : (
-                        <View style={styles.photoRow}>
-                            {item.items.map(photo => (
-                                <Pressable key={photo.id} accessibilityRole="button" accessibilityLabel={photo.name}
-                                    onPress={() => {
-                                        setFotosLightboxQueue(visiblePhotos);
-                                        router.push({pathname: '/photo/[contentHash]', params: {
-                                            contentHash: photo.entry?.contentHash ?? (photo.id === photo.asset?.id ? 'local' : photo.id),
-                                            assetId: photo.asset?.id, title: photo.name,
-                                        }});
-                                    }}
-                                    style={[styles.tile, {backgroundColor: mutedCardBackground(dark)}]}>
-                                    <FotosGalleryImage item={photo} />
-                                    <View style={styles.badges} pointerEvents="none">
-                                        {photo.owned && <Check size={14} color="white" accessibilityLabel="Synced" />}
-                                        {photo.shared && <Cloud size={14} color="white" accessibilityLabel="Shared" />}
-                                        {photo.albums.length > 0 && <FolderOpen size={14} color="white" accessibilityLabel="In an album" />}
-                                        {Boolean(photo.entry?.tags?.size) && <Tag size={14} color="white" accessibilityLabel="Tagged" />}
-                                        {Boolean(photo.entry?.faceCount) && <Users size={14} color="white"
-                                            accessibilityLabel={gallery.people?.get(photo.id)?.join(', ') || 'People detected'} />}
-                                    </View>
-                                </Pressable>
-                            ))}
-                            {Array.from({length: numberOfColumns - item.items.length}, (_, index) => <View key={index} style={styles.tile} />)}
-                        </View>
+                        <FotosTimelineScrubber layout={timelineLayout} viewport={viewport} maxScroll={maxScroll}
+                            onScrubToRatio={handleScrubToRatio} onScrollToTop={handleScrollToTop} />
                     )}
-                />
-                <FotosTimelineScrubber
-                    layout={timelineLayout}
-                    progress={scrollProgress}
-                    activeLabel={activeSection?.label}
-                    onScrubToRatio={handleScrubToRatio}
-                    onScrollToTop={handleScrollToTop}
-                />
-            </View>
+                </View>
+            )}
         </View>
     );
 }
@@ -295,11 +593,24 @@ const styles = StyleSheet.create({
     pill: {flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 10, flexShrink: 0},
     filters: {flexDirection: 'row', flexWrap: 'wrap', gap: 5},
     filter: {paddingVertical: 7, paddingHorizontal: 11, borderRadius: 16},
+    shareBanner: {flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10},
+    shareBackButton: {width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center'},
+    shareBannerBody: {flex: 1, gap: 2},
+    shareBannerTitle: {fontSize: 15, fontWeight: '700'},
+    shareBannerSubtitle: {fontSize: 13},
+    shareManagePill: {borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6},
+    shareManageText: {fontSize: 13, fontWeight: '700'},
     grid: {paddingHorizontal: 6, paddingBottom: 18},
-    day: {marginTop: 14, marginBottom: 8, paddingHorizontal: 6, fontSize: 17, fontWeight: '700'},
-    photoRow: {flexDirection: 'row', gap: 3, marginBottom: 3},
-    tile: {flex: 1, aspectRatio: 1, overflow: 'hidden', borderRadius: 4, justifyContent: 'flex-end', alignItems: 'flex-start'},
-    badges: {gap: 3, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 5, margin: 4},
+    dayRow: {height: DAY_ROW_HEIGHT, justifyContent: 'flex-end', paddingBottom: 8, paddingHorizontal: 6},
+    day: {fontSize: 17, fontWeight: '700'},
+    dayLight: {color: textColor(false)},
+    dayDark: {color: textColor(true)},
+    photoRow: {flexDirection: 'row', gap: 3, paddingBottom: 3},
+    tile: {flex: 1, height: '100%', overflow: 'hidden', borderRadius: 4, justifyContent: 'flex-end', alignItems: 'flex-start'},
+    tileLight: {backgroundColor: mutedCardBackground(false)},
+    tileDark: {backgroundColor: mutedCardBackground(true)},
+    badges: {backgroundColor: 'rgba(0,0,0,0.52)', borderRadius: 5, margin: 4, paddingHorizontal: 5, paddingVertical: 1},
+    badgeText: {color: '#ffffff', fontSize: 11, fontWeight: '700', lineHeight: 14},
     empty: {alignItems: 'center', padding: 28, gap: 8},
     more: {alignItems: 'center', padding: 14},
     action: {color: palette.accent, padding: 4, fontWeight: '700'},
