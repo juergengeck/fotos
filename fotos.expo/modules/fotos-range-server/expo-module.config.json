@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["FotosRangeServerModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.fotosrangeserver.FotosRangeServerModule"]
+  }
+}

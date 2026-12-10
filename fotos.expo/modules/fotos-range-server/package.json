@@ -1,0 +1,6 @@
+{
+  "name": "fotos-range-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "App-owned native loopback range server for Fotos on-demand media streaming"
+}
