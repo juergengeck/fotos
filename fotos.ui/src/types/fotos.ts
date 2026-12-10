@@ -74,11 +74,16 @@ export interface DeviceSettings {
     name: string;
 }
 
+export type FotosSkin = 'one-app' | 'fotos-darkroom' | 'fotos-tv';
+export type FotosColorMode = 'system' | 'light' | 'dark';
+
 export interface DisplaySettings {
     gridSize: 'small' | 'large';
     thumbScale: number;
     sortBy: 'date' | 'name' | 'added';
     sortOrder: 'asc' | 'desc';
+    skin: FotosSkin;
+    colorMode: FotosColorMode;
 }
 
 export interface AnalysisSettings {
@@ -129,6 +134,8 @@ export const DEFAULT_SETTINGS: FotosSettings = {
         thumbScale: 160,
         sortBy: 'date',
         sortOrder: 'desc',
+        skin: 'one-app',
+        colorMode: 'system',
     },
     analysis: {
         faceAnalyticsEnabled: false,

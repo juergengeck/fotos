@@ -12,6 +12,7 @@ if (typeof globalThis.setImmediate === 'undefined') {
 }
 
 import ReactDOM from 'react-dom/client';
+import './index.css';
 import { FotosIdPopup } from './FotosIdPopup.js';
 
 const rootElement = document.getElementById('root');

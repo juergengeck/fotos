@@ -131,7 +131,7 @@ export function ContextMenu({
         <>
             {/* Backdrop click away */}
             <div
-                className="fixed inset-0 z-[100] bg-black/10 transition-opacity landscape:bg-transparent"
+                className="fixed inset-0 z-[100] bg-scrim/30 transition-opacity landscape:bg-transparent"
                 onClick={closeMenu}
                 aria-hidden="true"
             />
@@ -142,7 +142,7 @@ export function ContextMenu({
                 role="menu"
                 aria-label={type === 'photo' ? 'Photo actions' : type === 'cluster' ? 'Face cluster actions' : 'Collection actions'}
                 className={`
-                    z-[101] border border-white/10 bg-[#1a1a1a]/95 backdrop-blur-md shadow-2xl transition-all duration-200
+                    z-[101] border border-line bg-elevated/95 backdrop-blur-md shadow-float transition-all duration-200
                     ${mobile
                         ? 'fixed bottom-0 left-0 right-0 rounded-t-2xl p-4 pb-8 animate-slide-up max-h-[50vh] overflow-y-auto'
                         : 'fixed rounded-lg py-1.5 w-48 text-left animate-[fadeIn_150ms_ease]'
@@ -152,14 +152,14 @@ export function ContextMenu({
             >
                 {/* Mobile Header */}
                 {mobile && (
-                    <div className="flex items-center justify-between border-b border-white/5 pb-2.5 mb-2.5">
-                        <span className="text-xs font-bold tracking-wider text-white/55 uppercase">
+                    <div className="flex items-center justify-between border-b border-line-subtle pb-2.5 mb-2.5">
+                        <span className="text-xs font-bold tracking-wider text-ink-muted uppercase">
                             {type === 'photo' ? 'Photo Options' : type === 'cluster' ? 'Face Cluster Options' : 'Collection Actions'}
                         </span>
                         <button
                             type="button"
                             onClick={closeMenu}
-                            className="flex h-11 w-11 items-center justify-center rounded-full bg-white/5 text-white/60 hover:text-white/85"
+                            className="flex h-11 w-11 items-center justify-center rounded-full bg-subtle text-ink-muted hover:text-ink"
                             aria-label="Close actions menu"
                         >
                             <X className="w-3.5 h-3.5" />
@@ -189,7 +189,7 @@ export function ContextMenu({
                                     closeMenu();
                                 }}
                             />
-                            <div role="separator" className="my-1 h-px bg-white/5" />
+                            <div role="separator" className="my-1 h-px bg-line-subtle" />
                             <MenuBtn
                                 icon={Trash2}
                                 label="Delete Photo"
@@ -214,7 +214,7 @@ export function ContextMenu({
                                     closeMenu();
                                 }}
                             />
-                            <div role="separator" className="my-1 h-px bg-white/5" />
+                            <div role="separator" className="my-1 h-px bg-line-subtle" />
                             <MenuBtn
                                 icon={Trash2}
                                 label="Delete Face Cluster"
@@ -239,7 +239,7 @@ export function ContextMenu({
                                     closeMenu();
                                 }}
                             />
-                            <div role="separator" className="my-1 h-px bg-white/5" />
+                            <div role="separator" className="my-1 h-px bg-line-subtle" />
                             <MenuBtn
                                 icon={Trash2}
                                 label="Delete Collection"
@@ -280,8 +280,8 @@ function MenuBtn({ icon: Icon, label, mobile, destructive = false, onClick }: Me
                     : 'min-h-11 px-3 py-2 text-xs'
                 }
                 ${destructive
-                    ? 'text-red-300 hover:bg-red-500/10'
-                    : 'text-white/80 hover:bg-white/5 hover:text-white'
+                    ? 'text-danger hover:bg-danger-soft'
+                    : 'text-ink-secondary hover:bg-hover hover:text-ink'
                 }
             `}
         >

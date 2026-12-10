@@ -1,41 +1,27 @@
+@import '@refinio/ui.theme/styles/skins.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-    /* existing base tokens */
-    --bg: #111;
-    --bg-secondary: #1a1a1a;
-    --bg-tertiary: #222;
-    --fg: #eee;
-    --fg-muted: #888;
-    --border: #333;
+    /* Legacy token aliases mapped onto active skin tokens */
+    --bg: var(--surface-canvas);
+    --bg-secondary: var(--surface-card);
+    --bg-tertiary: var(--surface-input);
+    --fg: var(--ink-primary);
+    --fg-muted: var(--ink-muted);
 
-    /* promoted accent — the coral brand color used throughout components */
-    --accent-primary: #e94560;
-    --accent-primary-hover: #d13354;
+    --accent-primary: var(--accent);
+    --accent-primary-hover: var(--accent-hover);
+    --accent-fg: var(--accent);
 
-    /* selection is intentionally distinct from primary/destructive coral */
-    --selected: #38bdf8;
-    --selected-strong: #0284c7;
-    --success: #34d399;
-    --warning: #fbbf24;
-    --info: #60a5fa;
-
-    /* secondary accent — for input focus, links */
-    --accent: #55a;
-    --accent-fg: #aaf;
-
-    /* danger */
-    --danger: #a44;
-    --danger-fg: #faa;
-
-    /* surface elevation scale */
-    --surface-0: #0d0d0d;
-    --surface-1: #111;
-    --surface-2: #1a1a1a;
-    --surface-3: #222;
-    --surface-4: #2a2a2a;
+    /* Surface elevation scale mapped to active skin */
+    --surface-0: var(--surface-panel);
+    --surface-1: var(--surface-canvas);
+    --surface-2: var(--surface-card);
+    --surface-3: var(--surface-input);
+    --surface-4: var(--surface-elevated);
 
     /* transitions */
     --transition-fast: 150ms ease;
@@ -46,9 +32,11 @@
 }
 
 body {
-    background: var(--bg);
-    color: var(--fg);
-    font-family: 'Figtree', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--surface-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
     margin: 0;
 }
 
@@ -70,6 +58,7 @@ input[type="checkbox"],
 input[type="radio"] {
     width: 20px;
     height: 20px;
+    accent-color: var(--accent);
 }
 
 label:has(input[type="checkbox"]),
@@ -81,8 +70,8 @@ input[type="range"] {
 /* --- Component classes --- */
 
 .input {
-    @apply bg-[var(--bg-tertiary)] border border-[var(--border)] text-[var(--fg)] text-sm px-3 py-1.5 rounded w-full;
-    @apply focus:outline-none focus:border-[var(--accent)];
+    @apply bg-field border border-line text-ink text-sm px-3 py-1.5 rounded-md w-full placeholder:text-ink-muted;
+    @apply focus:outline-none focus:border-accent;
 }
 
 select.input {
@@ -90,13 +79,13 @@ select.input {
 }
 
 .ctrl-input {
-    @apply w-full bg-white/5 border border-white/10 text-white/70 text-xs px-2.5 py-1.5 rounded-md;
-    @apply focus:outline-none focus:border-white/25;
+    @apply w-full bg-field border border-line-subtle text-ink text-xs px-2.5 py-1.5 rounded-md placeholder:text-ink-muted;
+    @apply focus:outline-none focus:border-accent;
 }
 
 .sidebar-input {
-    @apply w-full bg-white/5 border border-white/10 text-white/60 text-xs px-2.5 py-1.5 rounded-md;
-    @apply focus:outline-none focus:border-white/20;
+    @apply w-full bg-field border border-line-subtle text-ink text-xs px-2.5 py-1.5 rounded-md placeholder:text-ink-muted;
+    @apply focus:outline-none focus:border-accent;
 }
 
 /* --- Range slider styling --- */
@@ -110,21 +99,23 @@ input[type="range"] {
 
 input[type="range"]::-webkit-slider-track {
     height: 3px;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--border-default);
     border-radius: 2px;
 }
 
 input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none;
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.5);
-    margin-top: -4.5px;
+    background: var(--accent);
+    margin-top: -5.5px;
+    transition: transform var(--transition-fast);
 }
 
 input[type="range"]::-webkit-slider-thumb:hover {
-    background: rgba(255, 255, 255, 0.7);
+    background: var(--accent-hover);
+    transform: scale(1.1);
 }
 
 /* --- Scrollbar --- */
@@ -165,9 +156,9 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .skeleton {
     background: linear-gradient(
         90deg,
-        var(--bg-tertiary) 25%,
-        var(--surface-4) 50%,
-        var(--bg-tertiary) 75%
+        var(--surface-input) 25%,
+        var(--surface-elevated) 50%,
+        var(--surface-input) 75%
     );
     background-size: 200% 100%;
     animation: shimmer 1.5s ease-in-out infinite;
@@ -182,7 +173,7 @@ input[type="range"]::-webkit-slider-thumb:hover {
 /* --- Focus visibility --- */
 
 *:focus-visible {
-    outline: 2px solid var(--accent-primary) !important;
+    outline: 2px solid var(--accent) !important;
     outline-offset: 2px !important;
 }
 

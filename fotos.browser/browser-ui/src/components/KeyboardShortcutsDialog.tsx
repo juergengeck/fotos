@@ -94,7 +94,7 @@ export function KeyboardShortcutsDialog({open, onClose}: KeyboardShortcutsDialog
 
     return (
         <div
-            className="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim p-4 backdrop-blur-sm"
             role="presentation"
             onMouseDown={onClose}
         >
@@ -103,19 +103,19 @@ export function KeyboardShortcutsDialog({open, onClose}: KeyboardShortcutsDialog
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
-                className="max-h-[min(42rem,90vh)] w-full max-w-2xl overflow-y-auto rounded-xl border border-white/10 bg-[#141414] p-5 text-white shadow-2xl"
+                className="max-h-[min(42rem,90vh)] w-full max-w-2xl overflow-y-auto rounded-xl border border-line bg-card p-5 text-ink shadow-float"
                 onMouseDown={event => event.stopPropagation()}
             >
                 <div className="flex items-center justify-between gap-4">
                     <div>
-                        <h2 id={titleId} className="text-base font-semibold text-white/90">Keyboard shortcuts</h2>
-                        <p className="mt-1 text-xs leading-relaxed text-white/60">Press ? anywhere outside a text field to open this guide.</p>
+                        <h2 id={titleId} className="font-display text-lg font-semibold text-ink">Keyboard shortcuts</h2>
+                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">Press ? anywhere outside a text field to open this guide.</p>
                     </div>
                     <button
                         ref={closeRef}
                         type="button"
                         onClick={onClose}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-hover hover:text-ink"
                         aria-label="Close keyboard shortcuts"
                     >
                         <X className="h-5 w-5" />
@@ -125,12 +125,12 @@ export function KeyboardShortcutsDialog({open, onClose}: KeyboardShortcutsDialog
                 <div className="mt-5 grid gap-5 sm:grid-cols-2">
                     {shortcutGroups.map(group => (
                         <section key={group.title}>
-                            <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-white/55">{group.title}</h3>
+                            <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">{group.title}</h3>
                             <dl className="space-y-1.5">
                                 {group.shortcuts.map(([keys, description]) => (
-                                    <div key={`${group.title}-${keys}`} className="grid min-h-11 grid-cols-[minmax(7.5rem,auto)_1fr] items-center gap-3 rounded-lg bg-white/[0.035] px-3 py-2">
-                                        <dt><kbd className="rounded border border-white/15 bg-black/35 px-2 py-1 text-[12px] font-medium text-white/80">{keys}</kbd></dt>
-                                        <dd className="text-xs leading-relaxed text-white/65">{description}</dd>
+                                    <div key={`${group.title}-${keys}`} className="grid min-h-11 grid-cols-[minmax(7.5rem,auto)_1fr] items-center gap-3 rounded-lg bg-subtle px-3 py-2">
+                                        <dt><kbd className="rounded border border-line bg-field px-2 py-1 font-mono text-[12px] font-medium text-ink">{keys}</kbd></dt>
+                                        <dd className="text-xs leading-relaxed text-ink-secondary">{description}</dd>
                                     </div>
                                 ))}
                             </dl>

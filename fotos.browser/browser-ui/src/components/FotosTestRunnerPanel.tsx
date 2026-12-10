@@ -31,11 +31,11 @@ const EMPTY_STATE: RunnerState = {
 };
 
 function statusClass(status: RunnerState['status'] | RunnerStep['status']): string {
-    if (status === 'passed') return 'text-emerald-200';
-    if (status === 'failed') return 'text-red-300';
-    if (status === 'running') return 'text-sky-200';
-    if (status === 'stopped') return 'text-amber-200';
-    return 'text-white/55';
+    if (status === 'passed') return 'text-success';
+    if (status === 'failed') return 'text-danger';
+    if (status === 'running') return 'text-selected';
+    if (status === 'stopped') return 'text-warning';
+    return 'text-ink-muted';
 }
 
 export function FotosTestRunnerPanel() {
@@ -100,37 +100,37 @@ export function FotosTestRunnerPanel() {
     const coverageReady = state.coverage.documented > 0;
 
     return (
-        <section aria-label="Fotos QA runner" className="space-y-3 rounded-lg border border-sky-400/20 bg-sky-400/[0.04] p-3">
+        <section aria-label="Fotos QA runner" className="space-y-3 rounded-lg border border-selected/30 bg-sky-400/[0.04] p-3">
             <div className="flex items-start justify-between gap-3">
                 <div>
-                    <div className="text-xs font-semibold uppercase tracking-[0.14em] text-sky-100/85">Integrated QA runner</div>
-                    <p className="mt-1 text-xs leading-relaxed text-white/55">
+                    <div className="text-xs font-semibold uppercase tracking-[0.14em] text-selected">Integrated QA runner</div>
+                    <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                         Drives fresh desktop and mobile browsers. Full protocol also runs contract tests and real multi-instance sync, sharing, and revocation.
                     </p>
                 </div>
                 <span className={`shrink-0 text-xs font-semibold uppercase ${statusClass(state.status)}`}>{state.status}</span>
             </div>
 
-            <div className="rounded-md border border-white/10 bg-black/20 px-2.5 py-2 text-xs text-white/60">
+            <div className="rounded-md border border-line-subtle bg-field px-2.5 py-2 text-xs text-ink-secondary">
                 {coverageReady
                     ? `${state.coverage.mapped}/${state.coverage.documented} PRD flows mapped${state.coverage.missing.length ? ` · missing ${state.coverage.missing.join(', ')}` : ''}`
                     : 'Coverage is checked at protocol start.'}
             </div>
 
             <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={running} onClick={() => { void start('ui'); }} className="min-h-11 rounded-md bg-sky-500/20 px-3 text-xs font-medium text-sky-100 hover:bg-sky-500/30 disabled:cursor-not-allowed disabled:opacity-35">
+                <button type="button" disabled={running} onClick={() => { void start('ui'); }} className="min-h-11 rounded-md bg-selected-soft px-3 text-xs font-medium text-selected hover:bg-selected-soft disabled:cursor-not-allowed disabled:opacity-35">
                     Run UI protocol
                 </button>
-                <button type="button" disabled={running} onClick={() => { void start('full'); }} className="min-h-11 rounded-md bg-[#e94560] px-3 text-xs font-medium text-white hover:bg-[#d13354] disabled:cursor-not-allowed disabled:opacity-35">
+                <button type="button" disabled={running} onClick={() => { void start('full'); }} className="min-h-11 rounded-md bg-accent px-3 text-xs font-medium text-ink-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-35">
                     Run full protocol
                 </button>
                 {running ? (
-                    <button type="button" onClick={() => { void stop(); }} className="min-h-11 rounded-md border border-amber-300/25 px-3 text-xs text-amber-100 hover:bg-amber-400/10">
+                    <button type="button" onClick={() => { void stop(); }} className="min-h-11 rounded-md border border-warning/35 px-3 text-xs text-warning hover:bg-warning-soft">
                         Stop
                     </button>
                 ) : null}
                 {state.reportPath ? (
-                    <a href="/__fotos-tests/report" target="_blank" rel="noreferrer" className="flex min-h-11 items-center rounded-md px-3 text-xs text-white/65 hover:bg-white/8 hover:text-white">
+                    <a href="/__fotos-tests/report" target="_blank" rel="noreferrer" className="flex min-h-11 items-center rounded-md px-3 text-xs text-ink-secondary hover:bg-hover hover:text-ink">
                         Open report
                     </a>
                 ) : null}
@@ -139,24 +139,24 @@ export function FotosTestRunnerPanel() {
             {state.steps.length > 0 ? (
                 <ol className="space-y-1.5">
                     {state.steps.map(step => (
-                        <li key={step.id} className="rounded-md border border-white/8 bg-black/15 px-2.5 py-2 text-xs">
+                        <li key={step.id} className="rounded-md border border-line-subtle bg-subtle px-2.5 py-2 text-xs">
                             <div className="flex items-start gap-2">
                                 <span className={`w-14 shrink-0 uppercase ${statusClass(step.status)}`}>{step.status}</span>
-                                <span className="min-w-0 flex-1 text-white/72">{step.title}</span>
-                                {step.durationMs !== null ? <span className="shrink-0 tabular-nums text-white/45">{(step.durationMs / 1000).toFixed(1)}s</span> : null}
+                                <span className="min-w-0 flex-1 text-ink">{step.title}</span>
+                                {step.durationMs !== null ? <span className="shrink-0 tabular-nums text-ink-muted">{(step.durationMs / 1000).toFixed(1)}s</span> : null}
                             </div>
-                            {step.summary ? <div className="mt-1 pl-16 text-white/50">{step.summary}</div> : null}
+                            {step.summary ? <div className="mt-1 pl-16 text-ink-muted">{step.summary}</div> : null}
                         </li>
                     ))}
                 </ol>
             ) : null}
 
-            {requestError || state.error ? <div role="alert" className="rounded-md border border-red-400/20 bg-red-500/10 px-2.5 py-2 text-xs text-red-200">{requestError ?? state.error}</div> : null}
+            {requestError || state.error ? <div role="alert" className="rounded-md border border-danger-border bg-danger-soft px-2.5 py-2 text-xs text-danger">{requestError ?? state.error}</div> : null}
 
             {recentLogs ? (
                 <details>
-                    <summary className="min-h-11 cursor-pointer py-3 text-xs text-white/60">Protocol log</summary>
-                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-black/40 p-2 text-[11px] leading-relaxed text-white/55">{recentLogs}</pre>
+                    <summary className="min-h-11 cursor-pointer py-3 text-xs text-ink-secondary">Protocol log</summary>
+                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-field p-2 text-[11px] leading-relaxed text-ink-muted">{recentLogs}</pre>
                 </details>
             ) : null}
         </section>

@@ -80,7 +80,7 @@ export function RenameModal({
 
     return (
         <div
-            className="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim p-4 backdrop-blur-sm"
             onClick={onCancel}
             role="presentation"
         >
@@ -89,11 +89,11 @@ export function RenameModal({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
-                className="w-full max-w-sm rounded-xl border border-white/10 bg-[var(--surface-2,#1a1a1a)] p-5 shadow-2xl"
+                className="w-full max-w-sm rounded-xl border border-line bg-card p-5 shadow-float"
                 onClick={event => event.stopPropagation()}
                 onKeyDown={handleKeyDown}
             >
-                <h2 id={titleId} className="text-sm font-medium text-[var(--fg,#eee)]">
+                <h2 id={titleId} className="font-display text-base font-semibold text-ink">
                     {title}
                 </h2>
                 <form
@@ -104,7 +104,7 @@ export function RenameModal({
                     }}
                 >
                     <div className="space-y-1.5">
-                        <label htmlFor={inputId} className="block text-xs text-white/65">
+                        <label htmlFor={inputId} className="block text-xs text-ink-secondary">
                             {label}
                         </label>
                         <input
@@ -112,21 +112,21 @@ export function RenameModal({
                             id={inputId}
                             value={value}
                             onChange={event => setValue(event.target.value)}
-                            className="min-h-11 w-full rounded-md border border-white/15 bg-black/25 px-3 py-2 text-sm text-white placeholder:text-white/55 focus:border-[var(--accent-primary,#e94560)]"
+                            className="min-h-11 w-full rounded-md border border-line bg-field px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-accent"
                         />
                     </div>
                     <div className="flex justify-end gap-2">
                         <button
                             type="button"
                             onClick={onCancel}
-                            className="min-h-11 rounded-md border border-white/10 bg-white/5 px-4 py-2 text-xs text-white/65 transition-colors hover:bg-white/10 hover:text-white/85"
+                            className="min-h-11 rounded-md border border-line bg-subtle px-4 py-2 text-xs text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
                             disabled={!trimmedValue}
-                            className="min-h-11 rounded-md bg-[var(--accent-primary,#e94560)] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-primary-hover,#d13354)] disabled:cursor-not-allowed disabled:opacity-40"
+                            className="min-h-11 rounded-md bg-accent px-4 py-2 text-xs font-medium text-ink-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
                         >
                             {submitLabel}
                         </button>

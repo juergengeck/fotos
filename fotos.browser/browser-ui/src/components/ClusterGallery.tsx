@@ -94,11 +94,11 @@ export function ClusterGallery({
 
     if (clusters.length === 0) {
         return (
-            <div className="h-full flex items-center justify-center text-white/55 view-enter">
+            <div className="h-full flex items-center justify-center text-ink-muted view-enter">
                 <div className="text-center max-w-xs space-y-3">
                     <div className="text-4xl opacity-40">👤</div>
-                    <p className="text-base font-medium text-white/50">No face clusters yet</p>
-                    <p className="text-sm text-white/55 leading-relaxed">
+                    <p className="font-display text-base font-semibold text-ink">No face clusters yet</p>
+                    <p className="text-sm text-ink-muted leading-relaxed">
                         Enable face analytics in Settings and scan your gallery to discover people in your photos.
                     </p>
                 </div>
@@ -239,10 +239,10 @@ export function ClusterCard({
         <div
             className={`group relative flex flex-col gap-3 rounded-2xl border p-4 text-left transition-colors ${
                 selected
-                    ? 'border-sky-400 bg-sky-950/55 ring-2 ring-sky-500/70'
+                    ? 'border-selected bg-selected-soft ring-2 ring-selected/70'
                     : active
-                        ? 'border-[#e94560]/70 bg-[#1f1015]'
-                        : 'border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.05]'
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-line bg-card hover:border-line-strong hover:bg-hover'
             }`}
         >
             {onToggleSelect && (
@@ -259,8 +259,8 @@ export function ClusterCard({
                 >
                     <span className={`flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold backdrop-blur-sm ${
                         selected
-                            ? 'border-sky-200/80 bg-sky-600 text-white'
-                            : 'border-white/30 bg-black/45 text-white/60 hover:border-white/60'
+                            ? 'border-selected bg-selected-strong text-white'
+                            : 'border-line-strong bg-elevated/90 text-ink-muted hover:border-ink'
                     }`} aria-hidden="true">
                         {selected ? '✓' : ''}
                     </span>
@@ -271,10 +271,10 @@ export function ClusterCard({
                     <img
                         src={avatarUrl}
                         alt={cluster.label}
-                        className="h-16 w-16 rounded-full object-cover border border-white/10"
+                        className="h-16 w-16 rounded-full object-cover border border-line"
                     />
                 ) : (
-                    <div className="h-16 w-16 rounded-full bg-white/10 border border-white/10 flex items-center justify-center text-white/55 text-xs uppercase tracking-[0.2em]">
+                    <div className="h-16 w-16 rounded-full bg-subtle border border-line flex items-center justify-center text-ink-muted text-xs uppercase tracking-[0.2em]">
                         AI
                     </div>
                 )}
@@ -285,13 +285,13 @@ export function ClusterCard({
                             fallback={cluster.label}
                             placeholder="Name this cluster"
                             onSubmit={name => onRename(name)}
-                            labelClassName="truncate text-sm font-medium text-white/85"
-                            inputClassName="min-w-0 flex-1 rounded-md border border-[#e94560]/35 bg-[#1a1115] px-2 py-1.5 text-sm text-white placeholder:text-white/55 focus:border-[#ff9db0]/60 focus:outline-none"
+                            labelClassName="truncate text-sm font-medium text-ink"
+                            inputClassName="min-w-0 flex-1 rounded-md border border-accent-border bg-field px-2 py-1.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                         />
                     ) : (
-                        <div className="text-sm font-medium text-white/85 truncate">{cluster.label}</div>
+                        <div className="text-sm font-medium text-ink truncate">{cluster.label}</div>
                     )}
-                    <div className="text-xs text-white/55">
+                    <div className="text-xs text-ink-muted">
                         {cluster.memberClusterIds.length > 1
                             ? `Person · ${cluster.memberClusterIds.length} clusters`
                             : cluster.personName
@@ -300,7 +300,7 @@ export function ClusterCard({
                     </div>
                 </div>
             </div>
-            <div className="flex items-center gap-3 text-xs text-white/55">
+            <div className="flex items-center gap-3 text-xs text-ink-muted">
                 <span>{cluster.faceCount} faces</span>
                 <span>{cluster.photoCount} photos</span>
             </div>
@@ -316,7 +316,7 @@ export function ClusterCard({
                     event.stopPropagation();
                     onContextMenu?.(event);
                 }}
-                className="min-h-11 rounded-md border border-white/10 bg-white/[0.035] px-3 py-2 text-left text-xs uppercase tracking-[0.16em] text-white/55 transition-colors hover:bg-white/[0.07] hover:text-white/80"
+                className="min-h-11 rounded-md border border-line-subtle bg-subtle px-3 py-2 text-left text-xs uppercase tracking-[0.16em] text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
             >
                 {selectionActive ? (selected ? 'Deselect person' : 'Select person') : 'Open person photos'}
             </button>

@@ -436,14 +436,14 @@ export function ShareWithField({
 
     return (
         <div className="space-y-2">
-            <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-md border border-white/10 bg-black/20 px-2 py-2">
+            <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-md border border-line bg-field px-2 py-2">
                 {value.length === 0 ? (
-                    <span className="text-xs text-white/55">{emptyLabel}</span>
+                    <span className="text-xs text-ink-muted">{emptyLabel}</span>
                 ) : (
                     value.map(personId => (
                         <span
                             key={personId}
-                            className="inline-flex min-h-9 items-center gap-1 rounded-full border border-[#e94560]/25 bg-[#e94560]/10 pl-3 text-xs text-[#ffb5c3]"
+                            className="inline-flex min-h-9 items-center gap-1 rounded-full border border-accent-border bg-accent-soft pl-3 text-xs text-accent"
                         >
                             <span>{resolveSelectedPeerLabel(personId)}</span>
                             <button
@@ -452,7 +452,7 @@ export function ShareWithField({
                                 onClick={() => {
                                     void applyChange(value.filter(entry => entry !== personId));
                                 }}
-                                className="flex h-9 w-9 items-center justify-center rounded-full text-[#ffb5c3]/75 transition-colors hover:bg-white/10 hover:text-white"
+                                className="flex h-9 w-9 items-center justify-center rounded-full text-accent/80 transition-colors hover:bg-hover hover:text-ink"
                                 aria-label={`Remove ${personId}`}
                             >
                                 <X className="h-3 w-3" />
@@ -462,29 +462,29 @@ export function ShareWithField({
                 )}
             </div>
 
-            <label className="flex min-h-11 items-center gap-2 rounded-md border border-white/10 bg-white/5 px-3 focus-within:border-[#ff9db0]/60">
-                <Search className="h-4 w-4 text-white/55" />
-                <input type="search" value={contactQuery} onChange={event => setContactQuery(event.target.value)} placeholder="Search trusted contacts" className="min-w-0 flex-1 bg-transparent py-2 text-sm text-white outline-none placeholder:text-white/55" />
+            <label className="flex min-h-11 items-center gap-2 rounded-md border border-line bg-field px-3 focus-within:border-accent">
+                <Search className="h-4 w-4 text-ink-muted" />
+                <input type="search" value={contactQuery} onChange={event => setContactQuery(event.target.value)} placeholder="Search trusted contacts" className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none placeholder:text-ink-muted" />
             </label>
 
             <div className="max-h-72 space-y-1 overflow-y-auto" aria-label="Trusted contacts">
                 {suggestedPeers.map(peer => (
-                    <button key={peer.personId} type="button" disabled={saving} onClick={() => { void applyChange([...value, peer.personId]); }} className="flex min-h-11 w-full items-center gap-3 rounded-md border border-white/8 bg-white/[0.035] px-3 text-left hover:bg-white/8 disabled:opacity-40">
-                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${peer.online ? 'bg-emerald-400' : 'bg-white/25'}`} aria-hidden="true" />
-                        <span className="min-w-0 flex-1"><span className="block truncate text-sm text-white/85">{peer.displayName ?? peer.glueIdentity ?? `${peer.personId.slice(0, 12)}…`}</span><span className="block truncate text-xs text-white/50">{peer.hasVerifiedIdentity ? 'Verified identity' : 'Identity not verified'} · {peer.online ? 'Online' : 'Offline'}</span></span>
-                        <UserPlus className="h-4 w-4 text-white/50" />
+                    <button key={peer.personId} type="button" disabled={saving} onClick={() => { void applyChange([...value, peer.personId]); }} className="flex min-h-11 w-full items-center gap-3 rounded-md border border-line-subtle bg-subtle px-3 text-left hover:bg-hover disabled:opacity-40">
+                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${peer.online ? 'bg-success' : 'bg-line-strong'}`} aria-hidden="true" />
+                        <span className="min-w-0 flex-1"><span className="block truncate text-sm text-ink">{peer.displayName ?? peer.glueIdentity ?? `${peer.personId.slice(0, 12)}…`}</span><span className="block truncate text-xs text-ink-muted">{peer.hasVerifiedIdentity ? 'Verified identity' : 'Identity not verified'} · {peer.online ? 'Online' : 'Offline'}</span></span>
+                        <UserPlus className="h-4 w-4 text-ink-muted" />
                     </button>
                 ))}
-                {suggestedPeers.length === 0 ? <p className="rounded-md border border-dashed border-white/10 p-3 text-xs text-white/50">{contactQuery ? 'No trusted contacts match this search.' : 'No trusted contacts available.'}</p> : null}
+                {suggestedPeers.length === 0 ? <p className="rounded-md border border-dashed border-line p-3 text-xs text-ink-muted">{contactQuery ? 'No trusted contacts match this search.' : 'No trusted contacts available.'}</p> : null}
             </div>
 
-            <details className="rounded-md border border-white/8 bg-black/15">
-                <summary className="flex min-h-11 cursor-pointer items-center px-3 text-xs text-white/65 hover:text-white">Invite by identity or ID</summary>
-                <div className="flex gap-2 border-t border-white/8 p-2">
-                    <input type="text" value={draft} disabled={saving} placeholder={placeholder} onChange={event => { setDraft(event.target.value); setErrorMessage(null); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void commitDraft(); } }} className="min-h-11 min-w-0 flex-1 rounded-md border border-white/10 bg-white/5 px-3 text-sm text-white outline-none placeholder:text-white/55 focus:border-[#ff9db0]/60" />
-                    <button type="button" disabled={saving || !normalizeToken(draft)} onClick={() => { void commitDraft(); }} className="min-h-11 rounded-md bg-[#e94560] px-4 text-xs font-medium text-white disabled:opacity-35">{saving ? 'Looking up…' : 'Add'}</button>
+            <details className="rounded-md border border-line-subtle bg-subtle">
+                <summary className="flex min-h-11 cursor-pointer items-center px-3 text-xs text-ink-secondary hover:text-ink">Invite by identity or ID</summary>
+                <div className="flex gap-2 border-t border-line-subtle p-2">
+                    <input type="text" value={draft} disabled={saving} placeholder={placeholder} onChange={event => { setDraft(event.target.value); setErrorMessage(null); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void commitDraft(); } }} className="min-h-11 min-w-0 flex-1 rounded-md border border-line bg-field px-3 text-sm text-ink outline-none placeholder:text-ink-muted focus:border-accent" />
+                    <button type="button" disabled={saving || !normalizeToken(draft)} onClick={() => { void commitDraft(); }} className="min-h-11 rounded-md bg-accent px-4 text-xs font-medium text-ink-on-accent hover:bg-accent-hover disabled:opacity-35">{saving ? 'Looking up…' : 'Add'}</button>
                 </div>
-                {errorMessage ? <div role="status" className={`px-3 pb-3 text-xs ${errorMessage.startsWith('Looking up') ? 'text-white/60' : 'text-[#ff9db0]'}`}>{errorMessage}</div> : null}
+                {errorMessage ? <div role="status" className={`px-3 pb-3 text-xs ${errorMessage.startsWith('Looking up') ? 'text-ink-muted' : 'text-danger'}`}>{errorMessage}</div> : null}
             </details>
         </div>
     );

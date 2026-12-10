@@ -24,7 +24,7 @@ export function ReceiveInvitation({active = true, pairing, onOpenGalleryInvitati
 
     return <div className="space-y-2">
         <button type="button" disabled={!active || busy} aria-pressed={scanning}
-            className="flex w-full items-center justify-center gap-2 rounded-md border border-white/15 px-2.5 py-2 text-xs text-white/80 hover:bg-white/5 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-md border border-line bg-subtle px-2.5 py-2 text-xs text-ink hover:bg-hover disabled:opacity-50"
             onClick={() => {setError(''); setNotice(''); setScanning(value => !value);}}>
             <QrCode className="h-4 w-4" aria-hidden="true" />
             {scanning ? 'Stop scanning' : 'Scan invitation QR code'}
@@ -51,18 +51,18 @@ export function ReceiveInvitation({active = true, pairing, onOpenGalleryInvitati
                 setError(cause instanceof Error ? cause.message : 'Could not accept this invitation.');
             } finally {setBusy(false);}
         }}>
-            <label className="block space-y-1 text-xs text-white/65">
+            <label className="block space-y-1 text-xs text-ink-secondary">
                 <span>Invitation link</span>
                 <input value={invitation} disabled={busy} onChange={event => {setInvitation(event.target.value); setError(''); setNotice('');}}
                     placeholder="Scan a QR code or paste a link"
-                    className="w-full rounded-md border border-white/10 bg-white/5 px-2.5 py-2 text-xs text-white/80" />
+                    className="w-full rounded-md border border-line bg-field px-2.5 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-accent" />
             </label>
             <button type="submit" disabled={busy || !invitation.trim()}
-                className="w-full rounded-md border border-white/15 px-2.5 py-2 text-xs text-white/80 hover:bg-white/5 disabled:opacity-50">
+                className="w-full rounded-md border border-line bg-subtle px-2.5 py-2 text-xs text-ink hover:bg-hover disabled:opacity-50">
                 {busy ? 'Connecting…' : galleryInvite ? 'Open gallery invitation' : 'Accept invitation'}
             </button>
         </form>
-        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
-        {notice && <p role="status" className="text-xs text-emerald-200">{notice}</p>}
+        {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+        {notice && <p role="status" className="text-xs text-success">{notice}</p>}
     </div>;
 }

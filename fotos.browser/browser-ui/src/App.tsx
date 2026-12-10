@@ -3690,7 +3690,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
             const progressDisplay = resolveProgressDisplay(progress);
             const progressDetail = progress.statusLabel ?? progress.fileName;
             return (
-                <div className="h-screen flex flex-col items-center justify-center bg-[#111] text-white/70 view-enter">
+                <div className="h-screen flex flex-col items-center justify-center bg-canvas text-ink-secondary view-enter">
                     <div style={{ width: 'min(480px, 80vw)', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                         <div
                             role="progressbar"
@@ -3698,22 +3698,21 @@ export function App({ fotosModel: initialModel }: AppProps) {
                             aria-valuemin={progressDisplay.measured ? 0 : undefined}
                             aria-valuemax={progressDisplay.measured ? 100 : undefined}
                             aria-valuenow={progressDisplay.percent ?? undefined}
-                            style={{ width: '100%', height: 6, borderRadius: 3, background: '#333', overflow: 'hidden' }}
+                            className="w-full h-1.5 rounded-full bg-subtle overflow-hidden"
                         >
                             <div
-                                className={progressDisplay.measured ? '' : 'fotos-progress-indeterminate'}
+                                className={`${progressDisplay.measured ? '' : 'fotos-progress-indeterminate'} h-full rounded-full bg-accent`}
                                 style={{
-                                    height: '100%', borderRadius: 3, background: '#e94560',
                                     width: progressDisplay.measured ? `${progressDisplay.percent}%` : '35%',
                                     transition: progressDisplay.measured ? 'width 0.3s ease' : undefined,
                                 }}
                             />
                         </div>
-                        <p role="status" aria-live="polite" style={{ fontSize: '0.85rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <p role="status" aria-live="polite" className="text-sm text-ink truncate">
                             {progressDisplay.label}{progressDisplay.countLabel ? ` ${progressDisplay.countLabel}` : ''}
                         </p>
                         {progressDetail && (
-                            <p aria-hidden="true" className="truncate text-xs text-white/55">{progressDetail}</p>
+                            <p aria-hidden="true" className="truncate text-xs text-ink-muted">{progressDetail}</p>
                         )}
                     </div>
                 </div>
@@ -3723,17 +3722,17 @@ export function App({ fotosModel: initialModel }: AppProps) {
         // Incoming share accepted — wait for CHUM to download remote media.
         if (!gallery.folder.isOpen && waitingForIncomingShareContent) {
             return (
-                <div className="h-screen flex flex-col bg-[#111] view-enter">
+                <div className="h-screen flex flex-col bg-canvas view-enter">
                     <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-5 p-6 text-center">
-                        <img src="/app/cam.svg" className="h-40 w-40 invert opacity-15" style={{ objectFit: 'contain' }} />
+                        <img src="/app/cam.svg" alt="" className="h-32 w-32 opacity-20" style={{ objectFit: 'contain' }} />
                         <div className="space-y-2">
-                            <div className="text-lg font-medium text-white/82">Downloading shared gallery</div>
-                            <p className="max-w-md text-sm leading-relaxed text-white/55">
+                            <div className="font-display text-xl font-semibold text-ink">Downloading shared gallery</div>
+                            <p className="max-w-md text-sm leading-relaxed text-ink-muted">
                                 Photos will appear here as soon as they arrive. No local upload or folder selection is needed.
                             </p>
                         </div>
-                        <div className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-white/8">
-                            <div className="fotos-progress-indeterminate h-full w-[35%] rounded-full bg-[#e94560]" />
+                        <div className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-subtle">
+                            <div className="fotos-progress-indeterminate h-full w-[35%] rounded-full bg-accent" />
                         </div>
                     </div>
                     <Impressum />
@@ -3750,11 +3749,15 @@ export function App({ fotosModel: initialModel }: AppProps) {
                     actionLabel={primaryIntakeActionLabel}
                     summary={primaryIntakeSummary}
                     pendingImportCount={pendingImportCount}
+                    skin={settings.display.skin}
+                    colorMode={settings.display.colorMode}
+                    onSkinChange={skin => updateDisplay({ skin })}
+                    onColorModeChange={colorMode => updateDisplay({ colorMode })}
                 >
                     {import.meta.env.DEV && (!showHeadlessConnect ? (
                         <button
                             onClick={() => setShowHeadlessConnect(true)}
-                            className="min-h-11 rounded-lg px-4 text-xs text-white/55 hover:bg-white/5 hover:text-white/80"
+                            className="min-h-11 rounded-lg px-4 text-xs text-ink-muted hover:bg-hover hover:text-ink"
                         >
                             Advanced: connect to server
                         </button>
@@ -3770,7 +3773,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                     }
                                 }}
                                 placeholder="http://192.168.1.100:3000"
-                                className="flex-1 px-3 py-2 rounded-lg border border-white/15 bg-black/30 text-white text-sm placeholder:text-white/55 focus:outline-none focus:border-white/30"
+                                className="flex-1 px-3 py-2 rounded-lg border border-line bg-field text-ink text-sm placeholder:text-ink-muted focus:outline-none focus:border-accent"
                                 autoFocus
                             />
                             <button
@@ -3780,7 +3783,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                     }
                                 }}
                                 disabled={!headlessInput.trim()}
-                                className="px-4 py-2 rounded-lg bg-white/10 text-white/70 text-sm font-medium hover:bg-white/15 hover:text-white/90 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                                className="px-4 py-2 rounded-lg bg-subtle text-ink text-sm font-medium hover:bg-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                             >
                                 Connect
                             </button>
@@ -3788,7 +3791,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                     ))}
                     <div className="flex flex-col items-center gap-2">
                         <GlueAccountSignIn label="Sign in with glue.one" />
-                        <p className="max-w-md text-xs text-white/55">
+                        <p className="max-w-md text-xs text-ink-muted">
                             Sign in to your account before adding photos. No library is required.
                         </p>
                     </div>
@@ -3798,7 +3801,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
 
         return (
             <>
-                <div className={`flex h-screen flex-col ${showFullscreenGallery ? 'fixed inset-0 z-40 bg-black' : ''}`}>
+                <div className={`flex h-screen flex-col ${showFullscreenGallery ? 'fixed inset-0 z-40 bg-media-stage' : 'bg-canvas text-ink'}`}>
                     {/* Portrait mobile: sheet over the grid. Landscape mobile and
                         desktop place the current task panel beside the main pane. */}
                     <div className={`flex min-h-0 flex-1 ${mobile ? 'flex-col landscape:flex-row' : ''}`}>
@@ -3872,7 +3875,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                                     <button
                                                         type="button"
                                                         onClick={() => updateAnalysis({semanticSearchEnabled: true})}
-                                                        className="min-h-11 rounded-md border border-white/15 bg-white/8 px-3 text-xs text-white/75 hover:bg-white/12 hover:text-white"
+                                                        className="min-h-11 rounded-md border border-line bg-subtle px-3 text-xs text-ink hover:bg-hover"
                                                     >
                                                         Search by meaning
                                                     </button>
@@ -3898,13 +3901,13 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                     topInset={visiblePhotos.length > 0 ? 56 : 0}
                                 />
                                 {showOnboarding && !showFullscreenGallery && (
-                                    <div className="absolute right-12 top-1/2 -translate-y-1/2 z-50 bg-[#e94560] text-white p-3 rounded-lg shadow-xl max-w-[200px] animate-[viewFadeIn_300ms_ease]">
+                                    <div className="absolute right-12 top-1/2 -translate-y-1/2 z-50 bg-accent text-ink-on-accent p-3 rounded-lg shadow-float max-w-[200px] animate-[viewFadeIn_300ms_ease]">
                                         <div className="flex items-start justify-between gap-2">
                                             <div>
                                                 <p className="font-semibold text-xs mb-0.5">📅 Timeline Scrubber</p>
-                                                <p className="text-xs text-white/95 leading-tight">Hold the arrow to scrub, or drag the date marker to jump through your library.</p>
+                                                <p className="text-xs opacity-90 leading-tight">Hold the arrow to scrub, or drag the date marker to jump through your library.</p>
                                             </div>
-                                            <button type="button" onClick={handleDismissOnboarding} className="text-white/60 hover:text-white text-xs font-bold shrink-0">✕</button>
+                                            <button type="button" onClick={handleDismissOnboarding} className="opacity-70 hover:opacity-100 text-xs font-bold shrink-0">✕</button>
                                         </div>
                                     </div>
                                 )}
@@ -3941,7 +3944,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                             <button
                                 type="button"
                                 onClick={() => setSidebarVisible(true)}
-                                className="absolute right-0 top-3 z-30 flex h-11 w-9 items-center justify-center rounded-l-lg border border-r-0 border-white/12 bg-[#0d0d0d]/90 text-white/60 shadow-lg backdrop-blur-sm hover:bg-[#1a1a1a] hover:text-white"
+                                className="absolute right-0 top-3 z-30 flex h-11 w-9 items-center justify-center rounded-l-lg border border-r-0 border-line bg-panel/95 text-ink-muted shadow-float backdrop-blur-sm hover:bg-hover hover:text-ink"
                                 aria-label="Open control pane"
                                 title="Open control pane"
                             >
@@ -4082,12 +4085,12 @@ export function App({ fotosModel: initialModel }: AppProps) {
         <>
             {appContent}
             {(nativeOwnedLibraryError || gallery.folder.error) && (
-                <div role="alert" className="fixed bottom-4 left-4 right-4 z-[80] mx-auto max-w-2xl rounded-lg border border-[#e94560]/35 bg-[#38151b] p-4 text-sm text-white shadow-xl">
+                <div role="alert" className="fixed bottom-4 left-4 right-4 z-[80] mx-auto max-w-2xl rounded-lg border border-danger-border bg-card p-4 text-sm text-danger-fg shadow-float">
                     {nativeOwnedLibraryError || gallery.folder.error}
                 </div>
             )}
             {incomingShareError && incomingShareStatus === 'connected' ? (
-                <div role="alert" className="fixed left-4 top-4 z-50 max-w-md rounded-lg bg-[#38151b] p-4 text-sm text-white">{incomingShareError}</div>
+                <div role="alert" className="fixed left-4 top-4 z-50 max-w-md rounded-lg border border-danger-border bg-card p-4 text-sm text-danger-fg shadow-float">{incomingShareError}</div>
             ) : null}
             {undoState ? (
                 <UndoToast
@@ -4104,7 +4107,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                 />
             ) : null}
             {incomingShareInvite && incomingShareStatus !== 'connected' && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="presentation">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4 backdrop-blur-sm" role="presentation">
                     <div
                         ref={incomingShareDialogRef}
                         role="dialog"
@@ -4112,16 +4115,16 @@ export function App({ fotosModel: initialModel }: AppProps) {
                         aria-labelledby="incoming-share-title"
                         aria-describedby="incoming-share-description"
                         onKeyDown={handleIncomingShareDialogKeyDown}
-                        className="w-full max-w-md rounded-xl border border-white/10 bg-[#141414] p-4 shadow-2xl"
+                        className="w-full max-w-md rounded-xl border border-line bg-card p-5 shadow-float"
                     >
                         <div className="space-y-1">
-                            <div id="incoming-share-title" className="text-sm font-medium text-white/85">Open shared gallery</div>
-                            <div id="incoming-share-description" className="text-xs leading-relaxed text-white/55">
+                            <div id="incoming-share-title" className="font-display text-base font-semibold text-ink">Open shared gallery</div>
+                            <div id="incoming-share-description" className="text-xs leading-relaxed text-ink-muted">
                                 {incomingShareInvite.galleryName ?? 'Shared gallery'} from {incomingShareInvite.senderPersonId.slice(0, 12)}
                             </div>
                         </div>
                         <div className="mt-4 space-y-3">
-                            <div className="rounded-md border border-white/10 bg-black/25 px-3 py-2 text-xs leading-relaxed text-white/55">
+                            <div className="rounded-md border border-line-subtle bg-subtle px-3 py-2 text-xs leading-relaxed text-ink-secondary">
                                 {incomingShareCanPair
                                     ? (incomingShareUsesAppStorage
                                         ? 'Enter the PIN sent separately. Shared previews are stored in Fotos on this device.'
@@ -4129,7 +4132,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                     : 'This device needs a private sharing identity first. Continue to prepare it (one reload), then enter the PIN sent separately.'}
                             </div>
                             {incomingShareCanPair && (
-                            <label className="block text-xs font-medium text-white/70">
+                            <label className="block text-xs font-medium text-ink-secondary">
                                 Invitation PIN
                                 <input
                                     ref={incomingSharePinRef}
@@ -4141,13 +4144,13 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                     value={incomingSharePin}
                                     disabled={incomingShareBusy}
                                     onChange={event => setIncomingSharePin(event.target.value.replace(/\D/g, '').slice(0, 4))}
-                                    className="mt-1.5 min-h-11 w-full rounded-md border border-white/12 bg-black/35 px-3 font-mono text-base tracking-[0.3em] text-white outline-none focus:border-[#ff9db0]/70"
+                                    className="mt-1.5 min-h-11 w-full rounded-md border border-line bg-field px-3 font-mono text-base tracking-[0.3em] text-ink outline-none focus:border-accent"
                                     aria-describedby={incomingShareError ? 'incoming-share-error' : undefined}
                                 />
                             </label>
                             )}
                             {incomingShareError && (
-                                <div id="incoming-share-error" role="alert" className="rounded-md border border-[#e94560]/25 bg-[#e94560]/10 px-2.5 py-2 text-xs text-[#ffb5c3]">
+                                <div id="incoming-share-error" role="alert" className="rounded-md border border-danger-border bg-danger-soft px-2.5 py-2 text-xs text-danger-fg">
                                     {incomingShareError}
                                 </div>
                             )}
@@ -4159,18 +4162,18 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                 }}
                                 className={`min-h-11 w-full rounded-md px-3 py-2 text-xs font-medium transition-colors ${
                                     incomingShareBusy
-                                        ? 'bg-white/5 text-white/55 cursor-wait'
-                                        : 'bg-[#e94560] text-white hover:bg-[#d13354]'
+                                        ? 'bg-subtle text-ink-muted cursor-wait'
+                                        : 'bg-accent text-ink-on-accent hover:bg-accent-hover'
                                 }`}
                             >
                                 {incomingShareBusy ? 'Opening gallery...' : incomingShareUsesAppStorage ? 'Open gallery' : 'Choose folder and open'}
                             </button>
                             {incomingShareStatusLabel && (
                                 <div className="space-y-1.5" role="status" aria-live="polite">
-                                    <div className="h-1.5 overflow-hidden rounded-full bg-white/8">
-                                        <div className="fotos-progress-indeterminate h-full w-[35%] rounded-full bg-[#e94560]" />
+                                    <div className="h-1.5 overflow-hidden rounded-full bg-subtle">
+                                        <div className="fotos-progress-indeterminate h-full w-[35%] rounded-full bg-accent" />
                                     </div>
-                                    <div className="text-center text-xs text-white/55">
+                                    <div className="text-center text-xs text-ink-muted">
                                         {incomingShareStatusLabel}
                                     </div>
                                 </div>
@@ -4179,7 +4182,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                 type="button"
                                 onClick={dismissIncomingShareInvite}
                                 disabled={incomingShareBusy}
-                                className="min-h-11 w-full rounded-md px-3 py-2 text-xs text-white/55 transition-colors hover:text-white/75 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="min-h-11 w-full rounded-md px-3 py-2 text-xs text-ink-muted transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 Cancel
                             </button>
@@ -4188,13 +4191,13 @@ export function App({ fotosModel: initialModel }: AppProps) {
                 </div>
             )}
             {incomingShareInvite && incomingShareStatus === 'connected' && (
-                <div className={`fixed ${selectedPhotoHashes.length + selectedClusterIds.length > 0 ? 'bottom-40' : 'bottom-4'} left-1/2 z-40 w-[min(92vw,520px)] -translate-x-1/2 rounded-xl border border-white/10 bg-[#141414]/95 p-3 shadow-2xl backdrop-blur`}>
+                <div className={`fixed ${selectedPhotoHashes.length + selectedClusterIds.length > 0 ? 'bottom-40' : 'bottom-4'} left-1/2 z-40 w-[min(92vw,520px)] -translate-x-1/2 rounded-xl border border-line bg-elevated/95 p-3 shadow-float backdrop-blur`}>
                     <div className="flex flex-col gap-3">
                         <div className="min-w-0 flex-1">
-                            <div className="text-xs font-medium text-white/80" role="status" aria-live="polite">{incomingShareProgressTitle}</div>
-                            <div className="text-xs text-white/55">{incomingShareProgressLabel}</div>
+                            <div className="text-xs font-medium text-ink" role="status" aria-live="polite">{incomingShareProgressTitle}</div>
+                            <div className="text-xs text-ink-muted">{incomingShareProgressLabel}</div>
                             <div
-                                className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/8"
+                                className="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"
                                 role="progressbar"
                                 aria-label="Incoming shared photos"
                                 aria-valuemin={incomingShareProgressPercent === null ? undefined : 0}
@@ -4202,7 +4205,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                 aria-valuenow={incomingShareProgressPercent ?? undefined}
                             >
                                 <div
-                                    className={`${incomingShareProgressPercent === null ? 'fotos-progress-indeterminate w-[35%]' : ''} h-full rounded-full bg-[#e94560] transition-all`}
+                                    className={`${incomingShareProgressPercent === null ? 'fotos-progress-indeterminate w-[35%]' : ''} h-full rounded-full bg-accent transition-all`}
                                     style={incomingShareProgressPercent === null
                                         ? undefined
                                         : {width: `${incomingShareProgressPercent}%`}}
@@ -4213,7 +4216,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                             <button
                                 type="button"
                                 onClick={dismissIncomingShareInvite}
-                                className="rounded-md border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-white/55 transition-colors hover:bg-white/10 hover:text-white/75"
+                                className="rounded-md border border-line bg-subtle px-2.5 py-1.5 text-xs text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
                             >
                                 {incomingGalleryProgress.phase === 'ready' ? 'Done' : 'Later'}
                             </button>
@@ -4223,7 +4226,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                     dismissIncomingShareInvite();
                                     openSidebarTab('settings');
                                 }}
-                                className="rounded-md bg-[#e94560] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#d13354]"
+                                className="rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium text-ink-on-accent transition-colors hover:bg-accent-hover"
                             >
                                 Use my ID
                             </button>
@@ -4232,26 +4235,26 @@ export function App({ fotosModel: initialModel }: AppProps) {
                 </div>
             )}
             {mobileAppInvitationUrl && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-                    <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#141414] p-5 text-white shadow-2xl">
-                        <div className="text-xs font-semibold uppercase tracking-wider text-[#e94560]">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4 backdrop-blur-sm">
+                    <div className="w-full max-w-sm rounded-2xl border border-line bg-card p-5 text-ink shadow-float">
+                        <div className="text-xs font-semibold uppercase tracking-wider text-accent">
                             fotos.one pairing
                         </div>
-                        <h2 className="mt-1.5 text-lg font-semibold">Open in the Fotos app</h2>
-                        <p className="mt-2 text-xs leading-relaxed text-white/65">
+                        <h2 className="mt-1.5 font-display text-lg font-semibold text-ink">Open in the Fotos app</h2>
+                        <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
                             Open this invitation in the fotos.one mobile app to pair with your TV and select which photo collections to share.
                         </p>
                         <div className="mt-4 flex flex-col gap-2">
                             <a
                                 href={mobileAppInvitationUrl}
-                                className="inline-flex items-center justify-center rounded-lg bg-[#e94560] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#d13354]"
+                                className="inline-flex items-center justify-center rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-ink-on-accent transition-colors hover:bg-accent-hover"
                             >
                                 Open in fotos.one app
                             </a>
                             <button
                                 type="button"
                                 onClick={() => setMobileAppInvitationUrl(null)}
-                                className="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+                                className="rounded-lg border border-line bg-subtle px-4 py-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
                             >
                                 Continue in browser
                             </button>

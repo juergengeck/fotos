@@ -88,9 +88,9 @@ export function FeedScrollControl({ scrollRef, progress, topInset, scrubbing, on
                 : scroller.scrollTop + (event.key === 'ArrowUp' ? -1 : 1) * scroller.clientHeight * 0.1;
             }
           }}
-          style={{ width: 44, height: 44, flexShrink: 0, borderRadius: '50%', border: '1px solid var(--border)',
-            background: 'var(--bg-secondary)', color: 'var(--fg)', fontSize: 18, cursor: 'pointer', display: 'flex',
-            alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.4)',
+          style={{ width: 44, height: 44, flexShrink: 0, borderRadius: '50%', border: '1px solid var(--border-default)',
+            background: 'var(--surface-elevated)', color: 'var(--ink-primary)', fontSize: 18, cursor: 'pointer', display: 'flex',
+            alignItems: 'center', justifyContent: 'center', boxShadow: 'var(--shadow-float)',
             touchAction: 'none', pointerEvents: 'auto', WebkitTouchCallout: 'none' }}>
           {scrubbing ? '⇕' : '↑'}
         </button>

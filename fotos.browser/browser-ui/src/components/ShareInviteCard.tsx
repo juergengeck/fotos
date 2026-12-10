@@ -52,24 +52,24 @@ export function ShareInviteCard({invite, onRevoke}: ShareInviteCardProps) {
         : null;
 
     return (
-        <section aria-label="Share link result" className="space-y-3 rounded-xl border border-white/12 bg-black/25 p-3">
+        <section aria-label="Share link result" className="space-y-3 rounded-xl border border-line bg-card p-3">
             <div className="grid gap-3 sm:grid-cols-[9rem_1fr]">
-                <div className="flex min-h-36 items-center justify-center rounded-lg bg-white p-2">
+                <div className="flex min-h-36 items-center justify-center rounded-lg border border-line-subtle bg-white p-2">
                     {qrDataUrl ? <img src={qrDataUrl} alt="QR code for this fotos invitation" className="h-32 w-32" /> : <span className="text-xs text-black/55">Preparing QR…</span>}
                 </div>
                 <dl className="grid content-start grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-xs">
-                    {typeof invite.sharedCount === 'number' ? <><dt className="text-white/55">Scope</dt><dd className="text-white/85">Gallery · {invite.sharedCount} photos</dd></> : null}
-                    <dt className="text-white/55">PIN</dt><dd className="font-mono text-lg tracking-[0.3em] text-white" aria-label={`PIN ${invite.pin.split('').join(' ')}`}>{invite.pin}</dd>
-                    <dt className="text-white/55">Expires</dt><dd className="text-white/80">{expiry} · {new Date(invite.payload.expiresAt).toLocaleString()}</dd>
+                    {typeof invite.sharedCount === 'number' ? <><dt className="text-ink-muted">Scope</dt><dd className="text-ink">Gallery · {invite.sharedCount} photos</dd></> : null}
+                    <dt className="text-ink-muted">PIN</dt><dd className="font-mono text-lg tracking-[0.3em] text-ink" aria-label={`PIN ${invite.pin.split('').join(' ')}`}>{invite.pin}</dd>
+                    <dt className="text-ink-muted">Expires</dt><dd className="text-ink-secondary">{expiry} · {new Date(invite.payload.expiresAt).toLocaleString()}</dd>
                 </dl>
             </div>
-            <p className="text-xs leading-relaxed text-white/60">This is a private pairing invitation, not a public album. Send the PIN through a channel the recipient can access.</p>
+            <p className="text-xs leading-relaxed text-ink-muted">This is a private pairing invitation, not a public album. Send the PIN through a channel the recipient can access.</p>
             <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => { void copyLink(); }} className="flex min-h-11 items-center gap-2 rounded-md bg-[#e94560] px-3 text-xs font-medium text-white hover:bg-[#d13354]">
+                <button type="button" onClick={() => { void copyLink(); }} className="flex min-h-11 items-center gap-2 rounded-md bg-accent px-3 text-xs font-medium text-ink-on-accent hover:bg-accent-hover">
                     {copyStatus === 'copied' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}{copyStatus === 'copied' ? 'Copied' : copyStatus === 'error' ? 'Copy failed' : 'Copy link'}
                 </button>
-                {shareLink ? <button type="button" onClick={() => { void shareLink(); }} className="flex min-h-11 items-center gap-2 rounded-md bg-white/10 px-3 text-xs text-white/80 hover:bg-white/15"><Share2 className="h-4 w-4" />Share…</button> : null}
-                <button type="button" onClick={onRevoke} className="flex min-h-11 items-center gap-2 rounded-md px-3 text-xs text-red-200 hover:bg-red-500/12"><Unlink className="h-4 w-4" />Revoke link</button>
+                {shareLink ? <button type="button" onClick={() => { void shareLink(); }} className="flex min-h-11 items-center gap-2 rounded-md bg-subtle px-3 text-xs text-ink hover:bg-hover"><Share2 className="h-4 w-4" />Share…</button> : null}
+                <button type="button" onClick={onRevoke} className="flex min-h-11 items-center gap-2 rounded-md px-3 text-xs text-danger hover:bg-danger-soft"><Unlink className="h-4 w-4" />Revoke link</button>
             </div>
             <span className="sr-only" aria-live="polite">{copyStatus === 'copied' ? 'Invitation link copied' : copyStatus === 'error' ? 'Could not copy the invitation link' : ''}</span>
         </section>

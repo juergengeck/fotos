@@ -26,7 +26,7 @@ function CollapsibleSection({ label, defaultOpen = true, children }: { label: st
         <div>
             <button
                 onClick={() => setOpen(o => !o)}
-                className="flex w-full items-center gap-1 text-xs text-white/55 uppercase tracking-wider font-medium hover:text-white/55 transition-colors"
+                className="flex w-full items-center gap-1 text-xs text-ink-muted uppercase tracking-wider font-medium hover:text-ink transition-colors"
             >
                 <ChevronDown className={`w-3 h-3 transition-transform ${open ? '' : '-rotate-90'}`} />
                 {label}
@@ -94,15 +94,15 @@ export function GlueAccountSignIn({ disabled = false, loginHint, label }: { disa
             <button type="button" onClick={signIn} disabled={busy || disabled}
                 aria-label="Sign in with glue.one" title="Sign in with glue.one"
                 className={label
-                    ? 'inline-flex items-center gap-2 min-h-11 px-3 py-2 rounded-md bg-white/10 text-xs text-white/80 hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff9db0] disabled:opacity-50'
+                    ? 'inline-flex items-center gap-2 min-h-11 px-3 py-2 rounded-md bg-hover text-xs text-ink hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50'
                     : 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-transparent p-0 disabled:opacity-50'}>
                 {busy
-                    ? <Loader2 aria-label="Signing in with glue.one" className="w-4 h-4 animate-spin text-white/80" />
+                    ? <Loader2 aria-label="Signing in with glue.one" className="w-4 h-4 animate-spin text-ink" />
                     : <img src={`${import.meta.env.BASE_URL}glueone-icon.svg`} alt="" aria-hidden="true" className={label ? 'h-4 w-4 object-contain' : 'h-full w-full object-contain'} />}
                 {label && !busy ? <span>{label}</span> : null}
             </button>
-            {busy && <button type="button" onClick={() => request.current?.abort()} className="text-xs text-white/60">Cancel sign-in</button>}
-            {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+            {busy && <button type="button" onClick={() => request.current?.abort()} className="text-xs text-ink-secondary">Cancel sign-in</button>}
+            {error && <p role="alert" className="text-xs text-danger">{error}</p>}
         </div>
     );
 }
@@ -837,23 +837,23 @@ export function FotosSettings({
         <CollapsibleSection label="fotos id">
             <div className="space-y-2">
                 <div className="space-y-1">
-                    <label htmlFor="fotos-login" className="block px-2.5 text-xs text-white/55 uppercase tracking-wider">
+                    <label htmlFor="fotos-login" className="block px-2.5 text-xs text-ink-muted uppercase tracking-wider">
                         Login
                     </label>
                     <div className="flex items-start gap-2">
                         <input id="fotos-login" type="text" autoComplete="username" value={draftDisplayName}
                             onChange={event => setDraftDisplayName(event.target.value)} placeholder="Your name on glue.one"
                             disabled={authenticating || recoveringWithFotos || recoveringWithPrivateKey}
-                            className="min-w-0 flex-1 px-2.5 py-2 bg-white/5 border border-white/10 rounded-md text-xs text-white/70 placeholder:text-white/55 focus:outline-none focus:border-white/20" />
+                            className="min-w-0 flex-1 px-2.5 py-2 bg-subtle border border-line-subtle rounded-md text-xs text-ink-secondary placeholder:text-ink-muted focus:outline-none focus:border-accent" />
                         <GlueAccountSignIn loginHint={draftDisplayName}
                             disabled={authenticating || recoveringWithFotos || recoveringWithPrivateKey} />
                     </div>
-                    {requestedIdentity && <div className="px-2.5 text-xs text-white/55">{requestedIdentity}</div>}
+                    {requestedIdentity && <div className="px-2.5 text-xs text-ink-muted">{requestedIdentity}</div>}
                 </div>
                 {/* ── Not authenticated yet ── */}
                 {!authenticated && (
                     <>
-                        <div className="px-2.5 py-2 bg-white/5 rounded-md text-xs text-white/55 leading-relaxed">
+                        <div className="px-2.5 py-2 bg-subtle rounded-md text-xs text-ink-muted leading-relaxed">
                             {authenticationDescription}
                         </div>
 
@@ -863,8 +863,8 @@ export function FotosSettings({
                             disabled={authenticationButtonDisabled}
                             className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-md text-xs font-medium transition-colors ${
                                 authenticationButtonDisabled
-                                    ? 'bg-white/5 text-white/55 cursor-wait'
-                                    : 'bg-[#e94560]/80 text-white hover:bg-[#e94560]'
+                                    ? 'bg-subtle text-ink-muted cursor-wait'
+                                    : 'bg-accent text-ink-on-accent hover:bg-accent-hover'
                             }`}
                         >
                             {authenticating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -873,7 +873,7 @@ export function FotosSettings({
                         </button>
 
                         {needsPreparation && !missingDisplayName && (
-                            <div className="px-2.5 text-xs text-white/55">
+                            <div className="px-2.5 text-xs text-ink-muted">
                                 fotos will reopen this tab in settings after the reload.
                             </div>
                         )}
@@ -885,12 +885,12 @@ export function FotosSettings({
                 {authenticated && displayName && (
                     <>
                         {/* Identity card */}
-                        <div className="flex items-center gap-2 px-2.5 py-2 bg-white/5 rounded-md text-xs text-white/60">
+                        <div className="flex items-center gap-2 px-2.5 py-2 bg-subtle rounded-md text-xs text-ink-secondary">
                             <Shield className="w-3.5 h-3.5 text-green-400/70 shrink-0" />
                             <div className="min-w-0 flex-1">
                                 <div className="truncate font-medium">{displayName}</div>
                                 {currentIdentity && (
-                                    <div className="truncate text-xs text-white/55">
+                                    <div className="truncate text-xs text-ink-muted">
                                         {currentIdentity}
                                     </div>
                                 )}
@@ -900,13 +900,13 @@ export function FotosSettings({
 
                         {/* Status details */}
                         {certValidUntil && (
-                            <div className="px-2.5 text-xs text-white/55">
+                            <div className="px-2.5 text-xs text-ink-muted">
                                 Valid until {certValidUntil}
                             </div>
                         )}
 
                         {/* Passkey status */}
-                        <div className="flex items-center gap-1 px-2.5 text-xs text-white/55">
+                        <div className="flex items-center gap-1 px-2.5 text-xs text-ink-muted">
                             <Key className="w-2.5 h-2.5" />
                             {passkeyCount === null
                                 ? 'Checking passkeys...'
@@ -917,7 +917,7 @@ export function FotosSettings({
                                 <button
                                     onClick={() => void handleSavePasskey()}
                                     disabled={registeringPasskey}
-                                    className="ml-1 text-[#e94560]/60 hover:text-[#e94560] transition-colors"
+                                    className="ml-1 text-accent hover:text-accent transition-colors"
                                 >
                                     {registeringPasskey ? 'saving...' : 'add passkey'}
                                 </button>
@@ -926,15 +926,15 @@ export function FotosSettings({
 
                         {/* Passkey save prompt (shown after first successful authentication) */}
                         {showPasskeyPrompt && (
-                            <div className="px-2.5 py-2 bg-[#e94560]/8 border border-[#e94560]/20 rounded-md space-y-2">
-                                <div className="text-xs text-white/50">
+                            <div className="px-2.5 py-2 bg-accent-soft border border-accent-border rounded-md space-y-2">
+                                <div className="text-xs text-ink-muted">
                                     Save a passkey for faster authentication next time?
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <button
                                         onClick={() => void handleSavePasskey()}
                                         disabled={registeringPasskey}
-                                        className="px-3 py-1 rounded-md text-xs font-medium bg-[#e94560]/80 text-white hover:bg-[#e94560] transition-colors"
+                                        className="px-3 py-1 rounded-md text-xs font-medium bg-accent text-ink-on-accent hover:bg-accent-hover transition-colors"
                                     >
                                         {registeringPasskey ? 'Saving...' : 'Save passkey'}
                                     </button>
@@ -943,7 +943,7 @@ export function FotosSettings({
                                             setShowPasskeyPrompt(false);
                                             try { localStorage.setItem('fotos_passkey_prompt_dismissed', '1'); } catch {}
                                         }}
-                                        className="text-xs text-white/55 hover:text-white/55 transition-colors"
+                                        className="text-xs text-ink-muted hover:text-ink transition-colors"
                                     >
                                         Skip
                                     </button>
@@ -954,14 +954,14 @@ export function FotosSettings({
                         {!showIdentityEditor ? (
                             <button
                                 onClick={openIdentityEditor}
-                                className="w-full px-2.5 py-2 rounded-md text-xs font-medium bg-white/5 text-white/55 hover:text-white/65 hover:bg-white/10 transition-colors"
+                                className="w-full px-2.5 py-2 rounded-md text-xs font-medium bg-subtle text-ink-muted hover:text-ink hover:bg-hover transition-colors"
                             >
                                 Change user ID
                             </button>
                         ) : (
-                            <div className="space-y-2 px-2.5 py-2 bg-white/5 rounded-md">
+                            <div className="space-y-2 px-2.5 py-2 bg-subtle rounded-md">
                                 <div className="space-y-1">
-                                    <label className="block text-xs text-white/55 uppercase tracking-wider">
+                                    <label className="block text-xs text-ink-muted uppercase tracking-wider">
                                         New user ID
                                     </label>
                                     <input
@@ -970,16 +970,16 @@ export function FotosSettings({
                                         onChange={event => setDraftDisplayName(event.target.value)}
                                         placeholder="Choose a new name on glue.one"
                                         disabled={authenticating || recoveringWithFotos || recoveringWithPrivateKey}
-                                        className="w-full px-2.5 py-2 bg-white/5 border border-white/10 rounded-md text-xs text-white/70 placeholder:text-white/55 focus:outline-none focus:border-white/20"
+                                        className="w-full px-2.5 py-2 bg-subtle border border-line-subtle rounded-md text-xs text-ink-secondary placeholder:text-ink-muted focus:outline-none focus:border-accent"
                                     />
                                     {requestedIdentity && (
-                                        <div className="text-xs text-white/55">
+                                        <div className="text-xs text-ink-muted">
                                             {requestedIdentity}
                                         </div>
                                     )}
                                 </div>
 
-                                <div className="text-xs leading-relaxed text-white/55">
+                                <div className="text-xs leading-relaxed text-ink-muted">
                                     {renameDescription}
                                 </div>
 
@@ -989,8 +989,8 @@ export function FotosSettings({
                                         disabled={renameButtonDisabled}
                                         className={`flex-1 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-md text-xs font-medium transition-colors ${
                                             renameButtonDisabled
-                                                ? 'bg-white/5 text-white/55 cursor-wait'
-                                                : 'bg-[#e94560]/80 text-white hover:bg-[#e94560]'
+                                                ? 'bg-subtle text-ink-muted cursor-wait'
+                                                : 'bg-accent text-ink-on-accent hover:bg-accent-hover'
                                         }`}
                                     >
                                         {authenticating && <Loader2 className="w-3 h-3 animate-spin" />}
@@ -1000,7 +1000,7 @@ export function FotosSettings({
                                     <button
                                         onClick={cancelIdentityEditor}
                                         disabled={authenticating || recoveringWithFotos || recoveringWithPrivateKey}
-                                        className="px-3 py-2 rounded-md text-xs font-medium bg-white/5 text-white/55 hover:text-white/55 hover:bg-white/10 transition-colors disabled:opacity-40"
+                                        className="px-3 py-2 rounded-md text-xs font-medium bg-subtle text-ink-muted hover:text-ink hover:bg-hover transition-colors disabled:opacity-40"
                                     >
                                         Cancel
                                     </button>
@@ -1009,7 +1009,7 @@ export function FotosSettings({
                         )}
 
                         {/* Recovery key status */}
-                        <div className="px-2.5 text-xs text-white/55">
+                        <div className="px-2.5 text-xs text-ink-muted">
                             Recovery key: {hasRecoveryKey ? 'configured' : 'not set'}
                         </div>
 
@@ -1032,7 +1032,7 @@ export function FotosSettings({
                         )}
 
                         {/* Federation info */}
-                        <div className="px-2.5 py-1.5 bg-white/5 rounded-md text-xs text-white/55 leading-relaxed">
+                        <div className="px-2.5 py-1.5 bg-subtle rounded-md text-xs text-ink-muted leading-relaxed">
                             Your identity works across all ONE apps.
                         </div>
 
@@ -1042,13 +1042,13 @@ export function FotosSettings({
                                 href="https://glue.one"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="flex items-center gap-1 text-xs text-white/55 hover:text-white/55 transition-colors"
+                                className="flex items-center gap-1 text-xs text-ink-muted hover:text-ink transition-colors"
                             >
                                 Manage identity <ExternalLink className="w-2.5 h-2.5" />
                             </a>
                             <button
                                 onClick={() => void handleDisableSync()}
-                                className="flex items-center gap-1 text-xs text-white/55 hover:text-red-400/60 transition-colors ml-auto"
+                                className="flex items-center gap-1 text-xs text-ink-muted hover:text-danger transition-colors ml-auto"
                             >
                                 <LogOut className="w-2.5 h-2.5" />
                                 Disable sync
@@ -1058,12 +1058,12 @@ export function FotosSettings({
                 )}
 
                 {authWarning && (
-                    <div className="px-2.5 py-2 bg-amber-500/10 border border-amber-400/20 rounded-md text-xs text-amber-100/85 leading-relaxed">
-                        <div className="font-medium text-amber-100">{authWarning.title}</div>
-                        <div className="mt-1 text-amber-100/75">{authWarning.message}</div>
+                    <div className="px-2.5 py-2 bg-warning-soft border border-warning/30 rounded-md text-xs text-warning leading-relaxed">
+                        <div className="font-medium text-warning">{authWarning.title}</div>
+                        <div className="mt-1 text-warning">{authWarning.message}</div>
                         {authWarning.code === 'glue_name_taken' && (
                             <div className="mt-2 space-y-2">
-                                <div className="text-amber-100/75">
+                                <div className="text-warning">
                                     If this is your identity and you already bound fotos id, finish with the same private recovery factors instead of retrying the passkey popup.
                                 </div>
                                 <button
@@ -1071,8 +1071,8 @@ export function FotosSettings({
                                     disabled={recoveringWithFotos || recoveringWithPrivateKey || !model?.settingsPlan || missingDisplayName}
                                     className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-md text-xs font-medium transition-colors ${
                                         recoveringWithFotos || recoveringWithPrivateKey || !model?.settingsPlan || missingDisplayName
-                                            ? 'bg-white/5 text-white/55 cursor-wait'
-                                            : 'bg-amber-500/15 text-amber-100 hover:bg-amber-500/25'
+                                            ? 'bg-subtle text-ink-muted cursor-wait'
+                                            : 'bg-warning-soft text-warning hover:bg-warning-soft'
                                     }`}
                                 >
                                     {recoveringWithFotos && <Loader2 className="w-3 h-3 animate-spin" />}
@@ -1084,8 +1084,8 @@ export function FotosSettings({
                                     disabled={recoveringWithFotos || recoveringWithPrivateKey || !model?.settingsPlan || missingDisplayName}
                                     className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-md text-xs font-medium transition-colors ${
                                         recoveringWithFotos || recoveringWithPrivateKey || !model?.settingsPlan || missingDisplayName
-                                            ? 'bg-white/5 text-white/55 cursor-wait'
-                                            : 'bg-white/10 text-amber-100 hover:bg-white/15'
+                                            ? 'bg-subtle text-ink-muted cursor-wait'
+                                            : 'bg-hover text-warning hover:bg-hover'
                                     }`}
                                 >
                                     {recoveringWithPrivateKey && <Loader2 className="w-3 h-3 animate-spin" />}
@@ -1098,28 +1098,28 @@ export function FotosSettings({
                 )}
 
                 {authError && (
-                    <div className="px-2.5 text-xs text-red-400/70">{authError}</div>
+                    <div className="px-2.5 text-xs text-danger">{authError}</div>
                 )}
 
                 <label className={`flex items-start gap-2 rounded-md border px-2.5 py-2 ${
                     sharingToggleDisabled
-                        ? 'border-white/8 bg-white/[0.03]'
-                        : 'border-white/10 bg-white/5'
+                        ? 'border-line-subtle bg-subtle'
+                        : 'border-line-subtle bg-subtle'
                 }`}>
                     <input
                         type="checkbox"
                         checked={acceptSharing}
                         disabled={sharingToggleDisabled}
                         onChange={event => onAcceptSharingChange(event.target.checked)}
-                        className="mt-0.5 h-3.5 w-3.5 accent-[#e94560]"
+                        className="mt-0.5 h-3.5 w-3.5 accent-accent"
                     />
                     <div className="space-y-1">
-                        <div className="text-xs text-white/72">Accept sharing</div>
-                        <p className="text-xs leading-relaxed text-white/55">
+                        <div className="text-xs text-ink">Accept sharing</div>
+                        <p className="text-xs leading-relaxed text-ink-muted">
                             Advertise this fotos identity to your glue contacts while sharing is active so shared photos can connect automatically.
                         </p>
                         {sharingToggleDisabled && (
-                            <p className="text-xs leading-relaxed text-white/55">
+                            <p className="text-xs leading-relaxed text-ink-muted">
                                 Authenticate this fotos id first to allow automatic contact from trusted peers.
                             </p>
                         )}
@@ -1131,7 +1131,7 @@ export function FotosSettings({
                     href="https://glue.one/about.html"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1 px-2.5 py-1 text-xs text-white/55 hover:text-white/55 transition-colors"
+                    className="flex items-center gap-1 px-2.5 py-1 text-xs text-ink-muted hover:text-ink transition-colors"
                 >
                     Learn more <ExternalLink className="w-2.5 h-2.5" />
                 </a>
@@ -1287,7 +1287,7 @@ function RecoverySecretSection({
 
     return (
         <div className="space-y-2">
-            <p className="px-2.5 text-xs leading-relaxed text-white/55">
+            <p className="px-2.5 text-xs leading-relaxed text-ink-muted">
                 Pick photos you'll remember, arrange them in order, and enter a passphrase.
                 The same photos in the same order with the same passphrase derive the same recovery key.
             </p>
@@ -1299,7 +1299,7 @@ function RecoverySecretSection({
                     </div>
                     <button
                         onClick={handleReset}
-                        className="w-full px-2.5 py-2 rounded-md text-xs font-medium bg-white/5 text-white/55 hover:text-white/60 transition-colors"
+                        className="w-full px-2.5 py-2 rounded-md text-xs font-medium bg-subtle text-ink-muted hover:text-ink transition-colors"
                     >
                         Set new recovery secret
                     </button>
@@ -1326,18 +1326,18 @@ function RecoverySecretSection({
                                     onDragStart={() => handleDragStart(i)}
                                     onDragOver={e => handleDragOver(e, i)}
                                     onDragEnd={handleDragEnd}
-                                    className="flex items-center gap-1.5 px-1.5 py-1 bg-white/5 rounded-md group cursor-grab active:cursor-grabbing"
+                                    className="flex items-center gap-1.5 px-1.5 py-1 bg-subtle rounded-md group cursor-grab active:cursor-grabbing"
                                 >
-                                    <GripVertical className="w-3 h-3 text-white/55 shrink-0" />
-                                    <span className="text-xs text-white/55 w-4 text-right shrink-0">{i + 1}</span>
+                                    <GripVertical className="w-3 h-3 text-ink-muted shrink-0" />
+                                    <span className="text-xs text-ink-muted w-4 text-right shrink-0">{i + 1}</span>
                                     <img
                                         src={img.thumbnailUrl}
                                         className="w-8 h-8 rounded object-cover shrink-0"
                                     />
-                                    <span className="text-xs text-white/55 truncate flex-1">{img.file.name}</span>
+                                    <span className="text-xs text-ink-muted truncate flex-1">{img.file.name}</span>
                                     <button
                                         onClick={() => handleRemoveImage(i)}
-                                        className="p-0.5 text-white/55 hover:text-red-400/70 transition-colors opacity-0 group-hover:opacity-100"
+                                        className="p-0.5 text-ink-muted hover:text-danger transition-colors opacity-0 group-hover:opacity-100"
                                     >
                                         <X className="w-3 h-3" />
                                     </button>
@@ -1350,7 +1350,7 @@ function RecoverySecretSection({
                     <button
                         onClick={handlePickPhotos}
                         disabled={busy}
-                        className="w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-md text-xs font-medium bg-white/5 text-white/55 hover:text-white/60 hover:bg-white/10 transition-colors disabled:opacity-30"
+                        className="w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-md text-xs font-medium bg-subtle text-ink-muted hover:text-ink hover:bg-hover transition-colors disabled:opacity-30"
                     >
                         <KeyRound className="w-3.5 h-3.5" />
                         {images.length === 0 ? 'Pick photos' : 'Add more photos'}
@@ -1359,7 +1359,7 @@ function RecoverySecretSection({
                     {/* Passphrase input */}
                     {images.length > 0 && (
                         <div className="space-y-1">
-                            <label className="block text-xs text-white/55 px-2.5">
+                            <label className="block text-xs text-ink-muted px-2.5">
                                 Passphrase
                             </label>
                             <input
@@ -1369,7 +1369,7 @@ function RecoverySecretSection({
                                 value={passphrase}
                                 onChange={e => setPassphrase(e.target.value)}
                                 disabled={busy}
-                                className="w-full px-2.5 py-1.5 bg-white/5 border border-white/10 rounded-md text-xs text-white/60 placeholder:text-white/55 focus:outline-none focus:border-white/20"
+                                className="w-full px-2.5 py-1.5 bg-subtle border border-line-subtle rounded-md text-xs text-ink-secondary placeholder:text-ink-muted focus:outline-none focus:border-accent"
                             />
                         </div>
                     )}
@@ -1381,8 +1381,8 @@ function RecoverySecretSection({
                             disabled={busy}
                             className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-md text-xs font-medium transition-colors ${
                                 busy
-                                    ? 'bg-white/5 text-white/55 cursor-wait'
-                                    : 'bg-[#e94560]/80 text-white hover:bg-[#e94560]'
+                                    ? 'bg-subtle text-ink-muted cursor-wait'
+                                    : 'bg-accent text-ink-on-accent hover:bg-accent-hover'
                             }`}
                         >
                             {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -1391,7 +1391,7 @@ function RecoverySecretSection({
                     )}
 
                     {error && (
-                        <div className="px-2.5 text-xs text-red-400/70">{error}</div>
+                        <div className="px-2.5 text-xs text-danger">{error}</div>
                     )}
                 </>
             )}

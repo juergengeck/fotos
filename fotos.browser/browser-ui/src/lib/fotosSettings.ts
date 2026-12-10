@@ -6,7 +6,13 @@ import {
 } from '@refinio/settings.core';
 import {
   DEFAULT_SETTINGS,
+  FOTOS_COLOR_MODES,
+  FOTOS_SKINS,
+  normalizeFotosColorMode,
+  normalizeFotosSkin,
+  type FotosColorMode,
   type FotosSettings,
+  type FotosSkin,
   type StorageMode,
 } from '@refinio/fotos.ui';
 import { FOTOS_LIBRARY_STATE_FIELD } from './fotosCollections.js';
@@ -30,6 +36,8 @@ export interface FotosSettingsSectionValues extends SectionValues {
   thumbScale: number;
   sortBy: 'date' | 'name' | 'added';
   sortOrder: 'asc' | 'desc';
+  skin: FotosSkin;
+  colorMode: FotosColorMode;
   clusterSensitivity: number;
 }
 
@@ -48,6 +56,8 @@ export const DEFAULT_FOTOS_SECTION_VALUES: FotosSettingsSectionValues = {
   thumbScale: DEFAULT_SETTINGS.display.thumbScale,
   sortBy: DEFAULT_SETTINGS.display.sortBy,
   sortOrder: DEFAULT_SETTINGS.display.sortOrder,
+  skin: DEFAULT_SETTINGS.display.skin,
+  colorMode: DEFAULT_SETTINGS.display.colorMode,
   clusterSensitivity: DEFAULT_SETTINGS.analysis.clusterSensitivity,
 };
 
@@ -184,6 +194,22 @@ export const FotosSettingsSection = defineSection({
       ],
     }),
     defineField({
+      key: 'skin',
+      type: 'select',
+      label: 'Skin',
+      description: 'Visual identity for fotos.one.',
+      default: DEFAULT_FOTOS_SECTION_VALUES.skin,
+      options: FOTOS_SKINS.map(skin => ({ value: skin.id, label: skin.label })),
+    }),
+    defineField({
+      key: 'colorMode',
+      type: 'select',
+      label: 'Appearance Mode',
+      description: 'Follow system appearance or force light or dark mode.',
+      default: DEFAULT_FOTOS_SECTION_VALUES.colorMode,
+      options: FOTOS_COLOR_MODES.map(mode => ({ value: mode.id, label: mode.label })),
+    }),
+    defineField({
       key: 'clusterSensitivity',
       type: 'range',
       label: 'Cluster Sensitivity',
@@ -227,6 +253,8 @@ export function serializeFotosSettings(
     thumbScale: settings.display.thumbScale,
     sortBy: settings.display.sortBy,
     sortOrder: settings.display.sortOrder,
+    skin: normalizeFotosSkin(settings.display.skin),
+    colorMode: normalizeFotosColorMode(settings.display.colorMode),
     clusterSensitivity: settings.analysis.clusterSensitivity,
   };
 }
@@ -254,6 +282,8 @@ export function deserializeFotosSettings(
       ...(values?.thumbScale !== undefined ? { thumbScale: values.thumbScale } : {}),
       ...(values?.sortBy !== undefined ? { sortBy: values.sortBy } : {}),
       ...(values?.sortOrder !== undefined ? { sortOrder: values.sortOrder } : {}),
+      ...(values?.skin !== undefined ? { skin: normalizeFotosSkin(values.skin) } : {}),
+      ...(values?.colorMode !== undefined ? { colorMode: normalizeFotosColorMode(values.colorMode) } : {}),
     },
     analysis: {
       ...DEFAULT_SETTINGS.analysis,

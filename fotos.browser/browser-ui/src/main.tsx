@@ -147,7 +147,7 @@ const rootElement = document.getElementById('root')!;
 installHangTrace('fotos.browser');
 
 const statusEl = document.createElement('div');
-statusEl.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#111;color:#666;font:14px system-ui;padding:24px;text-align:center;white-space:pre-wrap';
+statusEl.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--surface-canvas,#faf8f5);color:var(--ink-muted,#585f6b);font:14px var(--font-body,system-ui);padding:24px;text-align:center;white-space:pre-wrap';
 rootElement.appendChild(statusEl);
 const cryptoSupport = getRuntimeBrowserCryptoSupport();
 (window as any).__fotosCryptoSupport = cryptoSupport;

@@ -18,6 +18,7 @@ import { ShareInviteCard } from './ShareInviteCard';
 import { ReceiveInvitation } from './ReceiveInvitation';
 import type {ReceivedFotosShareScope} from '@refinio/fotos.core/received-shares';
 import {BrowseControls, ControlPaneHeader} from './ControlPaneHeader';
+import {SkinSwitcher} from './SkinSwitcher';
 
 export type SidebarTab = 'browse' | 'sharing' | 'settings';
 
@@ -249,26 +250,26 @@ export function Sidebar({
                 {/* Backdrop for mobile bottom sheet */}
                 {mobileSheetState !== 'collapsed' && (
                     <div 
-                        className="fixed inset-0 z-45 bg-black/50 backdrop-blur-sm transition-opacity duration-300 landscape:hidden"
+                        className="fixed inset-0 z-45 bg-scrim backdrop-blur-sm transition-opacity duration-300 landscape:hidden"
                         onClick={() => setMobileSheetState('collapsed')}
                     />
                 )}
 
                 {/* Floating Onboarding Tooltip for mobile portrait tabs */}
                 {showOnboarding && mobileSheetState === 'collapsed' && (
-                    <div className="fixed bottom-16 left-4 right-4 bg-[#e94560] text-white p-3 rounded-lg shadow-xl z-50 landscape:hidden animate-[viewFadeIn_300ms_ease]">
+                    <div className="fixed bottom-16 left-4 right-4 bg-accent text-ink-on-accent p-3 rounded-lg shadow-float z-50 landscape:hidden animate-[viewFadeIn_300ms_ease]">
                         <div className="flex items-start justify-between gap-2">
                             <div>
                                 <p className="font-semibold text-xs mb-0.5">📂 Mobile Navigation</p>
-                                <p className="text-xs text-white/95 leading-tight">Tap Browse or Settings at the bottom to explore features.</p>
+                                <p className="text-xs opacity-90 leading-tight">Tap Browse or Settings at the bottom to explore features.</p>
                             </div>
-                            <button type="button" onClick={onDismissOnboarding} className="text-white/60 hover:text-white text-xs font-bold shrink-0">✕</button>
+                            <button type="button" onClick={onDismissOnboarding} className="opacity-70 hover:opacity-100 text-xs font-bold shrink-0">✕</button>
                         </div>
                     </div>
                 )}
 
                 {/* Floating bottom tab bar (mobile portrait only) */}
-                <div className="fixed bottom-0 left-0 right-0 h-14 bg-[#0d0d0d]/95 backdrop-blur-md border-t border-white/10 z-50 flex justify-around items-center px-4 landscape:hidden">
+                <div className="fixed bottom-0 left-0 right-0 h-14 bg-panel/95 backdrop-blur-md border-t border-line-subtle z-50 flex justify-around items-center px-4 landscape:hidden">
                     <TabBtnIcon active={tab === 'browse' && mobileSheetState !== 'collapsed'} onClick={() => handleTabClick('browse')} label="Browse" icon="browse" />
                     <TabBtnIcon active={tab === 'sharing' && mobileSheetState !== 'collapsed'} onClick={() => handleTabClick('sharing')} label="Sharing" icon="sharing" />
                     <TabBtnIcon active={tab === 'settings' && mobileSheetState !== 'collapsed'} onClick={() => handleTabClick('settings')} label="Settings" icon="settings" />
@@ -276,7 +277,7 @@ export function Sidebar({
 
                 <aside 
                     className={`
-                        fixed bottom-14 left-0 right-0 bg-[#0d0d0d] border-t border-white/10 rounded-t-2xl z-40 transition-all duration-300 ease-out flex flex-col
+                        fixed bottom-14 left-0 right-0 bg-panel border-t border-line-subtle rounded-t-2xl z-40 transition-all duration-300 ease-out flex flex-col
                         landscape:static landscape:w-64 landscape:h-full landscape:border-t-0 landscape:border-l landscape:rounded-none landscape:translate-y-0 landscape:opacity-100 landscape:pointer-events-auto
                         ${mobileSheetState === 'collapsed'
                             ? 'h-0 border-t-0 opacity-0 pointer-events-none translate-y-10'
@@ -288,12 +289,12 @@ export function Sidebar({
                 >
                     {/* Pull/Drag Handle (Mobile Portrait Only) */}
                     <div 
-                        className="flex flex-col items-center py-2 shrink-0 cursor-row-resize select-none landscape:hidden border-b border-white/5"
+                        className="flex flex-col items-center py-2 shrink-0 cursor-row-resize select-none landscape:hidden border-b border-line-subtle"
                         onTouchStart={handleTouchStart}
                         onTouchEnd={handleTouchEnd}
                     >
-                        <div className="w-12 h-1 rounded-full bg-white/20 mb-2" />
-                        <div className="text-xs font-semibold text-white/55 uppercase tracking-wider">
+                        <div className="w-12 h-1 rounded-full bg-line-strong mb-2" />
+                        <div className="text-xs font-semibold text-ink-muted uppercase tracking-wider">
                             {tab}
                         </div>
                     </div>
@@ -309,15 +310,15 @@ export function Sidebar({
                     />
 
                     {/* Top Tab Headers (Landscape/Desktop Only) */}
-                    <div className="hidden landscape:flex items-center border-b border-white/10 shrink-0">
+                    <div className="hidden landscape:flex items-center border-b border-line-subtle shrink-0">
                         <SidebarTabHeader tab={tab} setTab={setTab} />
                     </div>
 
                 {faceSearchActive && (
-                    <div className="px-3 py-2 border-b border-white/10 flex items-center gap-2">
-                        <span className="text-xs text-blue-400/80 flex-1">Showing similar faces</span>
+                    <div className="px-3 py-2 border-b border-line-subtle flex items-center gap-2">
+                        <span className="text-xs text-info flex-1">Showing similar faces</span>
                         {onClearFaceSearch && (
-                            <button onClick={onClearFaceSearch} className="text-xs text-white/55 hover:text-white/60">clear</button>
+                            <button onClick={onClearFaceSearch} className="text-xs text-ink-muted hover:text-ink">clear</button>
                         )}
                     </div>
                 )}
@@ -412,6 +413,7 @@ export function Sidebar({
                         <SettingsTab
                             active={panelActive}
                             settings={settings} onUpdateStorage={onUpdateStorage}
+                            onUpdateDisplay={onUpdateDisplay}
                             onUpdateDeviceName={onUpdateDeviceName}
                             onUpdateAnalysis={onUpdateAnalysis}
                             acceptSharing={acceptSharing}
@@ -452,7 +454,7 @@ export function Sidebar({
     return (
         <>
         <aside className={`
-            ${tab === 'browse' ? 'w-64' : 'w-[min(34rem,48vw)]'} h-full min-h-0 overflow-hidden flex flex-col bg-[#0d0d0d] border-l border-white/10 shrink-0
+            ${tab === 'browse' ? 'w-64' : 'w-[min(34rem,48vw)]'} h-full min-h-0 overflow-hidden flex flex-col bg-panel border-l border-line-subtle shrink-0
         `}>
             <ControlPaneHeader
                 folderName={folderName ?? 'Photos'}
@@ -466,16 +468,16 @@ export function Sidebar({
             />
 
             {/* Tabs */}
-            <div className="flex items-center border-b border-white/10">
+            <div className="flex items-center border-b border-line-subtle">
                 <SidebarTabHeader tab={tab} setTab={setTab} />
             </div>
 
             {/* Face search indicator */}
             {faceSearchActive && (
-                <div className="px-3 py-2 border-b border-white/10 flex items-center gap-2">
-                    <span className="text-xs text-blue-400/80 flex-1">Showing similar faces</span>
+                <div className="px-3 py-2 border-b border-line-subtle flex items-center gap-2">
+                    <span className="text-xs text-info flex-1">Showing similar faces</span>
                     {onClearFaceSearch && (
-                        <button onClick={onClearFaceSearch} className="text-xs text-white/55 hover:text-white/60">clear</button>
+                        <button onClick={onClearFaceSearch} className="text-xs text-ink-muted hover:text-ink">clear</button>
                     )}
                 </div>
             )}
@@ -576,6 +578,7 @@ export function Sidebar({
                         active={panelActive}
                         settings={settings}
                         onUpdateStorage={onUpdateStorage}
+                        onUpdateDisplay={onUpdateDisplay}
                         onUpdateDeviceName={onUpdateDeviceName}
                         onUpdateAnalysis={onUpdateAnalysis}
                         acceptSharing={acceptSharing}
@@ -617,7 +620,7 @@ function SidebarTabHeader({ tab, setTab }: { tab: SidebarTab; setTab: (tab: Side
     return (
         <div className="grid min-h-11 flex-1 grid-cols-3 gap-1 p-1.5" aria-label="Side panel">
             {(['browse', 'sharing', 'settings'] as const).map(value => (
-                <button key={value} type="button" onClick={() => setTab(value)} aria-pressed={tab === value} className={`min-h-9 rounded-md px-2 text-[12px] capitalize ${tab === value ? 'bg-white/10 text-white' : 'text-white/50 hover:bg-white/5 hover:text-white/80'}`}>
+                <button key={value} type="button" onClick={() => setTab(value)} aria-pressed={tab === value} className={`min-h-9 rounded-md px-2 text-[12px] capitalize ${tab === value ? 'bg-card text-ink shadow-sm' : 'text-ink-muted hover:bg-hover hover:text-ink'}`}>
                     {value}
                 </button>
             ))}
@@ -642,7 +645,7 @@ function TabBtnIcon({
             type="button"
             onClick={onClick}
             className={`flex flex-col items-center justify-center flex-1 h-full py-1 text-xs font-semibold transition-colors ${
-                active ? 'text-[#e94560]' : 'text-white/55 hover:text-white/60'
+                active ? 'text-accent' : 'text-ink-muted hover:text-ink'
             }`}
         >
             <Icon className="w-5 h-5 mb-0.5" />
@@ -652,7 +655,7 @@ function TabBtnIcon({
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
-    return <div className="text-xs text-white/55 uppercase tracking-wider font-medium">{children}</div>;
+    return <div className="text-xs text-ink-muted uppercase tracking-wider font-medium">{children}</div>;
 }
 
 function CollapsibleSection({
@@ -672,7 +675,7 @@ function CollapsibleSection({
             <div className="flex items-center justify-between gap-2">
                 <button
                     onClick={() => setOpen(o => !o)}
-                    className="flex min-w-0 flex-1 items-center gap-1 text-xs text-white/55 uppercase tracking-wider font-medium hover:text-white/55 transition-colors"
+                    className="flex min-w-0 flex-1 items-center gap-1 text-xs text-ink-muted uppercase tracking-wider font-medium hover:text-ink transition-colors"
                 >
                     <ChevronDown className={`w-3 h-3 transition-transform ${open ? '' : '-rotate-90'}`} />
                     {label}
@@ -707,7 +710,7 @@ function SizeSlider({ value, onChange }: { value: number; onChange: (value: numb
 
     return (
         <div className="flex items-center gap-2 mt-1.5">
-            <SlidersHorizontal className="w-3 h-3 text-white/55 shrink-0" />
+            <SlidersHorizontal className="w-3 h-3 text-ink-muted shrink-0" />
             <input
                 type="range"
                 min={60}
@@ -718,9 +721,9 @@ function SizeSlider({ value, onChange }: { value: number; onChange: (value: numb
                 onPointerUp={e => commit(parseInt((e.target as HTMLInputElement).value))}
                 onKeyUp={e => commit(parseInt((e.target as HTMLInputElement).value))}
                 onBlur={e => commit(parseInt(e.target.value))}
-                className="flex-1 accent-white/50 h-1"
+                className="flex-1 accent-accent h-1"
             />
-            <span className="text-xs text-white/55 w-8 text-right tabular-nums">{draft}</span>
+            <span className="text-xs text-ink-muted w-8 text-right tabular-nums">{draft}</span>
         </div>
     );
 }
@@ -803,19 +806,19 @@ function BrowseTab({
     return (
         <>
             {showOnboarding && (
-                <div className="relative bg-[#e94560] text-white p-3 rounded-lg shadow-xl mb-3 animate-[viewFadeIn_300ms_ease] z-50">
+                <div className="relative bg-accent text-ink-on-accent p-3 rounded-lg shadow-float mb-3 animate-[viewFadeIn_300ms_ease] z-50">
                     <div className="flex items-start justify-between gap-2">
                         <div>
                             <p className="font-semibold text-xs mb-0.5">📂 Sidebar Navigation</p>
-                            <p className="text-xs text-white/95 leading-tight">Switch between Browse and Settings sections here.</p>
+                            <p className="text-xs opacity-90 leading-tight">Switch between Browse and Settings sections here.</p>
                         </div>
-                        <button type="button" onClick={onDismissOnboarding} className="text-white/60 hover:text-white text-xs font-bold shrink-0">✕</button>
+                        <button type="button" onClick={onDismissOnboarding} className="opacity-70 hover:opacity-100 text-xs font-bold shrink-0">✕</button>
                     </div>
                 </div>
             )}
 
             {/* Stats */}
-            <div className="text-xs text-white/55">
+            <div className="text-xs text-ink-muted">
                 {browseSummary}
             </div>
 
@@ -824,7 +827,7 @@ function BrowseTab({
                 defaultOpen={collections.length > 0}
             >
                 {collections.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-white/10 px-2.5 py-2 text-xs text-white/55">
+                    <div className="rounded-md border border-dashed border-line-subtle px-2.5 py-2 text-xs text-ink-muted">
                         Select photos or people, then use the selection action bar to create a collection.
                     </div>
                 ) : (
@@ -860,17 +863,17 @@ function BrowseTab({
                                     value={settings.analysis.clusterSensitivity}
                                     onChange={e => onUpdateAnalysis({ clusterSensitivity: parseInt(e.target.value, 10) || 0 })}
                                     disabled={!settings.analysis.faceAnalyticsEnabled}
-                                    className="flex-1 accent-[#e94560] h-1"
+                                    className="flex-1 accent-accent h-1"
                                 />
-                                <span className="w-8 text-right text-xs text-white/55 tabular-nums">
+                                <span className="w-8 text-right text-xs text-ink-muted tabular-nums">
                                     {settings.analysis.clusterSensitivity}
                                 </span>
                             </div>
-                            <div className="flex items-center justify-between text-xs text-white/55">
+                            <div className="flex items-center justify-between text-xs text-ink-muted">
                                 <span>Merge more</span>
                                 <span>Split more</span>
                             </div>
-                            <div className="text-xs text-white/55">
+                            <div className="text-xs text-ink-muted">
                                 {clusters.length} clusters at this setting
                             </div>
                         </div>
@@ -879,20 +882,20 @@ function BrowseTab({
                     {activeClusterId && (
                         <button
                             onClick={() => onClusterSelect(null)}
-                            className="w-full text-left text-xs text-white/55 hover:text-white/65"
+                            className="w-full text-left text-xs text-ink-muted hover:text-ink"
                         >
                             ← Back to all clusters
                         </button>
                     )}
 
                     {activePersonGroupId && (
-                        <div className="rounded-md border border-white/10 bg-white/5 px-2.5 py-2">
-                            <div className="text-xs text-white/55">
+                        <div className="rounded-md border border-line-subtle bg-subtle px-2.5 py-2">
+                            <div className="text-xs text-ink-muted">
                                 This person is an explicit collapse of {activeCluster?.memberClusterIds.length ?? 0} clusters.
                             </div>
                             <button
                                 onClick={() => onSeparatePersonGroup(activePersonGroupId)}
-                                className="mt-2 rounded-md border border-white/10 bg-black/20 px-2 py-1 text-xs uppercase tracking-[0.16em] text-white/55 transition-colors hover:bg-black/30 hover:text-white/75"
+                                className="mt-2 rounded-md border border-line-subtle bg-field px-2 py-1 text-xs uppercase tracking-[0.16em] text-ink-muted transition-colors hover:bg-hover hover:text-ink"
                             >
                                 Separate Clusters
                             </button>
@@ -981,7 +984,7 @@ function BrowseTab({
                     <div>
                             <SectionLabel>Similar Faces</SectionLabel>
                             {selectedAssociationClusterId ? (
-                                <div className="mt-1 text-xs text-white/55">
+                                <div className="mt-1 text-xs text-ink-muted">
                                     Check faces to add them to the selected cluster.
                                 </div>
                             ) : null}
@@ -1024,7 +1027,7 @@ function BrowseTab({
                             <select
                                 value={sortBy}
                                 onChange={e => onSortByChange(e.target.value as 'date' | 'name' | 'added')}
-                                className="flex-1 bg-white/5 border border-white/10 text-xs text-white/60 px-2 py-1 rounded-md focus:outline-none cursor-pointer"
+                                className="flex-1 bg-subtle border border-line-subtle text-xs text-ink-secondary px-2 py-1 rounded-md focus:outline-none cursor-pointer"
                             >
                                 <option value="date">Date</option>
                                 <option value="name">Name</option>
@@ -1032,7 +1035,7 @@ function BrowseTab({
                             </select>
                             <button
                                 onClick={() => onSortOrderChange(sortOrder === 'asc' ? 'desc' : 'asc')}
-                                className="text-xs text-white/55 hover:text-white/60 px-2 py-1 bg-white/5 rounded-md border border-white/10"
+                                className="text-xs text-ink-muted hover:text-ink px-2 py-1 bg-subtle rounded-md border border-line-subtle"
                             >
                                 {sortOrder === 'desc' ? 'Newest' : 'Oldest'}
                             </button>
@@ -1095,8 +1098,8 @@ function TagPill({ active, onClick, label }: { active: boolean; onClick: () => v
             onClick={onClick}
             className={`px-2 py-0.5 rounded-full text-xs border transition-colors ${
                 active
-                    ? 'bg-white/10 text-white/80 border-white/20'
-                    : 'bg-white/5 text-white/55 border-transparent hover:text-white/55'
+                    ? 'bg-hover text-ink border-line-strong'
+                    : 'bg-subtle text-ink-muted border-transparent hover:text-ink'
             }`}
         >
             {label}
@@ -1168,14 +1171,14 @@ function CollectionRow({
             }}
             className={`group flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left transition-colors ${
                 active
-                    ? 'border-[#e94560]/50 bg-[#e94560]/10'
-                    : 'border-white/10 bg-white/5 hover:bg-white/10'
+                    ? 'border-accent bg-accent-soft'
+                    : 'border-line-subtle bg-subtle hover:bg-hover'
             }`}
         >
             <button
                 type="button"
                 onClick={onClick}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-white/10 bg-black/20 text-xs font-semibold text-white/55 transition-colors hover:bg-white/10 hover:text-white/70"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-line-subtle bg-field text-xs font-semibold text-ink-muted transition-colors hover:bg-hover hover:text-ink"
                 aria-label={`Open collection ${collection.name}`}
             >
                 {collection.photoCount}
@@ -1187,12 +1190,12 @@ function CollectionRow({
                     placeholder="Name this collection"
                     onSubmit={name => onRename(collection.id, name)}
                 />
-                <div className="text-xs text-white/55">
+                <div className="text-xs text-ink-muted">
                     {collection.photoCount} photo{collection.photoCount === 1 ? '' : 's'} · {collection.faceCount} face{collection.faceCount === 1 ? '' : 's'}
                 </div>
             </div>
             {sharedCount > 0 ? (
-                <button type="button" onClick={onOpenSharing} className="flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs text-emerald-200 hover:bg-emerald-500/10" aria-label={`${collection.name} shared with ${sharedCount} ${sharedCount === 1 ? 'person' : 'people'}`} title="Open sharing">
+                <button type="button" onClick={onOpenSharing} className="flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs text-success hover:bg-success-soft" aria-label={`${collection.name} shared with ${sharedCount} ${sharedCount === 1 ? 'person' : 'people'}`} title="Open sharing">
                     <Link className="h-3.5 w-3.5" /> {sharedCount}
                 </button>
             ) : null}
@@ -1203,7 +1206,7 @@ function CollectionRow({
                     onDelete(collection.id);
                 }}
                 onKeyDown={event => event.stopPropagation()}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-white/55 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger"
                 aria-label={`Delete collection ${collection.name}`}
                 title="Delete collection"
             >
@@ -1270,10 +1273,10 @@ function ClusterBrowseRow({
         <div
             className={`group flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left transition-colors ${
                 selectionChecked
-                    ? 'border-sky-400 bg-sky-950/55 ring-1 ring-sky-500/70'
+                    ? 'border-selected bg-sky-950/55 ring-1 ring-selected/70'
                     : active
-                    ? 'border-[#e94560]/50 bg-[#e94560]/10'
-                    : 'border-white/10 bg-white/5 hover:bg-white/10'
+                    ? 'border-accent bg-accent-soft'
+                    : 'border-line-subtle bg-subtle hover:bg-hover'
             }`}
         >
             <button
@@ -1289,9 +1292,9 @@ function ClusterBrowseRow({
                 aria-label={`Open ${cluster.label}`}
             >
                 {avatarUrl ? (
-                    <img src={avatarUrl} alt="" className="h-9 w-9 rounded-full object-cover border border-white/10" />
+                    <img src={avatarUrl} alt="" className="h-9 w-9 rounded-full object-cover border border-line-subtle" />
                 ) : (
-                    <span className="h-9 w-9 rounded-full bg-white/10 border border-white/10" />
+                    <span className="h-9 w-9 rounded-full bg-hover border border-line-subtle" />
                 )}
             </button>
             <div className="min-w-0 flex-1">
@@ -1303,15 +1306,15 @@ function ClusterBrowseRow({
                         onSubmit={name => onRename(cluster.memberClusterIds[0] ?? cluster.clusterId, name)}
                     />
                 ) : (
-                    <div className="truncate text-xs text-white/75">{cluster.label}</div>
+                    <div className="truncate text-xs text-ink">{cluster.label}</div>
                 )}
-                <div className="text-xs text-white/55">
+                <div className="text-xs text-ink-muted">
                     {cluster.faceCount} faces · {cluster.photoCount} photos
                     {cluster.memberClusterIds.length > 1 ? ` · ${cluster.memberClusterIds.length} clusters` : ''}
                 </div>
             </div>
             {sharedCount > 0 && onOpenSharing ? (
-                <button type="button" onClick={onOpenSharing} className="flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs text-emerald-200 hover:bg-emerald-500/10" aria-label={`${cluster.label} shared with ${sharedCount} ${sharedCount === 1 ? 'person' : 'people'}`} title="Open sharing">
+                <button type="button" onClick={onOpenSharing} className="flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs text-success hover:bg-success-soft" aria-label={`${cluster.label} shared with ${sharedCount} ${sharedCount === 1 ? 'person' : 'people'}`} title="Open sharing">
                     <Link className="h-3.5 w-3.5" /> {sharedCount}
                 </button>
             ) : null}
@@ -1325,7 +1328,7 @@ function ClusterBrowseRow({
                                 onDelete(cluster.memberClusterIds[0] ?? cluster.clusterId);
                             }}
                             onKeyDown={event => event.stopPropagation()}
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-white/55 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger"
                             aria-label={`Delete face cluster ${cluster.label}`}
                             title="Delete cluster"
                         >
@@ -1334,14 +1337,14 @@ function ClusterBrowseRow({
                     )}
                     {showSelectionCheckbox ? (
                         <label
-                            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-white/8"
+                            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-hover"
                             title={selectionChecked ? 'Remove from collection selection' : 'Add to collection selection'}
                         >
                             <input
                                 type="checkbox"
                                 checked={Boolean(selectionChecked)}
                                 onChange={() => onToggleSelection?.()}
-                                className="h-5 w-5 rounded-sm border border-white/20 bg-black/20 accent-sky-500"
+                                className="h-5 w-5 rounded-sm border border-line-strong bg-field accent-selected"
                                 aria-label={selectionChecked ? `Remove ${cluster.label} from collection selection` : `Add ${cluster.label} to collection selection`}
                             />
                         </label>
@@ -1399,7 +1402,7 @@ function SimilarFaceRow({
 
     return (
         <div
-            className="group flex items-center gap-2 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-left transition-colors hover:bg-white/10"
+            className="group flex items-center gap-2 rounded-md border border-line-subtle bg-subtle px-2 py-1.5 text-left transition-colors hover:bg-hover"
         >
             <button
                 type="button"
@@ -1408,33 +1411,33 @@ function SimilarFaceRow({
                 aria-label={`Open ${match.photo.name}`}
             >
                 {src ? (
-                    <img src={src} alt="" className="h-9 w-9 rounded-full object-cover border border-white/10" />
+                    <img src={src} alt="" className="h-9 w-9 rounded-full object-cover border border-line-subtle" />
                 ) : (
-                    <span className="h-9 w-9 rounded-full bg-white/10 border border-white/10" />
+                    <span className="h-9 w-9 rounded-full bg-hover border border-line-subtle" />
                 )}
             </button>
             <div className="min-w-0 flex-1" title={`Open ${match.photo.name}`}>
-                <div className="truncate text-xs text-white/75">{match.photo.name}</div>
-                <div className="text-xs text-white/55">{(match.similarity * 100).toFixed(0)}% match</div>
+                <div className="truncate text-xs text-ink">{match.photo.name}</div>
+                <div className="text-xs text-ink-muted">{(match.similarity * 100).toFixed(0)}% match</div>
                 {match.clusterId && onRename ? (
                     <div className="mt-1">
                         <InlineRenameField
                             value={match.personName}
                             fallback={match.personName?.trim() || 'Unknown'}
                             onSubmit={onRename}
-                            labelClassName="truncate text-xs text-white/55"
-                            inputClassName="min-w-0 flex-1 rounded-md border border-[#e94560]/35 bg-[#1a1115] px-2 py-1 text-xs text-white placeholder:text-white/55 focus:border-[#ff9db0]/60 focus:outline-none"
+                            labelClassName="truncate text-xs text-ink-muted"
+                            inputClassName="min-w-0 flex-1 rounded-md border border-accent-border bg-field px-2 py-1 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                         />
                     </div>
                 ) : (
-                    <div className="text-xs text-white/55">{match.personName?.trim() || 'Unknown'}</div>
+                    <div className="text-xs text-ink-muted">{match.personName?.trim() || 'Unknown'}</div>
                 )}
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
                 <button
                     type="button"
                     onClick={onDelete}
-                    className="flex h-11 w-11 items-center justify-center rounded-md text-white/55 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                    className="flex h-11 w-11 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger"
                     aria-label={`Delete ${match.photo.name}`}
                     title={`Delete ${match.photo.name}`}
                 >
@@ -1446,10 +1449,10 @@ function SimilarFaceRow({
                     onClick={onAssociate}
                     className={`flex h-11 w-11 items-center justify-center rounded-md border transition-colors ${
                         associated
-                            ? 'border-[#e94560]/70 bg-[#e94560] text-white'
+                            ? 'border-accent bg-accent text-ink-on-accent'
                             : canAssociate
-                                ? 'border-white/20 bg-black/20 text-white/55 hover:border-[#ff9db0]/60 hover:bg-[#e94560]/12 hover:text-[#ff9db0]'
-                                : 'border-white/10 bg-black/10 text-transparent opacity-45 cursor-not-allowed'
+                                ? 'border-line-strong bg-field text-ink-muted hover:border-accent hover:bg-accent-soft hover:text-accent'
+                                : 'border-line-subtle bg-subtle text-transparent opacity-45 cursor-not-allowed'
                     }`}
                     title={
                         associated
@@ -1499,30 +1502,30 @@ function FolderManagementPanel({
             <CollapsibleSection
                 label="Folders"
                 actions={onOpenFolder ? (
-                    <button type="button" onClick={onOpenFolder} className="flex h-11 w-11 items-center justify-center rounded-md border border-white/10 bg-white/5 text-lg text-white/55 hover:bg-white/10 hover:text-white" aria-label="Add photo folder" title="Add photo folder">+</button>
+                    <button type="button" onClick={onOpenFolder} className="flex h-11 w-11 items-center justify-center rounded-md border border-line-subtle bg-subtle text-lg text-ink-muted hover:bg-hover hover:text-ink" aria-label="Add photo folder" title="Add photo folder">+</button>
                 ) : undefined}
             >
                 <div className="space-y-2">
                     {managedFolders.length > 0 ? (
                         <div className="space-y-1">
                             {managedFolders.map(folder => (
-                                <div key={folder.id} className={`flex min-h-11 items-center gap-1.5 rounded-md border px-2 text-xs ${folder.isCurrent ? 'border-white/15 bg-white/8 text-white/75' : 'border-white/8 bg-white/[0.025] text-white/55'}`}>
+                                <div key={folder.id} className={`flex min-h-11 items-center gap-1.5 rounded-md border px-2 text-xs ${folder.isCurrent ? 'border-line bg-subtle text-ink' : 'border-line-subtle bg-subtle text-ink-muted'}`}>
                                     <button type="button" onClick={() => onSelectFolder?.(folder.id)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left" title={folder.name} aria-current={folder.isCurrent ? 'true' : undefined}>
-                                        <FolderOpen className="h-4 w-4 shrink-0 text-white/55" />
+                                        <FolderOpen className="h-4 w-4 shrink-0 text-ink-muted" />
                                         <span className="min-w-0 flex-1 truncate">{folder.name}</span>
                                     </button>
-                                    {folder.entryCount > 0 ? <span className="tabular-nums text-white/55">{folder.entryCount}</span> : null}
-                                    {folder.isCurrent ? <span className="uppercase tracking-wider text-white/55">current</span> : null}
+                                    {folder.entryCount > 0 ? <span className="tabular-nums text-ink-muted">{folder.entryCount}</span> : null}
+                                    {folder.isCurrent ? <span className="uppercase tracking-wider text-ink-muted">current</span> : null}
                                     {onRemoveFolder ? (
-                                        <button type="button" onClick={() => onRemoveFolder(folder.id)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-white/55 hover:bg-red-500/10 hover:text-red-300" aria-label={`Remove ${folder.name}`} title={`Remove ${folder.name}`}><Trash2 className="h-4 w-4" /></button>
+                                        <button type="button" onClick={() => onRemoveFolder(folder.id)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-danger-soft hover:text-danger" aria-label={`Remove ${folder.name}`} title={`Remove ${folder.name}`}><Trash2 className="h-4 w-4" /></button>
                                     ) : null}
                                 </div>
                             ))}
                         </div>
                     ) : folderName ? (
-                        <div className="flex min-h-11 items-center gap-2 rounded-md border border-white/10 bg-white/5 px-3 text-xs text-white/65"><FolderOpen className="h-4 w-4 shrink-0 text-white/55" /><span className="min-w-0 flex-1 truncate">{folderName}</span><span className="uppercase tracking-wider text-white/55">current</span></div>
+                        <div className="flex min-h-11 items-center gap-2 rounded-md border border-line-subtle bg-subtle px-3 text-xs text-ink-secondary"><FolderOpen className="h-4 w-4 shrink-0 text-ink-muted" /><span className="min-w-0 flex-1 truncate">{folderName}</span><span className="uppercase tracking-wider text-ink-muted">current</span></div>
                     ) : (
-                        <div className="rounded-md border border-dashed border-white/10 bg-white/[0.03] px-3 py-3 text-xs text-white/55">No folder selected</div>
+                        <div className="rounded-md border border-dashed border-line-subtle bg-subtle px-3 py-3 text-xs text-ink-muted">No folder selected</div>
                     )}
                     <div className="grid gap-2 sm:grid-cols-2">
                         {onRescan ? <ManageOptionButton onClick={onRescan}>Rescan folder</ManageOptionButton> : null}
@@ -1601,8 +1604,8 @@ function LibrarySharingPanel({
                     onOpenGalleryInvitation={onOpenGalleryInvitation} />
             </CollapsibleSection>
             <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-lg border border-white/10 bg-white/[0.035] p-3"><div className="text-lg font-semibold text-white">{outgoingScopeCount}</div><div className="text-xs text-white/55">outgoing scopes</div></div>
-                <div className="rounded-lg border border-white/10 bg-white/[0.035] p-3"><div className="text-lg font-semibold text-white">{activeReceivedCount}</div><div className="text-xs text-white/55">received scopes</div></div>
+                <div className="rounded-lg border border-line-subtle bg-subtle p-3"><div className="text-lg font-semibold text-ink">{outgoingScopeCount}</div><div className="text-xs text-ink-muted">outgoing scopes</div></div>
+                <div className="rounded-lg border border-line-subtle bg-subtle p-3"><div className="text-lg font-semibold text-ink">{activeReceivedCount}</div><div className="text-xs text-ink-muted">received scopes</div></div>
             </div>
             <CollapsibleSection label="Share gallery">
                 <div className="space-y-2">
@@ -1615,8 +1618,8 @@ function LibrarySharingPanel({
                             }}
                             className={`flex w-full items-center justify-center gap-2 rounded-md border px-2.5 py-1.5 text-xs uppercase tracking-[0.16em] transition-colors ${
                                 creatingGalleryShareInvite
-                                    ? 'border-white/10 bg-white/5 text-white/55 cursor-wait'
-                                    : 'border-[#e94560]/25 bg-[#e94560]/10 text-[#ff9db0] hover:bg-[#e94560]/16'
+                                    ? 'border-line-subtle bg-subtle text-ink-muted cursor-wait'
+                                    : 'border-accent-border bg-accent-soft text-accent hover:bg-accent-soft'
                             }`}
                         >
                             <Link className="h-3 w-3" />
@@ -1627,7 +1630,7 @@ function LibrarySharingPanel({
                         <ShareInviteCard invite={galleryShareInvite} onRevoke={onRevokeGalleryShareInvite} />
                     ) : null}
                     <div className="pt-1">
-                        <div className="mb-1 text-xs uppercase tracking-[0.16em] text-white/55">Existing people</div>
+                        <div className="mb-1 text-xs uppercase tracking-[0.16em] text-ink-muted">Existing people</div>
                         <ShareWithField
                             value={gallerySharePersonIds}
                             peers={sharePeerOptions}
@@ -1640,7 +1643,7 @@ function LibrarySharingPanel({
 
             <CollapsibleSection label="Collection Sharing" defaultOpen={collections.length > 0}>
                 {collections.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-white/10 px-2.5 py-2 text-xs text-white/55">
+                    <div className="rounded-md border border-dashed border-line-subtle px-2.5 py-2 text-xs text-ink-muted">
                         Create collections in Browse to manage sharing here.
                     </div>
                 ) : (
@@ -1662,16 +1665,16 @@ function LibrarySharingPanel({
 
             <CollapsibleSection label="People sharing" defaultOpen={false}>
                 {clusters.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-white/10 px-3 py-3 text-xs text-white/55">
+                    <div className="rounded-md border border-dashed border-line-subtle px-3 py-3 text-xs text-ink-muted">
                         No named people yet.
                     </div>
                 ) : (
                     <div className="space-y-3">
                         <label className="block">
                             <span className="sr-only">Search people sharing scopes</span>
-                            <input type="search" value={clusterShareQuery} onChange={event => setClusterShareQuery(event.target.value)} placeholder="Search people…" className="min-h-11 w-full rounded-md border border-white/12 bg-black/25 px-3 text-xs text-white outline-none placeholder:text-white/55 focus:border-[#ff9db0]/60" />
+                            <input type="search" value={clusterShareQuery} onChange={event => setClusterShareQuery(event.target.value)} placeholder="Search people…" className="min-h-11 w-full rounded-md border border-line bg-field px-3 text-xs text-ink outline-none placeholder:text-ink-muted focus:border-accent" />
                         </label>
-                        <div className="text-xs text-white/55">Showing {visibleSharingClusters.length} of {matchingSharingClusters.length} matching people</div>
+                        <div className="text-xs text-ink-muted">Showing {visibleSharingClusters.length} of {matchingSharingClusters.length} matching people</div>
                         {visibleSharingClusters.map(cluster => (
                             <ManageClusterShareRow
                                 key={cluster.clusterId}
@@ -1681,24 +1684,24 @@ function LibrarySharingPanel({
                                 onShareChange={personIds => onClusterShareChange(cluster.clusterId, personIds)}
                             />
                         ))}
-                        {visibleSharingClusters.length === 0 ? <div className="rounded-md border border-dashed border-white/10 px-3 py-3 text-xs text-white/55">No people match this search.</div> : null}
+                        {visibleSharingClusters.length === 0 ? <div className="rounded-md border border-dashed border-line-subtle px-3 py-3 text-xs text-ink-muted">No people match this search.</div> : null}
                     </div>
                 )}
             </CollapsibleSection>
 
             <CollapsibleSection label="Received" defaultOpen={receivedShareScopes.length > 0}>
                 {receivedShareScopes.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-white/10 px-3 py-3 text-xs text-white/55">No certificate-backed shares received.</div>
+                    <div className="rounded-md border border-dashed border-line-subtle px-3 py-3 text-xs text-ink-muted">No certificate-backed shares received.</div>
                 ) : (
                     <div className="space-y-2">
                         {receivedShareScopes.map(scope => (
-                            <div key={scope.certificateIdHash} className="rounded-md border border-white/10 bg-white/[0.035] p-3 text-xs">
+                            <div key={scope.certificateIdHash} className="rounded-md border border-line-subtle bg-subtle p-3 text-xs">
                                 <div className="flex items-start justify-between gap-3">
-                                    <div className="min-w-0"><div className="truncate font-medium text-white/85">{scope.scope.kind} · {scope.scope.id}</div><div className="truncate text-white/50">from {scope.issuer.slice(0, 16)}…{scope.photoCount !== null ? ` · ${scope.photoCount} photos` : ''}</div></div>
-                                    <span className={`rounded-full px-2 py-1 ${scope.status === 'active' ? 'bg-emerald-500/12 text-emerald-200' : scope.status === 'revoked' ? 'bg-white/8 text-white/60' : 'bg-amber-500/12 text-amber-100'}`}>{scope.status === 'active' ? 'Verified' : scope.status === 'revoked' ? 'Revoked' : 'Invalid'}</span>
+                                    <div className="min-w-0"><div className="truncate font-medium text-ink">{scope.scope.kind} · {scope.scope.id}</div><div className="truncate text-ink-muted">from {scope.issuer.slice(0, 16)}…{scope.photoCount !== null ? ` · ${scope.photoCount} photos` : ''}</div></div>
+                                    <span className={`rounded-full px-2 py-1 ${scope.status === 'active' ? 'bg-success-soft text-success' : scope.status === 'revoked' ? 'bg-subtle text-ink-secondary' : 'bg-warning-soft text-warning'}`}>{scope.status === 'active' ? 'Verified' : scope.status === 'revoked' ? 'Revoked' : 'Invalid'}</span>
                                 </div>
-                                {scope.status === 'revoked' ? <p className="mt-2 text-white/55">Future updates stopped. Photos already stored locally remain.</p> : null}
-                                {scope.invalidReason ? <p className="mt-2 text-amber-100/80">{scope.invalidReason}</p> : null}
+                                {scope.status === 'revoked' ? <p className="mt-2 text-ink-muted">Future updates stopped. Photos already stored locally remain.</p> : null}
+                                {scope.invalidReason ? <p className="mt-2 text-warning">{scope.invalidReason}</p> : null}
                             </div>
                         ))}
                     </div>
@@ -1730,16 +1733,16 @@ function LibraryConfigPanel({
             <SectionLabel>Ingestion</SectionLabel>
 
             {canClaimAuthorshipOnIngest && (
-                <label className="flex items-start gap-2 rounded-md border border-white/10 bg-white/5 px-2.5 py-2">
+                <label className="flex items-start gap-2 rounded-md border border-line-subtle bg-subtle px-2.5 py-2">
                     <input
                         type="checkbox"
                         checked={claimAuthorshipOnIngest}
                         onChange={event => onClaimAuthorshipOnIngestChange(event.target.checked)}
-                        className="mt-0.5 h-3.5 w-3.5 accent-[#e94560]"
+                        className="mt-0.5 h-3.5 w-3.5 accent-accent"
                     />
                     <div className="space-y-1">
-                        <div className="text-xs text-white/72">Claim authorship on ingest</div>
-                        <p className="text-xs leading-relaxed text-white/55">
+                        <div className="text-xs text-ink">Claim authorship on ingest</div>
+                        <p className="text-xs leading-relaxed text-ink-muted">
                             Sign each imported image hash with this fotos identity so authenticity proof ships with shared photos.
                         </p>
                     </div>
@@ -1747,11 +1750,11 @@ function LibraryConfigPanel({
             )}
 
             <div>
-                <label className="text-xs text-white/55 mb-1 block">Default mode</label>
+                <label className="text-xs text-ink-muted mb-1 block">Default mode</label>
                 <select
                     value={settings.storage.defaultMode}
                     onChange={e => onUpdateStorage({ defaultMode: e.target.value as StorageMode })}
-                    className="w-full bg-white/5 border border-white/10 text-xs text-white/60 px-2.5 py-1.5 rounded-md focus:outline-none cursor-pointer"
+                    className="w-full bg-subtle border border-line-subtle text-xs text-ink-secondary px-2.5 py-1.5 rounded-md focus:outline-none cursor-pointer"
                 >
                     <option value="reference">Reference</option>
                     <option value="metadata">Metadata</option>
@@ -1759,9 +1762,9 @@ function LibraryConfigPanel({
                 </select>
             </div>
 
-            <div className="p-2.5 bg-white/5 rounded-md text-xs text-white/55 space-y-0.5">
-                <p><span className="text-yellow-400/60 font-mono">R</span> Reference — pointer to file</p>
-                <p><span className="text-blue-400/60 font-mono">M</span> Metadata — EXIF + thumbnail</p>
+            <div className="p-2.5 bg-subtle rounded-md text-xs text-ink-muted space-y-0.5">
+                <p><span className="text-warning font-mono">R</span> Reference — pointer to file</p>
+                <p><span className="text-info font-mono">M</span> Metadata — EXIF + thumbnail</p>
                 <p><span className="text-green-400/60 font-mono">I</span> Ingest — full blob copy</p>
             </div>
 
@@ -1793,8 +1796,8 @@ function ManageOptionButton({
             onClick={onClick}
             className={`min-h-11 w-full rounded-md border px-3 py-2 text-left text-xs transition-colors ${
                 accent
-                    ? 'border-[#e94560]/25 bg-[#e94560]/8 text-[#ff9db0]/75 hover:bg-[#e94560]/14 hover:text-[#ffc3cf]'
-                    : 'border-white/10 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white/68'
+                    ? 'border-accent-border bg-accent-soft text-accent hover:bg-accent-soft hover:text-accent'
+                    : 'border-line-subtle bg-subtle text-ink-muted hover:bg-hover hover:text-ink'
             }`}
         >
             {children}
@@ -1818,9 +1821,9 @@ function ManageCollectionShareRow({
     onShareChange: (personIds: string[]) => Promise<void> | void;
 }) {
     return (
-        <div className="space-y-2 rounded-md border border-white/10 bg-white/[0.035] px-2.5 py-2">
+        <div className="space-y-2 rounded-md border border-line-subtle bg-subtle px-2.5 py-2">
             <div className="flex items-start gap-2">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/10 bg-black/20 text-xs font-semibold text-white/55">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line-subtle bg-field text-xs font-semibold text-ink-muted">
                     {collection.photoCount}
                 </div>
                 <div className="min-w-0 flex-1">
@@ -1829,16 +1832,16 @@ function ManageCollectionShareRow({
                         fallback={collection.name}
                         placeholder="Name this collection"
                         onSubmit={name => onRename(collection.id, name)}
-                        labelClassName="truncate text-xs text-white/75"
+                        labelClassName="truncate text-xs text-ink"
                     />
-                    <div className="text-xs text-white/55">
+                    <div className="text-xs text-ink-muted">
                         {collection.photoCount} photo{collection.photoCount === 1 ? '' : 's'} · {collection.faceCount} face{collection.faceCount === 1 ? '' : 's'}
                     </div>
                 </div>
                 <button
                     type="button"
                     onClick={() => onDelete(collection.id)}
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-white/55 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger"
                     aria-label={`Delete collection ${collection.name}`}
                     title="Delete collection"
                 >
@@ -1867,10 +1870,10 @@ function ManageClusterShareRow({
     onShareChange: (personIds: string[]) => Promise<void> | void;
 }) {
     return (
-        <div className="space-y-2 rounded-md border border-white/10 bg-white/[0.035] px-2.5 py-2">
+        <div className="space-y-2 rounded-md border border-line-subtle bg-subtle px-2.5 py-2">
             <div className="space-y-0.5">
-                <div className="truncate text-xs text-white/72">{cluster.label}</div>
-                <div className="text-xs text-white/55">
+                <div className="truncate text-xs text-ink">{cluster.label}</div>
+                <div className="text-xs text-ink-muted">
                     {cluster.photoCount} photo{cluster.photoCount === 1 ? '' : 's'} · {cluster.faceCount} face{cluster.faceCount === 1 ? '' : 's'}
                     {cluster.memberClusterIds.length > 1 ? ` · ${cluster.memberClusterIds.length} clusters` : ''}
                 </div>
@@ -1889,6 +1892,7 @@ function SettingsTab({
     active,
     settings,
     onUpdateStorage,
+    onUpdateDisplay,
     onUpdateDeviceName,
     onUpdateAnalysis,
     acceptSharing,
@@ -1910,6 +1914,7 @@ function SettingsTab({
     active: boolean;
     settings: FotosSettings;
     onUpdateStorage: (updates: Partial<FotosSettings['storage']>) => void;
+    onUpdateDisplay: (updates: Partial<DisplaySettings>) => void;
     onUpdateDeviceName: (name: string) => void;
     onUpdateAnalysis: (updates: Partial<FotosSettings['analysis']>) => void;
     acceptSharing: boolean;
@@ -1931,6 +1936,7 @@ function SettingsTab({
     const { deviceSettings, updateDeviceSettings } = useDeviceSettings(fotosModel);
 
     const settingsSections = [
+        { id: 'settings-appearance', label: 'Appearance' },
         { id: 'settings-identity', label: 'Identity' },
         { id: 'settings-storage', label: 'Storage' },
         { id: 'settings-imageai', label: 'Image AI' },
@@ -1996,7 +2002,7 @@ function SettingsTab({
     return (
         <div className="flex flex-col -m-3 min-h-0">
             {/* Sticky pill navigation */}
-            <div className="sticky top-0 z-10 bg-[#0d0d0d] border-b border-white/8 px-3 py-2">
+            <div className="sticky top-0 z-10 bg-panel border-b border-line-subtle px-3 py-2">
                 <div className="flex gap-1 overflow-x-auto scrollbar-none" aria-label="Settings sections">
                     {settingsSections.map(section => (
                         <button
@@ -2004,8 +2010,8 @@ function SettingsTab({
                             onClick={() => scrollToSection(section.id)}
                             className={`shrink-0 text-xs font-medium px-2.5 py-1 rounded-full transition-colors ${
                                 activeSection === section.id
-                                    ? 'bg-white/10 text-white/80'
-                                    : 'text-white/55 hover:text-white/55'
+                                    ? 'bg-hover text-ink'
+                                    : 'text-ink-muted hover:text-ink'
                             }`}
                         >
                             {section.label}
@@ -2016,6 +2022,20 @@ function SettingsTab({
 
             {/* Scrollable settings content */}
             <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-3 space-y-4">
+                <div id="settings-appearance" ref={el => setSectionRef('settings-appearance', el)}>
+                    <CollapsibleSection label="Appearance" defaultOpen>
+                        <SkinSwitcher
+                            variant="panel"
+                            skin={settings.display.skin}
+                            colorMode={settings.display.colorMode}
+                            onSkinChange={skin => onUpdateDisplay({ skin })}
+                            onColorModeChange={colorMode => onUpdateDisplay({ colorMode })}
+                        />
+                    </CollapsibleSection>
+                </div>
+
+                <div className="border-t border-line-subtle pt-4 mt-2" />
+
                 <div id="settings-identity" ref={el => setSectionRef('settings-identity', el)}>
                     <FotosSettingsPanel
                         active={active}
@@ -2025,7 +2045,7 @@ function SettingsTab({
                     />
                 </div>
 
-                <div className="border-t border-white/10 pt-4 mt-2" />
+                <div className="border-t border-line-subtle pt-4 mt-2" />
 
                 <div id="settings-storage" ref={el => setSectionRef('settings-storage', el)}>
                     <CollapsibleSection label="Storage" defaultOpen={false}>
@@ -2081,43 +2101,43 @@ function SettingsTab({
 
                 <div id="settings-imageai" ref={el => setSectionRef('settings-imageai', el)}>
                     <CollapsibleSection label="Image AI">
-                        <label className="flex items-start gap-2 rounded-md border border-white/10 bg-white/5 px-2.5 py-2">
+                        <label className="flex items-start gap-2 rounded-md border border-line-subtle bg-subtle px-2.5 py-2">
                             <input
                                 type="checkbox"
                                 checked={settings.analysis.faceAnalyticsEnabled}
                                 onChange={event => onUpdateAnalysis({ faceAnalyticsEnabled: event.target.checked })}
-                                className="mt-0.5 h-3.5 w-3.5 accent-[#e94560]"
+                                className="mt-0.5 h-3.5 w-3.5 accent-accent"
                             />
                             <div className="space-y-1">
-                                <div className="text-xs text-white/72">Enable face analytics</div>
-                                <p className="text-xs leading-relaxed text-white/55">
+                                <div className="text-xs text-ink">Enable face analytics</div>
+                                <p className="text-xs leading-relaxed text-ink-muted">
                                     Download face models only when you choose to use people clustering and similar-face search.
                                 </p>
                             </div>
                         </label>
 
                         {showOnboarding && (
-                            <div className="relative bg-[#e94560] text-white p-3 rounded-lg shadow-xl mt-2 animate-[viewFadeIn_300ms_ease] z-50">
+                            <div className="relative bg-accent text-ink-on-accent p-3 rounded-lg shadow-float mt-2 animate-[viewFadeIn_300ms_ease] z-50">
                                 <div className="flex items-start justify-between gap-2">
                                     <div>
                                         <p className="font-semibold text-xs mb-0.5">👤 Face & AI Analytics</p>
-                                        <p className="text-xs text-white/95 leading-tight">Enable face analytics here to cluster people and enable facial search.</p>
+                                        <p className="text-xs opacity-90 leading-tight">Enable face analytics here to cluster people and enable facial search.</p>
                                     </div>
-                                    <button type="button" onClick={onDismissOnboarding} className="text-white/60 hover:text-white text-xs font-bold shrink-0">✕</button>
+                                    <button type="button" onClick={onDismissOnboarding} className="opacity-70 hover:opacity-100 text-xs font-bold shrink-0">✕</button>
                                 </div>
                             </div>
                         )}
 
-                        <label className="flex items-start gap-2 rounded-md border border-white/10 bg-white/5 px-2.5 py-2">
+                        <label className="flex items-start gap-2 rounded-md border border-line-subtle bg-subtle px-2.5 py-2">
                             <input
                                 type="checkbox"
                                 checked={settings.analysis.semanticSearchEnabled}
                                 onChange={event => onUpdateAnalysis({ semanticSearchEnabled: event.target.checked })}
-                                className="mt-0.5 h-3.5 w-3.5 accent-[#e94560]"
+                                className="mt-0.5 h-3.5 w-3.5 accent-accent"
                             />
                             <div className="space-y-1">
-                                <div className="text-xs text-white/72">Enable semantic search</div>
-                                <p className="text-xs leading-relaxed text-white/55">
+                                <div className="text-xs text-ink">Enable semantic search</div>
+                                <p className="text-xs leading-relaxed text-ink-muted">
                                     Download the multimodal search model only when you want meaning-based search.
                                 </p>
                             </div>
@@ -2128,35 +2148,35 @@ function SettingsTab({
 
                 <div id="settings-history" ref={el => setSectionRef('settings-history', el)}>
                     <CollapsibleSection label="Saved places" defaultOpen={historyEnabled || historyVisibleEntryCount > 0}>
-                        <label className="flex items-start gap-2 rounded-md border border-white/10 bg-white/5 px-2.5 py-2">
+                        <label className="flex items-start gap-2 rounded-md border border-line-subtle bg-subtle px-2.5 py-2">
                             <input
                                 type="checkbox"
                                 checked={historyEnabled}
                                 onChange={event => onHistoryEnabledChange(event.target.checked)}
-                                className="mt-0.5 h-3.5 w-3.5 accent-[#e94560]"
+                                className="mt-0.5 h-3.5 w-3.5 accent-accent"
                             />
                             <div className="space-y-1">
-                                <div className="text-xs text-white/72">Remember places as you browse</div>
-                                <p className="text-xs leading-relaxed text-white/55">
+                                <div className="text-xs text-ink">Remember places as you browse</div>
+                                <p className="text-xs leading-relaxed text-ink-muted">
                                     Save gallery locations in synced settings so your trusted devices can resume where you left off.
                                 </p>
                             </div>
                         </label>
 
-                        <div className="rounded-md bg-white/[0.035] px-2.5 py-2 text-xs text-white/55">
+                        <div className="rounded-md bg-subtle px-2.5 py-2 text-xs text-ink-muted">
                             {historyReady
                                 ? `${historyVisibleEntryCount} saved place${historyVisibleEntryCount === 1 ? '' : 's'} across ${historyBranchCount} branch${historyBranchCount === 1 ? '' : 'es'}`
                                 : 'Loading synced history...'}
                         </div>
 
                         {!historyEnabled && historyVisibleEntryCount > 0 && (
-                            <div className="text-xs leading-relaxed text-white/55">
+                            <div className="text-xs leading-relaxed text-ink-muted">
                                 Recording is paused. Existing branches stay available until you delete them.
                             </div>
                         )}
 
                         {historyVisibleEntryCount === 0 ? (
-                            <div className="rounded-md border border-dashed border-white/10 px-2.5 py-2 text-xs text-white/55">
+                            <div className="rounded-md border border-dashed border-line-subtle px-2.5 py-2 text-xs text-ink-muted">
                                 {historyEnabled ? 'Open folders and follow breadcrumbs to start a shared history.' : 'Enable recording to save breadcrumb branches here.'}
                             </div>
                         ) : (
@@ -2321,16 +2341,16 @@ function SettingsCheckbox({
     onChange: (checked: boolean) => void;
 }) {
     return (
-        <label className="flex items-start gap-2 rounded-md border border-white/10 bg-white/5 px-2.5 py-2">
+        <label className="flex items-start gap-2 rounded-md border border-line-subtle bg-subtle px-2.5 py-2">
             <input
                 type="checkbox"
                 checked={checked}
                 onChange={event => onChange(event.target.checked)}
-                className="mt-0.5 h-3.5 w-3.5 accent-[#e94560]"
+                className="mt-0.5 h-3.5 w-3.5 accent-accent"
             />
             <div className="space-y-1">
-                <div className="text-xs text-white/72">{label}</div>
-                <p className="text-xs leading-relaxed text-white/55">{detail}</p>
+                <div className="text-xs text-ink">{label}</div>
+                <p className="text-xs leading-relaxed text-ink-muted">{detail}</p>
             </div>
         </label>
     );
@@ -2339,7 +2359,7 @@ function SettingsCheckbox({
 function SmallField({ label, children }: { label: string; children: React.ReactNode }) {
     return (
         <label className="block">
-            <span className="text-xs text-white/55 mb-0.5 block">{label}</span>
+            <span className="text-xs text-ink-muted mb-0.5 block">{label}</span>
             {children}
         </label>
     );
@@ -2374,22 +2394,22 @@ function HistoryBranchRow({
     return (
         <div className="space-y-1">
             <div
-                className="rounded-md border border-white/8 bg-white/[0.035] px-2.5 py-2"
+                className="rounded-md border border-line-subtle bg-subtle px-2.5 py-2"
                 style={{ marginLeft: `${depth * 14}px` }}
             >
                 <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1 space-y-1">
-                        <div className="truncate text-xs text-white/72">
+                        <div className="truncate text-xs text-ink">
                             {label}
                         </div>
-                        <div className="truncate text-xs text-white/55">
+                        <div className="truncate text-xs text-ink-muted">
                             {trail || folderName || 'Library'}
                         </div>
-                        <div className="text-xs text-white/55">
+                        <div className="text-xs text-ink-muted">
                             {new Date(node.entry.createdAt).toLocaleString()}
                         </div>
                         {!canNavigate && (
-                            <div className="text-xs leading-relaxed text-white/55">
+                            <div className="text-xs leading-relaxed text-ink-muted">
                                 Open {folderName || 'this folder'} to restore this branch.
                             </div>
                         )}
@@ -2401,10 +2421,10 @@ function HistoryBranchRow({
                             disabled={!canNavigate || isCurrent}
                             className={`rounded-md px-2 py-1 text-xs transition-colors ${
                                 isCurrent
-                                    ? 'bg-[#e94560]/15 text-[#ff9db0]'
+                                    ? 'bg-accent-soft text-accent'
                                     : canNavigate
-                                        ? 'bg-white/6 text-white/55 hover:bg-white/10 hover:text-white/72'
-                                        : 'bg-white/4 text-white/55 cursor-not-allowed'
+                                        ? 'bg-subtle text-ink-muted hover:bg-hover hover:text-ink'
+                                        : 'bg-subtle text-ink-muted cursor-not-allowed'
                             }`}
                         >
                             {isCurrent ? 'Current' : 'Open'}
@@ -2412,7 +2432,7 @@ function HistoryBranchRow({
                         <button
                             type="button"
                             onClick={() => onDelete(node.entry.eventId)}
-                            className="flex h-11 w-11 items-center justify-center rounded-md text-white/55 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                            className="flex h-11 w-11 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger"
                             aria-label={`Delete history entry ${label}`}
                         >
                             <Trash2 className="w-3 h-3" />

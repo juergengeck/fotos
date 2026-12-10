@@ -62,48 +62,48 @@ export function SelectionActionBar({
     return (
         <section
             aria-label="Selection actions"
-            className={`absolute ${mobile ? 'bottom-20 landscape:bottom-3' : 'bottom-3'} left-1/2 z-40 w-[min(94vw,760px)] -translate-x-1/2 rounded-xl border border-white/15 bg-black/90 p-2.5 shadow-2xl backdrop-blur-md view-enter`}
+            className={`absolute ${mobile ? 'bottom-20 landscape:bottom-3' : 'bottom-3'} left-1/2 z-40 w-[min(94vw,760px)] -translate-x-1/2 rounded-xl border border-line bg-elevated/95 p-2.5 shadow-float backdrop-blur-md view-enter`}
         >
             <div className="flex flex-wrap items-center gap-2">
-                <div className="min-w-0 flex-1 text-xs font-medium text-white/85" aria-live="polite">
+                <div className="min-w-0 flex-1 text-xs font-medium text-ink" aria-live="polite">
                     {photoCount > 0 ? `${photoCount} photo${photoCount === 1 ? '' : 's'}` : ''}
                     {photoCount > 0 && peopleCount > 0 ? ', ' : ''}
                     {peopleCount > 0 ? `${peopleCount} ${peopleCount === 1 ? 'person' : 'people'}` : ''}
-                    <span className="text-white/55"> selected</span>
-                    {hiddenCount > 0 ? <span className="ml-1 text-amber-200/85">· {hiddenCount} hidden</span> : null}
+                    <span className="text-ink-muted"> selected</span>
+                    {hiddenCount > 0 ? <span className="ml-1 text-warning">· {hiddenCount} hidden</span> : null}
                 </div>
                 {hiddenCount > 0 ? (
-                    <button type="button" onClick={onClearHidden} className="min-h-11 rounded-md px-3 text-xs text-amber-100 hover:bg-amber-500/15">
+                    <button type="button" onClick={onClearHidden} className="min-h-11 rounded-md px-3 text-xs text-warning hover:bg-warning-soft">
                         Clear hidden
                     </button>
                 ) : null}
-                <button type="button" onClick={onSelectAllVisible} className="min-h-11 rounded-md px-3 text-xs text-white/70 hover:bg-white/10 hover:text-white">
+                <button type="button" onClick={onSelectAllVisible} className="min-h-11 rounded-md px-3 text-xs text-ink-secondary hover:bg-hover hover:text-ink">
                     Select all visible {visibleDomain}
                 </button>
-                <button type="button" onClick={onClear} aria-label="Clear selection" className="flex h-11 w-11 items-center justify-center rounded-md text-white/65 hover:bg-white/10 hover:text-white">
+                <button type="button" onClick={onClear} aria-label="Clear selection" className="flex h-11 w-11 items-center justify-center rounded-md text-ink-muted hover:bg-hover hover:text-ink">
                     <X className="h-4 w-4" />
                 </button>
             </div>
 
-            <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-white/10 pt-2">
-                <button type="button" onClick={onShareSelection} className="flex min-h-11 items-center gap-2 rounded-md bg-[#e94560] px-3 text-xs font-medium text-white hover:bg-[#d13354]">
+            <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line-subtle pt-2">
+                <button type="button" onClick={onShareSelection} className="flex min-h-11 items-center gap-2 rounded-md bg-accent px-3 text-xs font-medium text-ink-on-accent hover:bg-accent-hover">
                     <Share2 className="h-4 w-4" /> Share selection…
                 </button>
-                <button type="button" onClick={() => { setPanel(panel === 'collection' ? null : 'collection'); setDraft(''); }} className="flex min-h-11 items-center gap-2 rounded-md bg-white/10 px-3 text-xs text-white/85 hover:bg-white/15">
+                <button type="button" onClick={() => { setPanel(panel === 'collection' ? null : 'collection'); setDraft(''); }} className="flex min-h-11 items-center gap-2 rounded-md bg-subtle px-3 text-xs text-ink hover:bg-hover">
                     <FolderPlus className="h-4 w-4" /> Add to collection
                 </button>
                 {peopleCount > 0 ? (
                     <>
-                        <button type="button" onClick={() => { setPanel(panel === 'name' ? null : 'name'); setDraft(''); }} className="flex min-h-11 items-center gap-2 rounded-md bg-white/10 px-3 text-xs text-white/85 hover:bg-white/15">
+                        <button type="button" onClick={() => { setPanel(panel === 'name' ? null : 'name'); setDraft(''); }} className="flex min-h-11 items-center gap-2 rounded-md bg-subtle px-3 text-xs text-ink hover:bg-hover">
                             <Users className="h-4 w-4" /> Name…
                         </button>
                         {peopleCount > 1 ? (
-                            <button type="button" onClick={onGroupPeople} className="min-h-11 rounded-md px-3 text-xs text-white/70 hover:bg-white/10 hover:text-white">
+                            <button type="button" onClick={onGroupPeople} className="min-h-11 rounded-md px-3 text-xs text-ink-secondary hover:bg-hover hover:text-ink">
                                 Group as one person
                             </button>
                         ) : null}
                         {onMergePeople && mergeTargetLabel ? (
-                            <button type="button" onClick={onMergePeople} className="min-h-11 rounded-md px-3 text-xs text-white/70 hover:bg-white/10 hover:text-white">
+                            <button type="button" onClick={onMergePeople} className="min-h-11 rounded-md px-3 text-xs text-ink-secondary hover:bg-hover hover:text-ink">
                                 Merge into {mergeTargetLabel}
                             </button>
                         ) : null}
@@ -115,7 +115,7 @@ export function SelectionActionBar({
                         onClick={() => { void onExportPhotos(); }}
                         disabled={exporting || peopleCount > 0 || photoCount === 0}
                         title={peopleCount > 0 ? 'Export applies only to photo-only selections.' : undefined}
-                        className="flex min-h-11 items-center gap-2 rounded-md px-3 text-xs text-white/70 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+                        className="flex min-h-11 items-center gap-2 rounded-md px-3 text-xs text-ink-secondary hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
                     >
                         <Download className="h-4 w-4" /> Export
                     </button>
@@ -123,7 +123,7 @@ export function SelectionActionBar({
             </div>
 
             {panel ? (
-                <form className="mt-2 flex flex-wrap gap-2 rounded-lg border border-white/10 bg-white/[0.04] p-2" onSubmit={event => { event.preventDefault(); submitDraft(); }}>
+                <form className="mt-2 flex flex-wrap gap-2 rounded-lg border border-line-subtle bg-subtle p-2" onSubmit={event => { event.preventDefault(); submitDraft(); }}>
                     {panel === 'collection' && collections.length > 0 ? (
                         <select
                             aria-label="Existing collection"
@@ -133,7 +133,7 @@ export function SelectionActionBar({
                                 onAddToCollection(event.target.value);
                                 setPanel(null);
                             }}
-                            className="min-h-11 rounded-md border border-white/15 bg-[#151515] px-3 text-xs text-white"
+                            className="min-h-11 rounded-md border border-line bg-field px-3 text-xs text-ink"
                         >
                             <option value="" disabled>Add to existing…</option>
                             {collections.map(collection => <option key={collection.id} value={collection.id}>{collection.name}</option>)}
@@ -145,9 +145,9 @@ export function SelectionActionBar({
                         onChange={event => setDraft(event.target.value)}
                         placeholder={panel === 'collection' ? 'New collection name' : peopleCount > 1 ? 'Name selected people' : 'Name selected person'}
                         aria-label={panel === 'collection' ? 'New collection name' : 'Name selected people'}
-                        className="min-h-11 min-w-48 flex-1 rounded-md border border-white/15 bg-black/35 px-3 text-sm text-white placeholder:text-white/55 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff9db0]"
+                        className="min-h-11 min-w-48 flex-1 rounded-md border border-line bg-field px-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent"
                     />
-                    <button type="submit" disabled={!draft.trim()} className="min-h-11 rounded-md bg-[#e94560] px-4 text-xs font-medium text-white disabled:opacity-35">
+                    <button type="submit" disabled={!draft.trim()} className="min-h-11 rounded-md bg-accent px-4 text-xs font-medium text-ink-on-accent hover:bg-accent-hover disabled:opacity-35">
                         {panel === 'collection' ? 'Create' : 'Apply name'}
                     </button>
                 </form>

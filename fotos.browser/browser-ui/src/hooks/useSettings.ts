@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+    applyFotosSkinToDocument,
     DEFAULT_SETTINGS_STORAGE_KEY,
     loadFotosSettings,
+    readStoredSkinPreferences,
     saveFotosSettings,
     type AnalysisSettings,
     type DisplaySettings,
@@ -32,6 +34,21 @@ export function useSettings(model: FotosModel | null, storageKey = DEFAULT_SETTI
     );
 
     useEffect(() => {
+        applyFotosSkinToDocument(settings.display.skin, settings.display.colorMode);
+        if (settings.display.colorMode !== 'system' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+            return;
+        }
+        const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+        const onChange = () => {
+            applyFotosSkinToDocument(settings.display.skin, settings.display.colorMode);
+        };
+        mediaQuery.addEventListener?.('change', onChange);
+        return () => {
+            mediaQuery.removeEventListener?.('change', onChange);
+        };
+    }, [settings.display.skin, settings.display.colorMode]);
+
+    useEffect(() => {
         if (!model?.settingsPlan) {
             return;
         }
@@ -58,8 +75,12 @@ export function useSettings(model: FotosModel | null, storageKey = DEFAULT_SETTI
                 const remoteSettings = deserializeFotosSettings(values);
                 const remoteAcceptSharing = resolveAcceptSharingPreference(values);
                 const localSettingsRaw = globalThis.localStorage?.getItem(storageKey);
+                const localSkinPrefs = readStoredSkinPreferences(globalThis.localStorage);
+                const hasLocalPreferences = Boolean(
+                    localSettingsRaw || localSkinPrefs.skin || localSkinPrefs.colorMode,
+                );
 
-                if (localSettingsRaw && isFotosSectionAtDefaults(values)) {
+                if (hasLocalPreferences && isFotosSectionAtDefaults(values)) {
                     const localSettings = loadFotosSettings(globalThis.localStorage, storageKey);
                     await model.settingsPlan.updateSection({
                         moduleId: FOTOS_SETTINGS_MODULE_ID,

@@ -1,5 +1,7 @@
 export type {
     StorageMode,
+    FotosSkin,
+    FotosColorMode,
     FaceInfo,
     SemanticInfo,
     PhotoEntry,
@@ -11,6 +13,24 @@ export type {
     AnalysisSettings,
 } from './types/fotos.js';
 export {DEFAULT_SETTINGS, getFaceCount} from './types/fotos.js';
+
+export type {FotosSkinDefinition} from './lib/skin.js';
+export {
+    FOTOS_SKIN_STORAGE_KEY,
+    FOTOS_MODE_STORAGE_KEY,
+    LEGACY_FOTOS_THEME_STORAGE_KEY,
+    DEFAULT_FOTOS_SKIN,
+    DEFAULT_FOTOS_COLOR_MODE,
+    FOTOS_SKINS,
+    FOTOS_COLOR_MODES,
+    normalizeFotosSkin,
+    normalizeFotosColorMode,
+    getFotosSkinDefinition,
+    resolveEffectiveColorMode,
+    readStoredSkinPreferences,
+    writeStoredSkinPreferences,
+    applyFotosSkinToDocument,
+} from './lib/skin.js';
 
 export type {DayGroup, GalleryFilterOptions} from './lib/gallery.js';
 export {

@@ -101,7 +101,7 @@ export function ConfirmModal({
 
     return (
         <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm animate-[fadeIn_150ms_ease]"
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-scrim backdrop-blur-sm animate-[fadeIn_150ms_ease]"
             onClick={pending ? undefined : onCancel}
             role="presentation"
         >
@@ -112,21 +112,21 @@ export function ConfirmModal({
                 aria-modal="true"
                 aria-labelledby={titleId}
                 aria-describedby={descriptionId}
-                className="w-full max-w-sm mx-4 rounded-xl border border-white/10 bg-[var(--surface-2,#1a1a1a)] p-5 shadow-2xl animate-[fadeIn_150ms_ease]"
+                className="w-full max-w-sm mx-4 rounded-xl border border-line bg-card p-5 shadow-float animate-[fadeIn_150ms_ease]"
                 onClick={e => e.stopPropagation()}
                 onKeyDown={handleKeyDown}
             >
                 <h2
                     id={titleId}
-                    className="text-sm font-medium text-[var(--fg,#eee)]"
+                    className="font-display text-base font-semibold text-ink"
                 >
                     {title}
                 </h2>
-                <p id={descriptionId} className="mt-2 text-xs leading-relaxed text-white/60">
+                <p id={descriptionId} className="mt-2 text-xs leading-relaxed text-ink-secondary">
                     {message}
                 </p>
                 {error && (
-                    <p role="alert" className="mt-3 rounded-md border border-red-400/25 bg-red-500/10 px-3 py-2 text-xs leading-relaxed text-red-200">
+                    <p role="alert" className="mt-3 rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-xs leading-relaxed text-danger-fg">
                         {error}
                     </p>
                 )}
@@ -137,7 +137,7 @@ export function ConfirmModal({
                         type="button"
                         onClick={onCancel}
                         disabled={pending}
-                        className="min-h-11 rounded-md border border-white/10 bg-white/5 px-4 py-2 text-xs text-white/65 transition-colors hover:bg-white/10 hover:text-white/85"
+                        className="min-h-11 rounded-md border border-line bg-subtle px-4 py-2 text-xs text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
                     >
                         {cancelLabel}
                     </button>
@@ -148,8 +148,8 @@ export function ConfirmModal({
                         disabled={pending}
                         className={`min-h-11 rounded-md px-4 py-2 text-xs font-medium transition-colors ${
                             isDestructive
-                                ? 'bg-[var(--danger,#a44)] text-[var(--danger-fg,#faa)] hover:bg-[#c55]'
-                                : 'bg-[var(--accent-primary,#e94560)] text-white hover:bg-[var(--accent-primary-hover,#d13354)]'
+                                ? 'bg-danger text-white hover:bg-danger-hover'
+                                : 'bg-accent text-ink-on-accent hover:bg-accent-hover'
                         }`}
                     >
                         {pending ? 'Applying…' : confirmLabel}

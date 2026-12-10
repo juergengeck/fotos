@@ -167,13 +167,13 @@ export function FotosIdPopup() {
   }, [sendResult]);
 
   return (
-    <div style={{ padding: '1.5rem', maxWidth: 420, margin: '0 auto' }}>
-      <h2 style={{ fontSize: '1.1rem', marginBottom: '1rem', textAlign: 'center' }}>
+    <div style={{ padding: '1.5rem', maxWidth: 420, margin: '0 auto', color: 'var(--ink-primary)' }}>
+      <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.25rem', fontWeight: 600, marginBottom: '1rem', textAlign: 'center', color: 'var(--ink-primary)' }}>
         {mode === 'recover' ? 'Recover fotos id' : 'Create fotos id'}
       </h2>
 
       {phase === 'waiting' && (
-        <p style={{ color: '#aaa', textAlign: 'center' }}>Connecting...</p>
+        <p style={{ color: 'var(--ink-muted)', textAlign: 'center' }}>Connecting...</p>
       )}
 
       {phase === 'setup' && (
@@ -189,19 +189,19 @@ export function FotosIdPopup() {
       )}
 
       {phase === 'done' && (
-        <p style={{ color: '#4ade80', textAlign: 'center' }}>
+        <p style={{ color: 'var(--success)', textAlign: 'center' }}>
           {mode === 'recover' ? 'Identity recovered! Closing...' : 'Identity created! Closing...'}
         </p>
       )}
 
       {phase === 'error' && (
         <div style={{ textAlign: 'center' }}>
-          <p style={{ color: '#ff6b6b' }}>{error}</p>
+          <p style={{ color: 'var(--danger)' }}>{error}</p>
           <button
             onClick={() => window.close()}
             style={{
-              marginTop: '1rem', padding: '8px 16px', background: '#333',
-              border: 'none', borderRadius: 6, color: '#eee', cursor: 'pointer',
+              marginTop: '1rem', padding: '8px 16px', background: 'var(--surface-subtle)',
+              border: '1px solid var(--border-default)', borderRadius: 6, color: 'var(--ink-primary)', cursor: 'pointer',
             }}
           >
             Close
@@ -226,10 +226,10 @@ const styles = {
   input: {
     width: '100%',
     padding: '8px 10px',
-    background: 'rgba(255,255,255,0.05)',
-    border: '1px solid rgba(255,255,255,0.1)',
+    background: 'var(--surface-input)',
+    border: '1px solid var(--border-default)',
     borderRadius: 6,
-    color: '#eee',
+    color: 'var(--ink-primary)',
     fontSize: '13px',
     outline: 'none',
   } as React.CSSProperties,
@@ -244,12 +244,13 @@ const styles = {
     transition: 'background 0.15s',
   } as React.CSSProperties,
   primaryButton: {
-    background: '#e94560',
-    color: '#fff',
+    background: 'var(--accent)',
+    color: 'var(--ink-on-accent)',
   } as React.CSSProperties,
   secondaryButton: {
-    background: 'rgba(255,255,255,0.05)',
-    color: 'rgba(255,255,255,0.5)',
+    background: 'var(--surface-subtle)',
+    border: '1px solid var(--border-default)',
+    color: 'var(--ink-secondary)',
   } as React.CSSProperties,
   disabledButton: {
     opacity: 0.4,
@@ -257,8 +258,8 @@ const styles = {
   } as React.CSSProperties,
   label: {
     display: 'block',
-    fontSize: '10px',
-    color: 'rgba(255,255,255,0.3)',
+    fontSize: '12px',
+    color: 'var(--ink-secondary)',
     marginBottom: 4,
   } as React.CSSProperties,
   toggleRow: {
@@ -266,24 +267,24 @@ const styles = {
     alignItems: 'center',
     gap: 6,
     marginTop: 6,
-    color: 'rgba(255,255,255,0.45)',
-    fontSize: '11px',
+    color: 'var(--ink-muted)',
+    fontSize: '12px',
     userSelect: 'none',
   } as React.CSSProperties,
   checkbox: {
-    width: 12,
-    height: 12,
-    accentColor: '#e94560',
+    width: 16,
+    height: 16,
+    accentColor: 'var(--accent)',
   } as React.CSSProperties,
   hint: {
-    fontSize: '10px',
+    fontSize: '12px',
     lineHeight: '1.5',
-    color: 'rgba(255,255,255,0.3)',
-    marginBottom: 8,
+    color: 'var(--ink-muted)',
+    marginBottom: 10,
   } as React.CSSProperties,
   error: {
-    fontSize: '11px',
-    color: '#ff6b6b',
+    fontSize: '12px',
+    color: 'var(--danger)',
     marginTop: 6,
   } as React.CSSProperties,
   section: {
@@ -560,11 +561,11 @@ function FotosIdSetupForm(props: {
     return (
       <div style={{ textAlign: 'center' }}>
         <div style={{
-          width: 24, height: 24, border: '2px solid rgba(255,255,255,0.15)',
-          borderTopColor: '#e94560', borderRadius: '50%',
+          width: 24, height: 24, border: '2px solid var(--border-default)',
+          borderTopColor: 'var(--accent)', borderRadius: '50%',
           margin: '0 auto 12px', animation: 'spin 0.8s linear infinite',
         }} />
-        <p style={{ color: '#aaa', fontSize: '12px' }}>{progress}</p>
+        <p style={{ color: 'var(--ink-muted)', fontSize: '12px' }}>{progress}</p>
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>
     );
@@ -595,24 +596,24 @@ function FotosIdSetupForm(props: {
 
             {/* Identity preview */}
             {displayName.trim().length >= 2 && (
-              <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.3)', marginTop: 4 }}>
+              <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: 4 }}>
                 {nameToIdentity(displayName)}
               </div>
             )}
 
             {/* Availability indicator */}
             {nameStatus === 'checking' && (
-              <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.3)', marginTop: 4 }}>
+              <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: 4 }}>
                 Checking availability...
               </div>
             )}
             {nameStatus === 'available' && (
-              <div style={{ fontSize: '11px', color: mode === 'recover' ? '#ff6b6b' : '#4ade80', marginTop: 4 }}>
+              <div style={{ fontSize: '12px', color: mode === 'recover' ? 'var(--danger)' : 'var(--success)', marginTop: 4 }}>
                 {mode === 'recover' ? 'No registered identity found for this name' : 'Available'}
               </div>
             )}
             {nameStatus === 'taken' && (
-              <div style={{ fontSize: '11px', color: mode === 'recover' ? '#4ade80' : '#ff6b6b', marginTop: 4 }}>
+              <div style={{ fontSize: '12px', color: mode === 'recover' ? 'var(--success)' : 'var(--danger)', marginTop: 4 }}>
                 {mode === 'recover' ? 'Registered identity found' : 'Name is already taken'}
               </div>
             )}
@@ -642,13 +643,13 @@ function FotosIdSetupForm(props: {
             <button
               onClick={() => setStep('name')}
               style={{
-                background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)',
+                background: 'none', border: 'none', color: 'var(--ink-secondary)',
                 cursor: 'pointer', fontSize: '12px', padding: '4px 8px 4px 0',
               }}
             >
               &larr; Back
             </button>
-            <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.3)' }}>
+            <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
               {nameToIdentity(displayName)}
             </span>
           </div>
@@ -681,17 +682,17 @@ function FotosIdSetupForm(props: {
                   onDragEnd={handleDragEnd}
                   style={{
                     display: 'flex', alignItems: 'center', gap: 6,
-                    padding: '4px 6px', marginBottom: 2,
-                    background: 'rgba(255,255,255,0.03)', borderRadius: 6,
+                    padding: '4px 6px', marginBottom: 4,
+                    background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)', borderRadius: 6,
                     cursor: 'grab',
                   }}
                 >
                   {/* Drag handle */}
-                  <span style={{ color: 'rgba(255,255,255,0.15)', fontSize: '12px', userSelect: 'none' }}>
+                  <span style={{ color: 'var(--ink-muted)', fontSize: '12px', userSelect: 'none' }}>
                     &#x2630;
                   </span>
                   {/* Order number */}
-                  <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.25)', width: 14, textAlign: 'right' }}>
+                  <span style={{ fontSize: '11px', color: 'var(--ink-muted)', width: 14, textAlign: 'right' }}>
                     {i + 1}
                   </span>
                   {/* Thumbnail */}
@@ -702,7 +703,7 @@ function FotosIdSetupForm(props: {
                   />
                   {/* File name */}
                   <span style={{
-                    fontSize: '10px', color: 'rgba(255,255,255,0.4)',
+                    fontSize: '11px', color: 'var(--ink-secondary)',
                     flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                   }}>
                     {img.file.name}
@@ -711,7 +712,7 @@ function FotosIdSetupForm(props: {
                   <button
                     onClick={() => handleRemoveImage(i)}
                     style={{
-                      background: 'none', border: 'none', color: 'rgba(255,255,255,0.2)',
+                      background: 'none', border: 'none', color: 'var(--ink-muted)',
                       cursor: 'pointer', fontSize: '14px', padding: '2px 4px',
                     }}
                   >

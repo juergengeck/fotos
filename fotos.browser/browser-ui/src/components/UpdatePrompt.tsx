@@ -39,7 +39,7 @@ export function UpdatePrompt({lane = 0}: {lane?: 0 | 1 | 2 | 3}) {
     if (!showPrompt) return null;
 
     return (
-        <div className={`fixed ${lane === 3 ? 'bottom-80' : lane === 2 ? 'bottom-60' : lane === 1 ? 'bottom-40' : 'bottom-20'} left-1/2 -translate-x-1/2 z-[9999] pointer-events-auto flex items-center gap-3 px-5 py-3 rounded-xl bg-black/80 backdrop-blur-md text-white text-sm shadow-lg border border-white/10 max-w-[calc(100vw-2rem)]`}>
+        <div className={`fixed ${lane === 3 ? 'bottom-80' : lane === 2 ? 'bottom-60' : lane === 1 ? 'bottom-40' : 'bottom-20'} left-1/2 -translate-x-1/2 z-[9999] pointer-events-auto flex items-center gap-3 px-5 py-3 rounded-xl bg-elevated/95 backdrop-blur-md text-ink text-sm shadow-float border border-line max-w-[calc(100vw-2rem)]`}>
             <span className="flex-1">{statusMessage ?? 'New version available'}</span>
             <button
                 type="button"
@@ -54,8 +54,8 @@ export function UpdatePrompt({lane = 0}: {lane?: 0 | 1 | 2 | 3}) {
                 }}
                 className={`touch-manipulation px-4 py-1.5 rounded-lg font-semibold text-xs whitespace-nowrap ${
                     updating
-                        ? 'bg-white/20 cursor-wait'
-                        : 'bg-[#e94560] hover:bg-[#d13354] cursor-pointer'
+                        ? 'bg-subtle text-ink-muted cursor-wait'
+                        : 'bg-accent text-ink-on-accent hover:bg-accent-hover cursor-pointer'
                 }`}
             >
                 {updating ? 'Updating...' : 'Update'}

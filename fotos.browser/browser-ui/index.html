@@ -1,15 +1,32 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-skin="one-app" data-mode="system">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#faf8f5" />
   <title>fotos.one</title>
   <link rel="icon" href="%BASE_URL%cam.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var skins = { 'one-app': ['#faf8f5', '#181410'], 'fotos-darkroom': ['#fafafa', '#111111'], 'fotos-tv': ['#f2f6f8', '#0b141d'] };
+      var skin = 'one-app';
+      var mode = 'system';
+      try {
+        var s = localStorage.getItem('fotos-skin');
+        if (s && skins[s]) skin = s;
+        var m = localStorage.getItem('fotos-mode') || localStorage.getItem('fotos-theme');
+        if (m === 'light' || m === 'dark' || m === 'system') mode = m;
+      } catch (e) {}
+      var root = document.documentElement;
+      root.setAttribute('data-skin', skin);
+      root.setAttribute('data-mode', mode);
+      var dark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      root.classList.toggle('dark', dark);
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', skins[skin][dark ? 1 : 0]);
+    })();
+  </script>
 </head>
 <body>
   <div id="root"></div>

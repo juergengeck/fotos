@@ -269,7 +269,7 @@ export function TimedMediaPlayer({
                         value={Math.min(currentTimeMs, animation.durationMs)}
                         onChange={event => seek(Number(event.currentTarget.value))}
                         aria-label="Animated image position"
-                        className="min-w-0 flex-1 accent-[#e94560]"
+                        className="min-w-0 flex-1 accent-accent"
                     />
                     <span className={compact ? "order-last w-full text-center text-xs tabular-nums text-white/60" : "shrink-0 text-xs tabular-nums text-white/60"}>
                         {formatTime(currentTimeMs)} / {formatTime(animation.durationMs)}
@@ -277,7 +277,7 @@ export function TimedMediaPlayer({
                     <button
                         type="button"
                         onClick={() => setLoopOverride(!loopEnabled)}
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${loopEnabled ? 'bg-[#e94560]/25 text-[#ff9db0]' : 'bg-white/10 hover:bg-white/20'}`}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${loopEnabled ? 'bg-accent-soft text-accent' : 'bg-white/10 hover:bg-white/20'}`}
                         aria-label={loopEnabled ? 'Disable animated image looping' : 'Enable animated image looping'}
                         aria-pressed={loopEnabled}
                     >
