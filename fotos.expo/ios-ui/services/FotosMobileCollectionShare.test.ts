@@ -3,6 +3,7 @@ import type {FotosCollection, FotosEntry, FotosManifest} from '@refinio/fotos.co
 import type {Person} from '@refinio/one.core/lib/recipes.js';
 import type {SHA256Hash, SHA256IdHash} from '@refinio/one.core/lib/util/type-checks.js';
 import {
+    findAuthorizingCollectionScopeForContent,
     listFotosCollectionIdsSharedWithPeer,
     revokeFotosMobileCollectionForPeer,
     shareFotosMobileCollection,
@@ -71,6 +72,37 @@ describe('mobile collection sharing', () => {
         });
         const shared = await listFotosCollectionIdsSharedWithPeer(owner, ['summer', 'winter', 'spring'], recipient);
         expect([...shared]).toEqual(['summer']);
+    });
+
+    it('forwards the thin-receiver snapshot policy to the grant', async () => {
+        await shareFotosMobileCollection(owner, root, 'summer', recipient,
+            {snapshotBlobPolicy: 'exclude-video-originals'});
+        expect(mocks.publish).toHaveBeenCalledExactlyOnceWith({
+            issuer: owner, scope: {kind: 'collection', id: 'summer'}, recipient, entryHashes: [entryHash],
+            snapshotBlobPolicy: 'exclude-video-originals',
+        }, {});
+    });
+
+    it('authorizes shared video content with a stable collection scope key', async () => {
+        mocks.readByIdHash.mockImplementation(async (idHash: string) => {
+            if (idHash.endsWith(':collection:summer')) {
+                return {obj: {$type$: 'FotosShareCertificate', status: 'active'}};
+            }
+            throw Object.assign(new Error('missing'), {name: 'FileNotFoundError'});
+        });
+        const scope = await findAuthorizingCollectionScopeForContent(
+            owner, root, photo.contentHash, recipient);
+        expect(scope).toBe('collection:summer');
+    });
+
+    it('denies content outside every shared collection', async () => {
+        mocks.readByIdHash.mockImplementation(async () => {
+            throw Object.assign(new Error('missing'), {name: 'FileNotFoundError'});
+        });
+        await expect(findAuthorizingCollectionScopeForContent(
+            owner, root, photo.contentHash, recipient)).resolves.toBeNull();
+        await expect(findAuthorizingCollectionScopeForContent(
+            owner, root, 'z'.repeat(64), recipient)).resolves.toBeNull();
     });
 
     it('revokes one peer while retaining other direct recipients from IdAccess', async () => {

@@ -20,8 +20,12 @@ export function useFotosShareInboxAutoDrain(
         const subscription = AppState.addEventListener('change', state => {
             void controller.handleAppState(state);
         });
-        void controller.activate(AppState.currentState);
+        // Defer cold-start share-inbox drain briefly so first gallery grid paint runs uncontended.
+        const startTimer = setTimeout(() => {
+            void controller.activate(AppState.currentState);
+        }, 1200);
         return () => {
+            clearTimeout(startTimer);
             subscription.remove();
             controller.deactivate();
         };

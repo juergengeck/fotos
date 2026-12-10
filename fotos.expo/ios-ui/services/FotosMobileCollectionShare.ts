@@ -12,6 +12,7 @@ import {
     commitFotosShareScope,
     grantFotosShareScopeToPerson,
     createFotosSharePublicationDeps,
+    type FotosShareSnapshotBlobPolicy,
 } from '@refinio/fotos.core/share-publication';
 import type {IdAccess, Person} from '@refinio/one.core/lib/recipes.js';
 import {getObjectWithType} from '@refinio/one.core/lib/storage-unversioned-objects.js';
@@ -96,18 +97,58 @@ async function resolveCollectionEntries(
     return selected.map(({hash}) => hash as SHA256Hash<FotosEntry>);
 }
 
-/** Resolve all collection members within the exact owner root before granting any access. */
+/**
+ * Resolve all collection members within the exact owner root before granting any access.
+ *
+ * Thin display receivers (e.g. Fire TV) pass
+ * `snapshotBlobPolicy: 'exclude-video-originals'` so CHUM never imports raw
+ * video originals onto the stick; playback streams them on demand instead.
+ */
 export async function shareFotosMobileCollection(
     owner: SHA256IdHash<Person>,
     owned: FotosManifest,
     collectionId: string,
     recipient: SHA256IdHash<Person>,
+    options: {snapshotBlobPolicy?: FotosShareSnapshotBlobPolicy} = {},
 ): Promise<void> {
     const entryHashes = await resolveCollectionEntries(owner, owned, collectionId, false);
     await grantFotosShareScopeToPerson({
         issuer: owner, scope: {kind: 'collection', id: collectionId}, recipient,
-        entryHashes,
+        entryHashes, snapshotBlobPolicy: options.snapshotBlobPolicy,
     }, publicationDeps);
+}
+
+/**
+ * Authorize one content hash for stream-lease minting: the stable scope key
+ * of the first shared collection containing it, or null when no active
+ * certificate covers it. Sorted for determinism: renewals compare this key,
+ * so withdrawing the covering share flips it and revokes the lease
+ * (fail-closed; a still-authorized duplicate share re-opens on demand).
+ */
+export async function findAuthorizingCollectionScopeForContent(
+    owner: SHA256IdHash<Person>,
+    owned: FotosManifest,
+    contentHash: string,
+    recipient: SHA256IdHash<Person>,
+): Promise<string | null> {
+    if (owned.id !== getOwnedFotosManifestId(owner)) throw new Error('Your Fotos library changed.');
+    const candidateIds: string[] = [];
+    for (const ref of owned.collections ?? []) {
+        let collection;
+        try {
+            collection = await getObjectWithType(ref, 'FotosCollection');
+        } catch {
+            continue;
+        }
+        if (typeof collection?.id === 'string' && collection.photoHashes instanceof Set
+            && collection.photoHashes.has(contentHash)) {
+            candidateIds.push(collection.id);
+        }
+    }
+    if (candidateIds.length === 0) return null;
+    const shared = await listFotosCollectionIdsSharedWithPeer(owner, candidateIds, recipient);
+    const [first] = [...shared].sort();
+    return first === undefined ? null : `collection:${first}`;
 }
 
 /** Return the subset of collection IDs currently actively shared by `owner` with `recipient`. */

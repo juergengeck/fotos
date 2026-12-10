@@ -1,5 +1,5 @@
 import * as Crypto from 'expo-crypto';
-import {File} from 'expo-file-system';
+import {File, type FileHandle} from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import { Platform } from 'react-native';
 import {
@@ -27,6 +27,7 @@ import {
     type FotosMediaVariant,
 } from '@refinio/fotos.core';
 import {FOTOS_PREVIEW_MAX_BYTES, FOTOS_PREVIEW_MAX_EDGE, FOTOS_THUMBNAIL_MAX_EDGE, readFotosPreviewDimensions, readFotosThumbnailDimensions} from '@refinio/fotos.core/filesystem';
+import type {FotosShareSnapshotBlobPolicy} from '@refinio/fotos.core/share-publication';
 import {
     appendMediaBookContent,
     createMediaSource,
@@ -35,11 +36,16 @@ import {
 } from '@refinio/source.media';
 import type {Source, SourceEntry} from '@refinio/source.core';
 import {createAccess} from '@refinio/one.core/lib/access.js';
-import {SET_ACCESS_MODE} from '@refinio/one.core/lib/storage-base-common.js';
+import {createError} from '@refinio/one.core/lib/errors.js';
+import {SET_ACCESS_MODE, STORAGE, type SimpleReadStream} from '@refinio/one.core/lib/storage-base-common.js';
 import {getObject} from '@refinio/one.core/lib/storage-unversioned-objects.js';
 import {readBlobAsArrayBuffer, storeArrayBufferAsBlob} from '@refinio/one.core/lib/storage-blob.js';
 import {dispatchContentArrival} from '@refinio/one.core/lib/storage-content-arrivals.js';
+import {registerExternalBlobProvider, type ExternalBlobReadEncoding} from '@refinio/one.core/lib/system/storage-streams.js';
+import {createEventSource} from '@refinio/one.core/lib/util/one-event-source.js';
+import {createTrackingPromise} from '@refinio/one.core/lib/util/promise.js';
 import {importFileAsBlob} from '@refinio/one.core-expo/system/storage-streams';
+import {StreamingSha256} from '@refinio/one.core-expo/system/streaming-sha256';
 import type {BLOB, Person} from '@refinio/one.core/lib/recipes.js';
 import type { SHA256Hash, SHA256IdHash } from '@refinio/one.core/lib/util/type-checks.js';
 import {
@@ -58,6 +64,16 @@ import {
     revokeFotosMobileCollectionForPeer,
     shareFotosMobileCollection,
 } from './FotosMobileCollectionShare';
+import {
+    readDeviceLocatorCache,
+    readSourceEntriesCache,
+    writeDeviceLocatorCache,
+    writeSourceEntriesCache,
+    yieldToEventLoop,
+    type CachedDeviceLocatorResolution,
+    type CachedSourceEntryResolution,
+} from './FotosStartupCache';
+import type {FotosAutoSharePolicy} from '../fotos-settings';
 
 const DEFAULT_RECENT_LIMIT = 12;
 // Serialize the read/merge/write publication sequence across service instances.
@@ -137,6 +153,8 @@ export interface FotosPhotoLibrarySyncOptions {
     rescanExisting?: boolean;
     allowNetworkAccess?: boolean;
     batchSize?: number;
+    /** Optional default sharing policy (recent N Camera Roll photos + Favorites, full images served directly from gallery over CHUM without copying originals). */
+    sharePolicy?: FotosAutoSharePolicy;
     isCancelled?: () => boolean;
     onProgress?: (progress: FotosPhotoLibrarySyncProgress) => void;
 }
@@ -221,6 +239,12 @@ export interface FotosCollectionPreviewSummary {
 export interface EnsureCollectionPreviewOptions {
     allowNetworkAccess?: boolean;
     onProgress?: (progress: FotosCollectionPreviewProgress) => void;
+    /**
+     * Thin display receivers (e.g. Fire TV) exclude raw video originals from
+     * the snapshot so CHUM never imports multi-GB originals onto the stick;
+     * playback streams them on demand instead. Defaults to `'all'`.
+     */
+    snapshotBlobPolicy?: FotosShareSnapshotBlobPolicy;
 }
 
 interface SyncedAssetResult {
@@ -233,6 +257,8 @@ type KnownSourceEntryStatus = 'synced' | 'deferred' | 'skipped';
 interface StagedLocalAssetCommit {
     assetId: string;
     contentHash: string;
+    blobHash?: string;
+    addedBlobAsset?: boolean;
     verifiedAt?: string;
     updatedAt: number;
 }
@@ -287,6 +313,260 @@ function toHex(buffer: ArrayBuffer): string {
         hex += value.toString(16).padStart(2, '0');
     }
     return hex;
+}
+
+const BLOB_VERIFY_SHARD_BYTES = 1024 * 1024;
+// 65,535 bytes (~64 KiB, divisible by 3 so base64 chunks never inject mid-stream '=' padding).
+const GALLERY_STREAM_CHUNK_BYTES = 65535;
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+    let binary = '';
+    for (let i = 0; i < bytes.byteLength; i += 1) {
+        binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+}
+
+function hashFileHandleInShards(handle: FileHandle): string {
+    const expectedSize = handle.size;
+    if (expectedSize === null) {
+        throw new Error('Cannot determine gallery original size for SHA-256 verification');
+    }
+    const hasher = new StreamingSha256();
+    handle.offset = 0;
+    let offset = 0;
+    while (offset < expectedSize) {
+        const chunk = handle.readBytes(Math.min(BLOB_VERIFY_SHARD_BYTES, expectedSize - offset));
+        if (chunk.length === 0) {
+            throw new Error('Gallery original file was truncated during SHA-256 verification');
+        }
+        hasher.update(chunk);
+        offset += chunk.length;
+    }
+    handle.offset = 0;
+    return hasher.digestHex();
+}
+
+function createGalleryOriginalBlobStream<E extends ExternalBlobReadEncoding>(params: {
+    expectedHash: SHA256Hash<BLOB>;
+    assetIds: readonly string[];
+    native: FotosPhotoKitNative;
+    encoding: E;
+    digestBytes: (bytes: Uint8Array) => Promise<string>;
+}): SimpleReadStream<E> {
+    const {expectedHash, assetIds, native, encoding, digestBytes} = params;
+    const streamTracker = createTrackingPromise<void>();
+    const onDataEvents =
+        createEventSource<E extends undefined ? ArrayBufferLike | Uint8Array : string>();
+
+    let started = false;
+    let isPaused = false;
+    let isCancelled = false;
+    let isScheduled = false;
+    let handle: FileHandle | null = null;
+    let activeTempUri: string | null = null;
+    let memoryBytes: Uint8Array | null = null;
+    let memoryOffset = 0;
+
+    const cleanup = () => {
+        if (handle) {
+            const current = handle;
+            handle = null;
+            try {
+                current.close();
+            } catch {
+                // Ignore close errors during cleanup.
+            }
+        }
+        if (activeTempUri) {
+            const uri = activeTempUri;
+            activeTempUri = null;
+            deleteTemporaryFile(uri);
+        }
+        memoryBytes = null;
+    };
+
+    const hasReader = () => handle !== null || memoryBytes !== null;
+
+    const scheduleRead = () => {
+        if (!hasReader() || isPaused || isCancelled || isScheduled) return;
+        isScheduled = true;
+        setTimeout(readChunk, 0);
+    };
+
+    const readChunk = () => {
+        isScheduled = false;
+        if (!hasReader() || isPaused || isCancelled) return;
+        try {
+            let chunk: Uint8Array;
+            if (handle) {
+                chunk = handle.readBytes(GALLERY_STREAM_CHUNK_BYTES);
+            } else {
+                const bytes = memoryBytes!;
+                if (memoryOffset >= bytes.byteLength) {
+                    chunk = new Uint8Array(0);
+                } else {
+                    const end = Math.min(bytes.byteLength, memoryOffset + GALLERY_STREAM_CHUNK_BYTES);
+                    chunk = bytes.subarray(memoryOffset, end);
+                    memoryOffset = end;
+                }
+            }
+
+            if (chunk.length === 0) {
+                cleanup();
+                streamTracker.resolve();
+                return;
+            }
+
+            if (encoding === 'base64') {
+                onDataEvents.dispatch(uint8ArrayToBase64(chunk) as any);
+            } else {
+                const buffer = chunk.buffer;
+                if (chunk.byteOffset !== 0 || chunk.byteLength < buffer.byteLength) {
+                    onDataEvents.dispatch(
+                        buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength) as any,
+                    );
+                } else {
+                    onDataEvents.dispatch(buffer as any);
+                }
+            }
+
+            if (!isPaused && !isCancelled && hasReader()) {
+                scheduleRead();
+            }
+        } catch (error) {
+            cleanup();
+            if (!isCancelled) {
+                streamTracker.reject(createError('SST-CR4', error instanceof Error ? error : {cause: error}));
+            }
+        }
+    };
+
+    const resolveAndStart = async () => {
+        for (const assetId of assetIds) {
+            if (isCancelled) return;
+            let uri: string | null = null;
+            try {
+                uri = await native.originalFile(assetId, true);
+            } catch {
+                continue;
+            }
+            if (isCancelled) {
+                if (uri) deleteTemporaryFile(uri);
+                return;
+            }
+            if (!uri) continue;
+
+            const file = new File(uri);
+            if (typeof (file as {open?: unknown}).open === 'function') {
+                let opened: FileHandle | null = null;
+                try {
+                    try {
+                        opened = (file.open as (mode?: string) => FileHandle)('r');
+                    } catch {
+                        opened = file.open();
+                    }
+                    const actualHash = hashFileHandleInShards(opened);
+                    if (isCancelled) {
+                        opened.close();
+                        deleteTemporaryFile(uri);
+                        return;
+                    }
+                    if (actualHash !== expectedHash) {
+                        opened.close();
+                        deleteTemporaryFile(uri);
+                        continue;
+                    }
+                    handle = opened;
+                    activeTempUri = uri;
+                    if (!isPaused && !isCancelled) {
+                        scheduleRead();
+                    }
+                    return;
+                } catch {
+                    try {
+                        opened?.close();
+                    } catch {
+                        // Ignore close errors.
+                    }
+                    deleteTemporaryFile(uri);
+                    continue;
+                }
+            }
+
+            // Fallback when expo-file-system FileHandle.open() is unavailable (e.g. unit-test mocks).
+            try {
+                const bytes = await readTemporaryBytes(uri);
+                if (isCancelled) return;
+                const actualHash = await digestBytes(bytes);
+                if (isCancelled) return;
+                if (actualHash !== expectedHash) {
+                    continue;
+                }
+                memoryBytes = bytes;
+                memoryOffset = 0;
+                if (!isPaused && !isCancelled) {
+                    scheduleRead();
+                }
+                return;
+            } catch {
+                continue;
+            }
+        }
+
+        if (!isCancelled) {
+            streamTracker.reject(
+                createError('SST-CR3', {
+                    name: 'FileNotFoundError',
+                    filename: expectedHash,
+                    type: STORAGE.OBJECTS,
+                }),
+            );
+        }
+    };
+
+    onDataEvents.onListenerChange = (_oldSize: number, newSize: number) => {
+        if (newSize > 1) {
+            throw createError('SST-CR2');
+        }
+        if (newSize === 0) {
+            isPaused = true;
+            return;
+        }
+        if (started) {
+            isPaused = false;
+            scheduleRead();
+            return;
+        }
+        started = true;
+        isPaused = false;
+        void resolveAndStart().catch(error => {
+            cleanup();
+            if (!isCancelled) {
+                streamTracker.reject(createError('SST-CR4', error instanceof Error ? error : {cause: error}));
+            }
+        });
+    };
+
+    return {
+        encoding,
+        onData: onDataEvents.consumer,
+        pause: () => {
+            isPaused = true;
+        },
+        resume: () => {
+            if (!isPaused || isCancelled) return;
+            isPaused = false;
+            scheduleRead();
+        },
+        cancel: () => {
+            if (isCancelled) return;
+            isCancelled = true;
+            cleanup();
+            streamTracker.reject(createError('SST-CR6'));
+        },
+        promise: streamTracker.promise,
+    };
 }
 
 function deleteTemporaryFile(uri: string): void {
@@ -496,13 +776,17 @@ export class FotosMediaLibrarySync {
     private readonly galleryLocator = getGalleryLocator();
     private androidVisibility?: {ids: Set<string>; complete: boolean};
     private readonly localAssets = new Map<string, Set<string>>();
+    private readonly localBlobAssets = new Map<string, Set<string>>();
     private readonly albumAssetHashes = new Map<string, string>();
+    private localPhotoHashesSnapshot?: ReadonlyMap<string, string>;
     private readonly assetVerificationTimes = new Map<string, string>();
     private readonly deferredAssets = new Map<string, FotosDeferredPhotoKitAsset>();
     private readonly knownSourceEntries = new Map<string, {status: KnownSourceEntryStatus; updatedAt: number}>();
     private mobileSource?: {id: string; idHash: string; hash?: string; checkpoint: FotosMobileSourceCheckpoint};
-    private localAssetLoad?: Promise<void>;
+    private deviceLocatorLoad?: Promise<void>;
+    private sourceEntryLoad?: Promise<void>;
     private subscription?: {remove(): void};
+    private unregisterExternalBlobProvider?: () => void;
     private pendingWork: Promise<void> = Promise.resolve();
     private activeLibrarySyncCount = 0;
     private deferredLibraryChange?: {
@@ -514,7 +798,59 @@ export class FotosMediaLibrarySync {
     };
     private closed = false;
 
-    constructor(private readonly deps: FotosMediaLibrarySyncDeps) {}
+    constructor(private readonly deps: FotosMediaLibrarySyncDeps) {
+        if (this.galleryLocator && typeof registerExternalBlobProvider === 'function') {
+            this.unregisterExternalBlobProvider = registerExternalBlobProvider({
+                hasBlob: hash => this.hasExternalBlob(hash),
+                openReadStream: (hash, encoding) => this.openExternalBlobReadStream(hash, encoding),
+            });
+        }
+    }
+
+    /** True when this device's gallery can stream the raw original bytes for `hash` without copying into ONE storage. */
+    async hasExternalBlob(hash: SHA256Hash<BLOB>): Promise<boolean> {
+        if (this.closed || !this.galleryLocator) return false;
+        if (this.localBlobAssets.get(String(hash))?.size) return true;
+        if (!this.deps.getInstanceId()) return false;
+        try {
+            await this.ensureDeviceLocatorIndex();
+        } catch {
+            return false;
+        }
+        return Boolean(this.localBlobAssets.get(String(hash))?.size);
+    }
+
+    /** Open an on-demand verified read stream directly from Apple Photos / Android MediaStore. */
+    async openExternalBlobReadStream<E extends ExternalBlobReadEncoding>(
+        hash: SHA256Hash<BLOB>,
+        encoding: E,
+    ): Promise<SimpleReadStream<E> | undefined> {
+        if (this.closed || !this.galleryLocator) return undefined;
+        let ids = this.localBlobAssets.get(String(hash));
+        if (!ids?.size) {
+            if (!this.deps.getInstanceId()) return undefined;
+            try {
+                await this.ensureDeviceLocatorIndex();
+            } catch {
+                return undefined;
+            }
+            ids = this.localBlobAssets.get(String(hash));
+        }
+        if (!ids?.size) return undefined;
+        let native: FotosPhotoKitNative;
+        try {
+            native = getFotosPhotoKit();
+        } catch {
+            return undefined;
+        }
+        return createGalleryOriginalBlobStream({
+            expectedHash: hash,
+            assetIds: [...ids],
+            native,
+            encoding,
+            digestBytes: bytes => this.digestBytes(bytes),
+        });
+    }
 
     async getPersistedLibrarySyncStatus(): Promise<FotosPhotoLibraryPersistedStatus> {
         if (!this.galleryLocator) {
@@ -637,22 +973,36 @@ export class FotosMediaLibrarySync {
 
         const mode = options.mode ?? 'full';
         const rescanExisting = Boolean(options.rescanExisting);
+        const sharePolicy = options.sharePolicy
+            ? {
+                recentCameraRollCount: Number.isFinite(options.sharePolicy.recentCameraRollCount)
+                    ? Math.max(0, Math.floor(options.sharePolicy.recentCameraRollCount))
+                    : 0,
+                includeFavorites: Boolean(options.sharePolicy.includeFavorites),
+            }
+            : undefined;
         const sourceCheckpoint = this.mobileSource?.checkpoint ?? {v: 1};
-        const incrementalHeadOnly = mode === 'auto' && !rescanExisting && sourceCheckpoint.completedAt !== undefined;
+        const incrementalHeadOnly = !sharePolicy && mode === 'auto' && !rescanExisting && sourceCheckpoint.completedAt !== undefined;
         const limit = options.limit !== undefined && Number.isFinite(options.limit)
             ? Math.max(0, Math.floor(options.limit))
             : undefined;
         const visibleIds = new Set<string>();
+        const selectedShareAssetIds: string[] = [];
         const pendingAssets: Array<{id: string; filename: string; modTime: number; creationTime?: number}> = [];
         let handledSyncedCount = 0;
         let handledDeferredCount = 0;
         let handledSkippedCount = 0;
         let cancelled = shouldCancel();
         let consecutiveKnown = 0;
+        let seenRecentPhotos = 0;
         let newestVisibleCreationTime = sourceCheckpoint.newestCreationTime;
         let oldestScannedCreationTime = sourceCheckpoint.oldestScannedCreationTime;
 
-        if (!cancelled && (limit === undefined || limit > 0)) {
+        const shouldScanAssets = !cancelled
+            && (limit === undefined || limit > 0)
+            && (!sharePolicy || sharePolicy.recentCameraRollCount > 0 || sharePolicy.includeFavorites);
+
+        if (shouldScanAssets) {
             const pageSize = incrementalHeadOnly ? 60 : 200;
             await visitFotosPhotoKitPages(
                 (offset, cursor) => {
@@ -666,6 +1016,18 @@ export class FotosMediaLibrarySync {
                     }
                     for (const asset of page.assets) {
                         if (visibleIds.has(asset.id)) continue;
+                        if (sharePolicy) {
+                            if (asset.mediaType !== 'photo') continue;
+                            const inRecentWindow = seenRecentPhotos < sharePolicy.recentCameraRollCount;
+                            if (inRecentWindow) {
+                                seenRecentPhotos += 1;
+                            }
+                            const isFavorite = sharePolicy.includeFavorites && asset.favorite === true;
+                            if (!inRecentWindow && !isFavorite) {
+                                continue;
+                            }
+                            selectedShareAssetIds.push(asset.id);
+                        }
                         visibleIds.add(asset.id);
                         if (typeof asset.creationTime === 'number' && Number.isFinite(asset.creationTime)) {
                             const created = Math.floor(asset.creationTime);
@@ -693,6 +1055,9 @@ export class FotosMediaLibrarySync {
                             });
                         }
                         if (limit !== undefined && visibleIds.size >= limit) break;
+                        if (sharePolicy && !sharePolicy.includeFavorites && seenRecentPhotos >= sharePolicy.recentCameraRollCount) {
+                            return false;
+                        }
                     }
                     if (shouldCancel()) {
                         cancelled = true;
@@ -823,7 +1188,14 @@ export class FotosMediaLibrarySync {
                     }
 
                     if (!this.closed) {
-                        await this.flushPublishBatch(batch);
+                        try {
+                            await this.flushPublishBatch(batch);
+                        } catch (error) {
+                            this.rollbackStagedBlobAssets(batch);
+                            throw error;
+                        }
+                    } else {
+                        this.rollbackStagedBlobAssets(batch);
                     }
 
                     if (chunkAdvancedWatermark && !this.closed) {
@@ -869,7 +1241,23 @@ export class FotosMediaLibrarySync {
                 });
             }
 
-            if (!cancelled && limit === undefined && !this.closed) {
+            if (!cancelled && !this.closed && sharePolicy && selectedShareAssetIds.length > 0) {
+                const targetHashes = new Set<string>();
+                for (const assetId of selectedShareAssetIds) {
+                    const hash = this.albumAssetHashes.get(assetId);
+                    if (hash) targetHashes.add(hash);
+                }
+                if (targetHashes.size > 0) {
+                    await this.enqueue(async () => {
+                        await this.ensureOriginalBlobReferencesForContentHashes(native, targetHashes, {
+                            allowNetworkAccess,
+                            isCancelled: shouldCancel,
+                        });
+                    });
+                }
+            }
+
+            if (!cancelled && limit === undefined && !sharePolicy && !this.closed) {
                 await this.enqueue(async () => {
                     const finalDiscoveredCount = incrementalHeadOnly
                         ? Math.max(progressTotal, this.computePersistedSyncStatus().processedCount)
@@ -911,15 +1299,20 @@ export class FotosMediaLibrarySync {
         };
     }
 
-    async syncAssetIds(assetIds: string[], allowNetworkAccess = false): Promise<FotosPhotoLibrarySyncSummary> {
+    async syncAssetIds(
+        assetIds: string[],
+        allowNetworkAccess = false,
+        options?: {ensureOriginals?: boolean; ensurePreviews?: boolean},
+    ): Promise<FotosPhotoLibrarySyncSummary> {
         const ids = [...new Set(assetIds.filter(assetId => assetId.length > 0))];
-        return this.syncAfterPermission(ids.length, async () => ids, allowNetworkAccess);
+        return this.syncAfterPermission(ids.length, async () => ids, allowNetworkAccess, options);
     }
 
     private async syncAfterPermission(
         requestedCount: number,
         getIds: (native: FotosPhotoKitNative) => Promise<string[]>,
         allowNetworkAccess = false,
+        options?: {ensureOriginals?: boolean; ensurePreviews?: boolean},
     ): Promise<FotosPhotoLibrarySyncSummary> {
         const empty = {permissionGranted: false, accessPrivileges: null, requestedCount, syncedCount: 0,
             skippedCount: 0, syncedEntries: [], deferredAssets: [], issues: []};
@@ -931,7 +1324,27 @@ export class FotosMediaLibrarySync {
         const permission = await this.ensurePermission();
         if (!permission.granted) return {...empty, accessPrivileges: permission.accessPrivileges ?? null};
         const native = this.observeLibrary(permission);
-        return this.enqueue(async () => this.syncAssetRefsSerially(native, await getIds(native), permission, allowNetworkAccess));
+        return this.enqueue(async () => {
+            const ids = await getIds(native);
+            const summary = await this.syncAssetRefsSerially(native, ids, permission, allowNetworkAccess);
+            if ((options?.ensureOriginals || options?.ensurePreviews) && !this.closed) {
+                const targetHashes = new Set<string>();
+                for (const synced of summary.syncedEntries) targetHashes.add(synced.contentHash);
+                for (const assetId of ids) {
+                    const existing = this.albumAssetHashes.get(assetId);
+                    if (existing) targetHashes.add(existing);
+                }
+                if (targetHashes.size > 0) {
+                    if (options.ensureOriginals) {
+                        await this.ensureOriginalBlobReferencesForContentHashes(native, targetHashes, {allowNetworkAccess});
+                    }
+                    if (options.ensurePreviews) {
+                        await this.ensurePreviewVariantsForContentHashes(native, targetHashes, {allowNetworkAccess});
+                    }
+                }
+            }
+            return summary;
+        });
     }
 
     private observeLibrary(permission: MediaLibrary.PermissionResponse): FotosPhotoKitNative {
@@ -978,10 +1391,15 @@ export class FotosMediaLibrarySync {
     async dispose(): Promise<void> {
         this.closed = true;
         this.deferredLibraryChange = undefined;
+        this.unregisterExternalBlobProvider?.();
+        this.unregisterExternalBlobProvider = undefined;
         this.subscription?.remove();
         this.subscription = undefined;
         await this.pendingWork;
-        await this.localAssetLoad?.catch(() => undefined);
+        await Promise.all([
+            this.deviceLocatorLoad?.catch(() => undefined),
+            this.sourceEntryLoad?.catch(() => undefined),
+        ]);
         for (const assetId of this.deferredAssets.keys()) this.clearDeferredAsset(assetId);
     }
 
@@ -1168,7 +1586,11 @@ export class FotosMediaLibrarySync {
         }
 
         const {contentHash, byteSize} = original;
+        const rawBlobHash = typeof original.blobHash === 'string' && /^[a-f0-9]{64}$/.test(original.blobHash)
+            ? original.blobHash as SHA256Hash<BLOB>
+            : undefined;
         let unconsumedThumbnail = original.thumbnailUri;
+        let addedTempBlobAsset = false;
         if (!/^[a-f0-9]{64}$/.test(contentHash) || !Number.isSafeInteger(byteSize) || byteSize <= 0) {
             if (unconsumedThumbnail) deleteTemporaryFile(unconsumedThumbnail);
             return {
@@ -1191,6 +1613,7 @@ export class FotosMediaLibrarySync {
                 byteSize: entry.size,
                 width: entry.exifWidth,
                 height: entry.exifHeight,
+                ...(rawBlobHash ? {blob: rawBlobHash} : {}),
                 createdAt: entry.capturedAt ?? entry.updatedAt,
                 label: asset.filename,
             });
@@ -1228,6 +1651,11 @@ export class FotosMediaLibrarySync {
                 variants: mergedVariants,
             };
 
+            if (rawBlobHash && !this.localBlobAssets.get(rawBlobHash)?.has(asset.id)) {
+                this.rememberLocalBlobAsset(rawBlobHash, asset.id);
+                addedTempBlobAsset = true;
+            }
+
             mergedEntry.acquisitionObservations = new Set([
                 ...(existingEntry?.acquisitionObservations ?? []),
                 await recordFotosAcquisition({
@@ -1259,9 +1687,12 @@ export class FotosMediaLibrarySync {
                 batch.stagedLocalAssets.push({
                     assetId: asset.id,
                     contentHash,
+                    ...(rawBlobHash ? {blobHash: rawBlobHash} : {}),
+                    ...(addedTempBlobAsset ? {addedBlobAsset: true} : {}),
                     verifiedAt,
                     updatedAt,
                 });
+                addedTempBlobAsset = false;
             } else {
                 const deviceId = this.deps.getInstanceId() ?? Platform.OS;
                 await appendFotosDeviceBookContent(this.deps, {
@@ -1288,7 +1719,9 @@ export class FotosMediaLibrarySync {
 
                 await this.addEntriesToManifest([entryResult.hash as SHA256Hash<FotosEntry>]);
                 this.rememberLocalAsset(contentHash, asset.id);
-                this.albumAssetHashes.set(asset.id, contentHash);
+                if (rawBlobHash) this.rememberLocalBlobAsset(rawBlobHash, asset.id);
+                addedTempBlobAsset = false;
+                this.setLocalPhotoHash(asset.id, contentHash);
                 if (verifiedAt) this.assetVerificationTimes.set(asset.id, verifiedAt);
                 this.clearDeferredAsset(asset.id);
             }
@@ -1300,6 +1733,9 @@ export class FotosMediaLibrarySync {
                 },
             };
         } catch (error) {
+            if (addedTempBlobAsset && rawBlobHash) {
+                this.forgetLocalBlobAsset(rawBlobHash, asset.id);
+            }
             return {
                 status: 'skipped',
                 issue: createIssue(
@@ -1804,10 +2240,19 @@ export class FotosMediaLibrarySync {
         }
         for (const staged of batch.stagedLocalAssets) {
             this.rememberLocalAsset(staged.contentHash, staged.assetId);
-            this.albumAssetHashes.set(staged.assetId, staged.contentHash);
+            if (staged.blobHash) this.rememberLocalBlobAsset(staged.blobHash, staged.assetId);
+            this.setLocalPhotoHash(staged.assetId, staged.contentHash);
             if (staged.verifiedAt) this.assetVerificationTimes.set(staged.assetId, staged.verifiedAt);
             this.knownSourceEntries.set(staged.assetId, {status: 'synced', updatedAt: staged.updatedAt});
             this.clearDeferredAsset(staged.assetId);
+        }
+    }
+
+    private rollbackStagedBlobAssets(batch: PublishBatch): void {
+        for (const staged of batch.stagedLocalAssets) {
+            if (staged.addedBlobAsset && staged.blobHash) {
+                this.forgetLocalBlobAsset(staged.blobHash, staged.assetId);
+            }
         }
     }
 
@@ -1940,12 +2385,37 @@ export class FotosMediaLibrarySync {
         this.localAssets.set(contentHash, ids);
     }
 
-    private async ensureLocalAssetIndex(): Promise<void> {
-        this.localAssetLoad ??= this.loadLocalAssetIndex().catch(error => {
-            this.localAssetLoad = undefined;
+    private rememberLocalBlobAsset(blobHash: string, assetId: string): void {
+        const ids = this.localBlobAssets.get(blobHash) ?? new Set<string>();
+        ids.add(assetId);
+        this.localBlobAssets.set(blobHash, ids);
+    }
+
+    private forgetLocalBlobAsset(blobHash: string, assetId: string): void {
+        const ids = this.localBlobAssets.get(blobHash);
+        if (!ids) return;
+        ids.delete(assetId);
+        if (ids.size === 0) this.localBlobAssets.delete(blobHash);
+    }
+
+    private async ensureDeviceLocatorIndex(): Promise<void> {
+        this.deviceLocatorLoad ??= this.hydrateDeviceLocators().catch(error => {
+            this.deviceLocatorLoad = undefined;
             throw error;
         });
-        await this.localAssetLoad;
+        await this.deviceLocatorLoad;
+    }
+
+    private async ensureSourceEntryIndex(): Promise<void> {
+        this.sourceEntryLoad ??= this.hydrateSourceEntries().catch(error => {
+            this.sourceEntryLoad = undefined;
+            throw error;
+        });
+        await this.sourceEntryLoad;
+    }
+
+    private async ensureLocalAssetIndex(): Promise<void> {
+        await Promise.all([this.ensureDeviceLocatorIndex(), this.ensureSourceEntryIndex()]);
     }
 
     private isAssetHandledInDag(assetId: string, modTime: number): boolean {
@@ -1961,96 +2431,210 @@ export class FotosMediaLibrarySync {
         return false;
     }
 
-    private async loadLocalAssetIndex(): Promise<void> {
+    private applyDeviceLocatorResolution(resolved: CachedDeviceLocatorResolution): void {
+        this.rememberLocalAsset(resolved.contentHash, resolved.assetId);
+        if (resolved.blobHash) this.rememberLocalBlobAsset(resolved.blobHash, resolved.assetId);
+        const currentHash = this.albumAssetHashes.get(resolved.assetId);
+        const currentTime = this.assetVerificationTimes.get(resolved.assetId) ?? '';
+        const lastVerifiedAt = resolved.lastVerifiedAt;
+        if (!currentHash || lastVerifiedAt > currentTime || (lastVerifiedAt === currentTime && resolved.contentHash < currentHash)) {
+            this.setLocalPhotoHash(resolved.assetId, resolved.contentHash);
+            this.assetVerificationTimes.set(resolved.assetId, lastVerifiedAt);
+        }
+    }
+
+    private applySourceEntryResolution(resolved: CachedSourceEntryResolution): void {
+        const current = this.knownSourceEntries.get(resolved.locator);
+        // Indexed SourceEntry (with contentHash) supersedes deferred/skipped entries; newer updatedAt wins.
+        if (
+            !current
+            || resolved.updatedAt > current.updatedAt
+            || (resolved.updatedAt === current.updatedAt && sourceEntryStatusRank(resolved.status) >= sourceEntryStatusRank(current.status))
+            || (current.status !== 'synced' && resolved.status === 'synced' && resolved.updatedAt >= current.updatedAt)
+        ) {
+            this.knownSourceEntries.set(resolved.locator, {status: resolved.status, updatedAt: resolved.updatedAt});
+        }
+    }
+
+    private async hydrateDeviceLocators(): Promise<void> {
         if (!this.galleryLocator) return;
         const deviceId = this.deps.getInstanceId();
         if (!deviceId) throw new Error('The gallery requires the local device identity');
 
-        const hydrateDeviceLocators = async () => {
-            const bookId = await this.deps.calculateIdHashOfObj({$type$: 'FotosDeviceBook', id: makeFotosDeviceBookId(deviceId)});
-            const book = await this.readVersionedObject<FotosDeviceBook>(bookId);
-            const locatorHashes = [...(book?.locators ?? [])];
-            const variantCache = new Map<string, Promise<FotosMediaVariant | null>>();
-            const readVariant = (variantIdHash: string): Promise<FotosMediaVariant | null> => {
-                let cached = variantCache.get(variantIdHash);
-                if (!cached) {
-                    cached = this.readVersionedObject<FotosMediaVariant>(variantIdHash);
-                    variantCache.set(variantIdHash, cached);
-                }
-                return cached;
-            };
-            for (let offset = 0; offset < locatorHashes.length; offset += 32) {
-                const batch = await Promise.all(locatorHashes.slice(offset, offset + 32).map(async hash => {
-                    let locator: FotosMediaLocator;
-                    try {
-                        locator = await getObject(hash);
-                    } catch (error) {
-                        if (error instanceof Error && error.name === 'FileNotFoundError') return null;
-                        throw error;
-                    }
-                    if (!locator || !this.isDeviceGalleryLocator(locator, deviceId)) return null;
-                    const variant = await readVariant(locator.variant);
-                    if (variant?.role !== 'original') return null;
-                    return {locator, variant};
-                }));
-                for (const resolved of batch) {
-                    if (!resolved) continue;
-                    const {locator, variant} = resolved;
-                    this.rememberLocalAsset(variant.contentHash, locator.locator);
-                    const currentHash = this.albumAssetHashes.get(locator.locator);
-                    const currentTime = this.assetVerificationTimes.get(locator.locator) ?? '';
-                    const lastVerifiedAt = locator.lastVerifiedAt ?? '';
-                    if (!currentHash || lastVerifiedAt > currentTime || (lastVerifiedAt === currentTime && variant.contentHash < currentHash)) {
-                        this.albumAssetHashes.set(locator.locator, variant.contentHash);
-                        this.assetVerificationTimes.set(locator.locator, lastVerifiedAt);
-                    }
-                }
+        const bookId = await this.deps.calculateIdHashOfObj({$type$: 'FotosDeviceBook', id: makeFotosDeviceBookId(deviceId)});
+        const storedBook = await this.readVersionedObjectWithHash<FotosDeviceBook>(bookId);
+        const book = storedBook?.obj ?? null;
+        const bookHash = storedBook?.hash ?? '';
+        const locatorHashes = [...(book?.locators ?? [])];
+
+        const diskCache = readDeviceLocatorCache(deviceId);
+        if (bookHash && diskCache && diskCache.bookHash === bookHash) {
+            for (const hash of locatorHashes) {
+                const cached = diskCache.locatorsByHash[String(hash)];
+                if (cached) this.applyDeviceLocatorResolution(cached);
             }
+            return;
+        }
+
+        const cachedByHash = diskCache?.locatorsByHash ?? {};
+        const nextByHash: Record<string, CachedDeviceLocatorResolution | null> = {};
+        const uncachedHashes: SHA256Hash<FotosMediaLocator>[] = [];
+        for (const hash of locatorHashes) {
+            const key = String(hash);
+            if (Object.prototype.hasOwnProperty.call(cachedByHash, key)) {
+                const cached = cachedByHash[key];
+                nextByHash[key] = cached;
+                if (cached) this.applyDeviceLocatorResolution(cached);
+            } else {
+                uncachedHashes.push(hash);
+            }
+        }
+
+        const variantCache = new Map<string, Promise<FotosMediaVariant | null>>();
+        const readVariant = (variantIdHash: string): Promise<FotosMediaVariant | null> => {
+            let cached = variantCache.get(variantIdHash);
+            if (!cached) {
+                cached = this.readVersionedObject<FotosMediaVariant>(variantIdHash);
+                variantCache.set(variantIdHash, cached);
+            }
+            return cached;
         };
 
-        const hydrateSourceEntries = async () => {
-            // Hydrate mobile-library Source checkpoint and known SourceEntries directly from the ONE DAG.
-            const source = await this.readMobileLibrarySource().catch(error => {
-                console.warn('[FotosLibrarySync] Failed to read mobile Source checkpoint from ONE', error);
-                return null;
-            });
-            const owner = this.deps.getOwnerId();
-            if (!owner || typeof readMediaBook !== 'function') return;
-            const mediaBook = await readMediaBook(this.deps, owner as SHA256IdHash<Person>, deviceId).catch(error => {
-                console.warn('[FotosLibrarySync] Failed to read mobile MediaBook from ONE', error);
-                return undefined;
-            });
-            const entryIdHashes = mediaBook?.obj?.entryIdHashes ?? [];
-            for (let offset = 0; offset < entryIdHashes.length; offset += 32) {
-                const entries = await Promise.all(entryIdHashes.slice(offset, offset + 32).map(async idHash => {
-                    return this.readVersionedObject<SourceEntry>(idHash).catch(() => null);
-                }));
-                for (const entry of entries) {
-                    if (!entry || entry.$type$ !== 'SourceEntry' || entry.kind !== 'mobile-asset') continue;
-                    if (source && entry.sourceId !== source.idHash) continue;
-                    const updatedAt = normalizeModTime(entry.updatedAt);
-                    const status: KnownSourceEntryStatus = entry.contentHash
-                        ? 'synced'
-                        : entry.summary === 'icloud-deferred'
-                            ? 'deferred'
-                            : entry.summary?.startsWith('sync-skipped')
-                                ? 'skipped'
-                                : 'synced';
-                    const current = this.knownSourceEntries.get(entry.locator);
-                    // Indexed SourceEntry (with contentHash) supersedes deferred/skipped entries; newer updatedAt wins.
-                    if (
-                        !current
-                        || updatedAt > current.updatedAt
-                        || (updatedAt === current.updatedAt && sourceEntryStatusRank(status) >= sourceEntryStatusRank(current.status))
-                        || (current.status !== 'synced' && status === 'synced' && updatedAt >= current.updatedAt)
-                    ) {
-                        this.knownSourceEntries.set(entry.locator, {status, updatedAt});
+        for (let offset = 0; offset < uncachedHashes.length; offset += 32) {
+            const chunk = uncachedHashes.slice(offset, offset + 32);
+            const batch = await Promise.all(chunk.map(async hash => {
+                const key = String(hash);
+                let locator: FotosMediaLocator;
+                try {
+                    locator = await getObject(hash);
+                } catch (error) {
+                    if (error instanceof Error && error.name === 'FileNotFoundError') {
+                        return {key, resolved: null as CachedDeviceLocatorResolution | null};
                     }
+                    throw error;
                 }
+                if (!locator || !this.isDeviceGalleryLocator(locator, deviceId)) {
+                    return {key, resolved: null as CachedDeviceLocatorResolution | null};
+                }
+                const variant = await readVariant(locator.variant);
+                if (variant?.role !== 'original') {
+                    return {key, resolved: null as CachedDeviceLocatorResolution | null};
+                }
+                return {
+                    key,
+                    resolved: {
+                        assetId: locator.locator,
+                        contentHash: variant.contentHash,
+                        ...(variant.blob ? {blobHash: String(variant.blob)} : {}),
+                        lastVerifiedAt: locator.lastVerifiedAt ?? '',
+                    } satisfies CachedDeviceLocatorResolution,
+                };
+            }));
+            for (const item of batch) {
+                nextByHash[item.key] = item.resolved;
+                if (item.resolved) this.applyDeviceLocatorResolution(item.resolved);
             }
-        };
+            if (offset + 32 < uncachedHashes.length) {
+                await yieldToEventLoop();
+            }
+        }
 
-        await Promise.all([hydrateDeviceLocators(), hydrateSourceEntries()]);
+        if (bookHash) {
+            setTimeout(() => {
+                writeDeviceLocatorCache({
+                    v: 2,
+                    deviceId,
+                    bookHash,
+                    locatorsByHash: nextByHash,
+                });
+            }, 0);
+        }
+    }
+
+    private async hydrateSourceEntries(): Promise<void> {
+        if (!this.galleryLocator) return;
+        const deviceId = this.deps.getInstanceId();
+        if (!deviceId) throw new Error('The gallery requires the local device identity');
+
+        // Hydrate mobile-library Source checkpoint and known SourceEntries directly from the ONE DAG.
+        const source = await this.readMobileLibrarySource().catch(error => {
+            console.warn('[FotosLibrarySync] Failed to read mobile Source checkpoint from ONE', error);
+            return null;
+        });
+        const owner = this.deps.getOwnerId();
+        if (!owner || typeof readMediaBook !== 'function') {
+            return;
+        }
+        const mediaBook = await readMediaBook(this.deps, owner as SHA256IdHash<Person>, deviceId).catch(error => {
+            console.warn('[FotosLibrarySync] Failed to read mobile MediaBook from ONE', error);
+            return undefined;
+        });
+        const entryIdHashes = mediaBook?.obj?.entryIdHashes ?? [];
+        const mediaBookHash = String((mediaBook as {hash?: unknown} | undefined)?.hash ?? '');
+        const sourceIdHash = source?.idHash ?? '';
+        const sourceHash = source?.hash ?? '';
+
+        const diskCache = readSourceEntriesCache(deviceId);
+        if (
+            mediaBookHash
+            && sourceHash
+            && diskCache
+            && diskCache.mediaBookHash === mediaBookHash
+            && diskCache.sourceHash === sourceHash
+            && diskCache.sourceIdHash === sourceIdHash
+        ) {
+            for (const idHash of entryIdHashes) {
+                const cached = diskCache.entriesByIdHash[String(idHash)];
+                if (cached) this.applySourceEntryResolution(cached);
+            }
+            return;
+        }
+
+        const nextByIdHash: Record<string, CachedSourceEntryResolution | null> = {};
+        for (let offset = 0; offset < entryIdHashes.length; offset += 32) {
+            const chunk = entryIdHashes.slice(offset, offset + 32);
+            const entries = await Promise.all(chunk.map(async idHash => {
+                const entry = await this.readVersionedObject<SourceEntry>(idHash).catch(() => null);
+                return {key: String(idHash), entry};
+            }));
+            for (const {key, entry} of entries) {
+                if (!entry || entry.$type$ !== 'SourceEntry' || entry.kind !== 'mobile-asset') {
+                    nextByIdHash[key] = null;
+                    continue;
+                }
+                if (source && entry.sourceId !== source.idHash) {
+                    nextByIdHash[key] = null;
+                    continue;
+                }
+                const updatedAt = normalizeModTime(entry.updatedAt);
+                const status: KnownSourceEntryStatus = entry.contentHash
+                    ? 'synced'
+                    : entry.summary === 'icloud-deferred'
+                        ? 'deferred'
+                        : entry.summary?.startsWith('sync-skipped')
+                            ? 'skipped'
+                            : 'synced';
+                const resolved: CachedSourceEntryResolution = {locator: entry.locator, status, updatedAt};
+                nextByIdHash[key] = resolved;
+                this.applySourceEntryResolution(resolved);
+            }
+            if (offset + 32 < entryIdHashes.length) {
+                await yieldToEventLoop();
+            }
+        }
+
+        if (mediaBookHash && sourceHash) {
+            setTimeout(() => {
+                writeSourceEntriesCache({
+                    v: 1,
+                    deviceId,
+                    sourceIdHash,
+                    sourceHash,
+                    mediaBookHash,
+                    entriesByIdHash: nextByIdHash,
+                });
+            }, 0);
+        }
     }
 
     private isDeviceGalleryLocator(locator: FotosMediaLocator, deviceId: string): boolean {
@@ -2059,12 +2643,22 @@ export class FotosMediaLibrarySync {
     }
 
     async getLocalPhotoHashes(): Promise<ReadonlyMap<string, string>> {
-        await this.ensureLocalAssetIndex();
+        await this.ensureDeviceLocatorIndex();
         if (this.galleryLocator && !this.closed && !this.subscription) {
             const access = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']);
             if (access.granted && !this.closed) this.observeLibrary(access);
         }
-        return new Map(this.albumAssetHashes);
+        return this.localPhotoHashesSnapshot ??= new Map(this.albumAssetHashes);
+    }
+
+    private setLocalPhotoHash(assetId: string, contentHash: string): void {
+        if (this.albumAssetHashes.get(assetId) === contentHash) return;
+        this.albumAssetHashes.set(assetId, contentHash);
+        this.localPhotoHashesSnapshot = undefined;
+    }
+
+    private removeLocalPhotoHash(assetId: string): void {
+        if (this.albumAssetHashes.delete(assetId)) this.localPhotoHashesSnapshot = undefined;
     }
 
     async addPhotoTag(contentHash: string, value: string): Promise<void> {
@@ -2290,7 +2884,14 @@ export class FotosMediaLibrarySync {
                     report();
                 }
                 if (!this.closed) {
-                    await this.flushPublishBatch(batch);
+                    try {
+                        await this.flushPublishBatch(batch);
+                    } catch (error) {
+                        this.rollbackStagedBlobAssets(batch);
+                        throw error;
+                    }
+                } else {
+                    this.rollbackStagedBlobAssets(batch);
                 }
             }
         }
@@ -2312,12 +2913,177 @@ export class FotosMediaLibrarySync {
             await verifyPeer();
             if (this.requireOwner() !== owner) throw new Error('Your Fotos account changed.');
             await this.ensureCollectionAlbumAssetsSynced(owner, collectionId, options);
+            await this.ensureCollectionOriginalBlobReferences(collectionId, options);
             await this.buildCollectionPreviewVariants(collectionId, options);
             options.onProgress?.({collectionId, phase: 'publishing', processedCount: 0, totalCount: 1});
             const {manifest} = await this.requireOwnedManifest(owner);
-            await shareFotosMobileCollection(owner as SHA256IdHash<Person>, manifest, collectionId, peerId as SHA256IdHash<Person>);
+            await shareFotosMobileCollection(owner as SHA256IdHash<Person>, manifest, collectionId, peerId as SHA256IdHash<Person>,
+                {snapshotBlobPolicy: options.snapshotBlobPolicy});
             options.onProgress?.({collectionId, phase: 'publishing', processedCount: 1, totalCount: 1});
         });
+    }
+
+    private async findCollectionPhotoHashes(
+        manifest: FotosManifest,
+        collectionId: string,
+    ): Promise<Set<string>> {
+        for (const ref of manifest.collections ?? []) {
+            let collection: FotosCollection | undefined;
+            try {
+                collection = await getObject(ref) as FotosCollection | undefined;
+            } catch {
+                continue;
+            }
+            if (collection?.$type$ === 'FotosCollection' && collection.id === collectionId) {
+                return collection.photoHashes;
+            }
+        }
+        throw new Error('This Fotos collection is unavailable.');
+    }
+
+    private async ensureCollectionOriginalBlobReferences(
+        collectionId: string,
+        options: EnsureCollectionPreviewOptions,
+    ): Promise<void> {
+        const owner = this.requireOwner();
+        const {manifest} = await this.requireOwnedManifest(owner);
+        await this.ensureLocalAssetIndex();
+        const native = getFotosPhotoKit();
+        const photoHashes = await this.findCollectionPhotoHashes(manifest, collectionId);
+        await this.ensureOriginalBlobReferencesForContentHashes(native, photoHashes, {
+            allowNetworkAccess: options.allowNetworkAccess ?? false,
+        });
+    }
+
+    /**
+     * Upgrade any previously indexed gallery entries whose `original` variant lacks a
+     * content-addressed `blob` hash, without copying original media bytes into ONE storage.
+     * CHUM serves these BLOBs directly on demand from the device gallery via the external
+     * BLOB provider.
+     */
+    private async ensureOriginalBlobReferencesForContentHashes(
+        native: FotosPhotoKitNative,
+        photoHashes: ReadonlySet<string>,
+        options: {
+            allowNetworkAccess: boolean;
+            isCancelled?: () => boolean;
+        },
+    ): Promise<{totalCount: number; updatedCount: number; skippedCount: number}> {
+        const owner = this.requireOwner();
+        const {manifest} = await this.requireOwnedManifest(owner);
+        const ownedEntries = await this.resolveOwnedEntriesForContentHashes(manifest, photoHashes);
+        const targets = [...photoHashes];
+        const totalCount = targets.length;
+        let updatedCount = 0;
+        let skippedCount = 0;
+        const addedEntryHashes: Array<SHA256Hash<FotosEntry>> = [];
+        const addedVariantHashes: Array<SHA256Hash<FotosMediaVariant>> = [];
+        const concurrency = Math.min(4, Math.max(1, targets.length));
+        let cursor = 0;
+        const worker = async (): Promise<void> => {
+            while (!this.closed && !options.isCancelled?.()) {
+                const index = cursor++;
+                if (index >= targets.length) break;
+                const contentHash = targets[index];
+                try {
+                    const owned = ownedEntries.get(contentHash);
+                    const updated = await this.ensureEntryOriginalBlobReference(native, owned, {
+                        allowNetworkAccess: options.allowNetworkAccess,
+                    });
+                    if (updated) {
+                        updatedCount += 1;
+                        addedEntryHashes.push(updated.entryHash);
+                        addedVariantHashes.push(updated.variantHash);
+                    } else {
+                        skippedCount += 1;
+                    }
+                } catch (error) {
+                    console.warn('[FotosPhotoKit] Original BLOB reference backfill skipped a photo', error);
+                    skippedCount += 1;
+                }
+            }
+        };
+        await Promise.all(Array.from({length: concurrency}, () => worker()));
+        if (addedEntryHashes.length > 0 && !this.closed) {
+            const deviceId = this.deps.getInstanceId() ?? Platform.OS;
+            await appendFotosDeviceBookContent(this.deps, {
+                deviceId,
+                role: 'mobile',
+                entries: addedEntryHashes,
+                variants: addedVariantHashes,
+                locators: [],
+            });
+            await this.addEntriesToManifest(addedEntryHashes);
+        }
+        return {totalCount, updatedCount, skippedCount};
+    }
+
+    private async ensureEntryOriginalBlobReference(
+        native: FotosPhotoKitNative,
+        entry: FotosEntry | undefined,
+        options: {allowNetworkAccess: boolean},
+    ): Promise<{entryHash: SHA256Hash<FotosEntry>; variantHash: SHA256Hash<FotosMediaVariant>} | null> {
+        if (!entry) return null;
+        let originalVariant: FotosMediaVariant | undefined;
+        for (const ref of entry.variants ?? []) {
+            let variant: FotosMediaVariant | undefined;
+            try {
+                variant = await getObject(ref) as FotosMediaVariant | undefined;
+            } catch {
+                continue;
+            }
+            if (!variant || variant.$type$ !== 'FotosMediaVariant') continue;
+            if (variant.role === 'original' && variant.contentHash === entry.contentHash) {
+                if (variant.blob) return null;
+                if (!originalVariant) originalVariant = variant;
+            }
+        }
+        const assetIds = [...(this.localAssets.get(entry.contentHash) ?? [])];
+        if (assetIds.length === 0) return null;
+
+        for (const assetId of assetIds) {
+            let inspected;
+            try {
+                inspected = await native.inspectOriginal(assetId, options.allowNetworkAccess);
+            } catch {
+                continue;
+            }
+            if (inspected.status !== 'available') continue;
+            if (inspected.thumbnailUri) deleteTemporaryFile(inspected.thumbnailUri);
+            if (
+                inspected.contentHash !== entry.contentHash
+                || typeof inspected.blobHash !== 'string'
+                || !/^[a-f0-9]{64}$/.test(inspected.blobHash)
+            ) {
+                continue;
+            }
+            const blobHash = inspected.blobHash as SHA256Hash<BLOB>;
+            const entryIdHash = await this.deps.calculateIdHashOfObj(entry as object) as SHA256IdHash<FotosEntry>;
+            const updatedVariant = createFotosMediaVariant({
+                contentHash: entry.contentHash,
+                family: entryIdHash,
+                role: 'original',
+                mime: originalVariant?.mime ?? entry.mime,
+                byteSize: originalVariant?.byteSize ?? inspected.byteSize,
+                ...(originalVariant?.width !== undefined ? {width: originalVariant.width} : entry.exifWidth ? {width: entry.exifWidth} : {}),
+                ...(originalVariant?.height !== undefined ? {height: originalVariant.height} : entry.exifHeight ? {height: entry.exifHeight} : {}),
+                blob: blobHash,
+                ...(originalVariant?.createdAt ? {createdAt: originalVariant.createdAt} : (entry.capturedAt ?? entry.updatedAt) ? {createdAt: entry.capturedAt ?? entry.updatedAt} : {}),
+                ...(originalVariant?.label ? {label: originalVariant.label} : entry.originalFilename ? {label: entry.originalFilename} : {}),
+            });
+            this.rememberLocalBlobAsset(blobHash, assetId);
+            const storedVariant = await this.deps.storeVersionedObject(updatedVariant as object);
+            const mergedEntry: FotosEntry = {
+                ...entry,
+                variants: new Set([...(entry.variants ?? []), storedVariant.hash as SHA256Hash<FotosMediaVariant>]),
+            };
+            const storedEntry = await this.deps.storeVersionedObject(mergedEntry as object);
+            return {
+                entryHash: storedEntry.hash as SHA256Hash<FotosEntry>,
+                variantHash: storedVariant.hash as SHA256Hash<FotosMediaVariant>,
+            };
+        }
+        return null;
     }
 
     async ensureCollectionPreviewVariants(
@@ -2335,20 +3101,29 @@ export class FotosMediaLibrarySync {
         const {manifest} = await this.requireOwnedManifest(owner);
         await this.ensureLocalAssetIndex();
         const native = getFotosPhotoKit();
-        let photoHashes: Set<string> | undefined;
-        for (const ref of manifest.collections ?? []) {
-            let collection: FotosCollection | undefined;
-            try {
-                collection = await getObject(ref) as FotosCollection | undefined;
-            } catch {
-                continue;
-            }
-            if (collection?.$type$ === 'FotosCollection' && collection.id === collectionId) {
-                photoHashes = collection.photoHashes;
-                break;
-            }
-        }
-        if (!photoHashes) throw new Error('This Fotos collection is unavailable.');
+        const photoHashes = await this.findCollectionPhotoHashes(manifest, collectionId);
+        const {totalCount, generatedCount, skippedCount} = await this.ensurePreviewVariantsForContentHashes(
+            native,
+            photoHashes,
+            {
+                allowNetworkAccess: options.allowNetworkAccess ?? false,
+                onProgress: (processedCount, total) => options.onProgress?.({collectionId, processedCount, totalCount: total}),
+            },
+        );
+        return {collectionId, totalCount, generatedCount, skippedCount};
+    }
+
+    private async ensurePreviewVariantsForContentHashes(
+        native: FotosPhotoKitNative,
+        photoHashes: ReadonlySet<string>,
+        options: {
+            allowNetworkAccess: boolean;
+            isCancelled?: () => boolean;
+            onProgress?: (processedCount: number, totalCount: number) => void;
+        },
+    ): Promise<{totalCount: number; generatedCount: number; skippedCount: number}> {
+        const owner = this.requireOwner();
+        const {manifest} = await this.requireOwnedManifest(owner);
         const ownedEntries = await this.resolveOwnedEntriesForContentHashes(manifest, photoHashes);
         const targets = [...photoHashes];
         const totalCount = targets.length;
@@ -2356,19 +3131,18 @@ export class FotosMediaLibrarySync {
         let generatedCount = 0;
         let skippedCount = 0;
         const addedEntryHashes: Array<SHA256Hash<FotosEntry>> = [];
-        const report = () => options.onProgress?.({collectionId, processedCount, totalCount});
-        const allowNetworkAccess = options.allowNetworkAccess ?? false;
+        const report = () => options.onProgress?.(processedCount, totalCount);
         const concurrency = Math.min(4, Math.max(1, targets.length));
         let cursor = 0;
         const worker = async (): Promise<void> => {
-            while (!this.closed) {
+            while (!this.closed && !options.isCancelled?.()) {
                 const index = cursor++;
                 if (index >= targets.length) break;
                 const contentHash = targets[index];
                 try {
                     const owned = ownedEntries.get(contentHash);
                     const added = await this.ensureEntryPreviewVariant(native, owned, {
-                        allowNetworkAccess,
+                        allowNetworkAccess: options.allowNetworkAccess,
                     });
                     if (added) {
                         generatedCount += 1;
@@ -2377,7 +3151,7 @@ export class FotosMediaLibrarySync {
                         skippedCount += 1;
                     }
                 } catch (error) {
-                    console.warn('[FotosPhotoKit] TV preview generation skipped a photo', error);
+                    console.warn('[FotosPhotoKit] Preview generation skipped a photo', error);
                     skippedCount += 1;
                 } finally {
                     processedCount += 1;
@@ -2386,10 +3160,10 @@ export class FotosMediaLibrarySync {
             }
         };
         await Promise.all(Array.from({length: concurrency}, () => worker()));
-        if (addedEntryHashes.length > 0) {
+        if (addedEntryHashes.length > 0 && !this.closed) {
             await this.addEntriesToManifest(addedEntryHashes);
         }
-        return {collectionId, totalCount, generatedCount, skippedCount};
+        return {totalCount, generatedCount, skippedCount};
     }
 
     private async ensureEntryPreviewVariant(
@@ -2577,6 +3351,12 @@ export class FotosMediaLibrarySync {
         return {manifest, manifestId};
     }
 
+    /** Owned manifest for stream-lease authorization (read-only). */
+    async getOwnedFotosManifest(owner: string): Promise<FotosManifest> {
+        const {manifest} = await this.requireOwnedManifest(owner);
+        return manifest;
+    }
+
     /** Resolve a verified original from any device-local locator, including legacy raw IDs. */
     async resolveOriginal(entry: FotosEntry, allowNetworkAccess = false): Promise<ArrayBuffer> {
         const native = getFotosPhotoKit();
@@ -2587,6 +3367,53 @@ export class FotosMediaLibrarySync {
                 return Uint8Array.from(bytes).buffer;
             } catch {
                 // Try the next locator for this exact content.
+                continue;
+            }
+        }
+        throw new Error('No verified local gallery original is available for this content hash');
+    }
+
+    /**
+     * Resolve a verified local file URI for native zero-copy range streaming
+     * without loading the media payload into JS memory. Caller must invoke
+     * `cleanup()` once streaming finishes or the lease is revoked.
+     */
+    async resolveOriginalFile(
+        entry: FotosEntry,
+        allowNetworkAccess = false,
+    ): Promise<{uri: string; byteSize: number; cleanup: () => void}> {
+        const native = getFotosPhotoKit();
+        await this.ensureLocalAssetIndex();
+        for (const id of this.localAssets.get(entry.contentHash) ?? []) {
+            let uri: string | undefined;
+            try {
+                uri = await native.originalFile(id, allowNetworkAccess);
+                if (typeof native.inspectLocalFile === 'function') {
+                    const inspected = await native.inspectLocalFile(uri, entry.mime);
+                    if (inspected.contentHash !== entry.contentHash) {
+                        deleteTemporaryFile(uri);
+                        continue;
+                    }
+                    const fileUri = uri;
+                    return {
+                        uri: fileUri,
+                        byteSize: inspected.byteSize,
+                        cleanup: () => deleteTemporaryFile(fileUri),
+                    };
+                }
+                const bytes = await new File(uri).bytes();
+                if (!await matchesImageContentHash(bytes, entry.contentHash, value => this.digestBytes(value))) {
+                    deleteTemporaryFile(uri);
+                    continue;
+                }
+                const fileUri = uri;
+                return {
+                    uri: fileUri,
+                    byteSize: bytes.byteLength,
+                    cleanup: () => deleteTemporaryFile(fileUri),
+                };
+            } catch {
+                if (uri) deleteTemporaryFile(uri);
                 continue;
             }
         }
@@ -2671,7 +3498,7 @@ export class FotosMediaLibrarySync {
                 await this.retireLocalPhotoLocators(removed);
             }
             for (const assetId of removed) {
-                this.albumAssetHashes.delete(assetId);
+                this.removeLocalPhotoHash(assetId);
                 this.assetVerificationTimes.delete(assetId);
                 this.knownSourceEntries.delete(assetId);
                 this.clearDeferredAsset(assetId);
@@ -2680,6 +3507,10 @@ export class FotosMediaLibrarySync {
                 for (const [hash, assets] of this.localAssets) {
                     for (const id of assets) if (removed.has(id)) assets.delete(id);
                     if (!assets.size) this.localAssets.delete(hash);
+                }
+                for (const [blobHash, assets] of this.localBlobAssets) {
+                    for (const id of assets) if (removed.has(id)) assets.delete(id);
+                    if (!assets.size) this.localBlobAssets.delete(blobHash);
                 }
             }
             for (const assetId of removed) changed.delete(assetId);

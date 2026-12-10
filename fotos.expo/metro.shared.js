@@ -22,6 +22,15 @@ config.watchFolders = [
 // Required so NativeWind transforms are applied to shared RN components from vger.ui.
 config.transformer.enableBabelRCLookup = false;
 
+// Defer evaluating non-startup routes and heavy modules (camera, WebRTC, secondary tabs)
+// until first use so cold startup parses and runs only the minimal boot path.
+config.transformer.getTransformOptions = async () => ({
+  transform: {
+    experimentalImportSupport: false,
+    inlineRequires: true,
+  },
+});
+
 // Tell Metro where to find node_modules
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, 'node_modules'),

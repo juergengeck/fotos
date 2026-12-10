@@ -90,6 +90,64 @@ export function getFotosPlatformCapabilities(): FotosPlatformCapabilities {
   };
 }
 
+export interface FotosLocalDeviceContext {
+  deviceName: string;
+  os: string;
+  osVersion?: string;
+  osLabel: string;
+  deviceModel?: string;
+  app: string;
+  runtimeKind: string;
+  transports: string[];
+}
+
+export function getFotosLocalDeviceContext(deviceName?: string): FotosLocalDeviceContext {
+  const defaults = getFotosPlatformDefaults();
+  const version = Platform.Version !== undefined && Platform.Version !== null
+    ? String(Platform.Version).trim()
+    : undefined;
+  const constants = (Platform as any).constants as Record<string, unknown> | undefined;
+
+  if (Platform.OS === 'ios') {
+    const isPad = Boolean((Platform as any).isPad);
+    return {
+      deviceName: deviceName?.trim() || defaults.defaultDeviceDisplayName,
+      os: isPad ? 'ipados' : 'ios',
+      ...(version ? { osVersion: version } : {}),
+      osLabel: `${isPad ? 'iPadOS' : 'iOS'}${version ? ` ${version}` : ''}`,
+      deviceModel: isPad ? 'iPad' : 'iPhone',
+      app: 'Fotos',
+      runtimeKind: 'fotos.expo',
+      transports: ['quicvc', 'webrtc', 'commserver-relay'],
+    };
+  }
+
+  if (Platform.OS === 'android') {
+    const model = [constants?.Brand, constants?.Model]
+      .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+      .join(' ');
+    return {
+      deviceName: deviceName?.trim() || defaults.defaultDeviceDisplayName,
+      os: 'android',
+      ...(version ? { osVersion: version } : {}),
+      osLabel: `Android${version ? ` ${version}` : ''}`,
+      ...(model ? { deviceModel: model } : {}),
+      app: 'Fotos',
+      runtimeKind: 'fotos.expo',
+      transports: ['quicvc', 'webrtc', 'commserver-relay'],
+    };
+  }
+
+  return {
+    deviceName: deviceName?.trim() || defaults.defaultDeviceDisplayName,
+    os: String(Platform.OS || 'mobile'),
+    osLabel: defaults.appLabel,
+    app: 'Fotos',
+    runtimeKind: 'fotos.expo',
+    transports: ['webrtc', 'commserver-relay'],
+  };
+}
+
 export function getFotosPlatformDefaults(): FotosPlatformDefaults {
   const capabilities = getFotosPlatformCapabilities();
 

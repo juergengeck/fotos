@@ -35,8 +35,13 @@ export function useFotosLibraryAutoSync(
         const subscription = AppState.addEventListener('change', state => {
             void controller.handleAppState(state);
         });
-        void controller.activate(AppState.currentState);
+        // Defer background photo-library indexing slightly after authenticated mount so
+        // cold startup and first gallery grid paint never compete for storage or JS CPU.
+        const startTimer = setTimeout(() => {
+            void controller.activate(AppState.currentState);
+        }, 1500);
         return () => {
+            clearTimeout(startTimer);
             subscription.remove();
         };
     }, [runtime, authenticated, ownerId, initialized, supported]);

@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
     deleteBatch: vi.fn(),
     retainFailed: vi.fn(),
     access: vi.fn(async () => []), objects: new Map<string, any>(),
+    registerExternalBlobProvider: vi.fn(() => mocks.unregisterExternalBlobProvider),
+    unregisterExternalBlobProvider: vi.fn(),
     asset: vi.fn<(id: string) => Promise<FotosPhotoKitAsset>>(),
     inspect: vi.fn(), inspectLocalFile: vi.fn(), thumbnail: vi.fn(), preview: vi.fn(), originalFile: vi.fn(), listAssets: vi.fn(), releaseCursor: vi.fn(),
     permissions: vi.fn(),
@@ -53,10 +55,24 @@ vi.mock('./FotosPhotoKit', () => ({getFotosPhotoKit: () => ({
 vi.mock('expo-media-library', () => ({getPermissionsAsync: mocks.permissions}));
 vi.mock('@refinio/one.core/lib/storage-blob.js', () => ({storeArrayBufferAsBlob: mocks.blob, readBlobAsArrayBuffer: mocks.readBlob}));
 vi.mock('@refinio/one.core/lib/storage-content-arrivals.js', () => ({dispatchContentArrival: mocks.dispatchArrival}));
+vi.mock('@refinio/one.core/lib/system/storage-streams.js', () => ({
+    registerExternalBlobProvider: mocks.registerExternalBlobProvider,
+}));
 vi.mock('@refinio/one.core-expo/system/storage-streams', () => ({importFileAsBlob: mocks.importBlob}));
+vi.mock('@refinio/one.core-expo/system/streaming-sha256', () => ({
+    StreamingSha256: class {
+        private chunks: Uint8Array[] = [];
+        update(chunk: Uint8Array) { this.chunks.push(chunk); }
+        digestHex() {
+            const hash = createHash('sha256');
+            for (const c of this.chunks) hash.update(c);
+            return hash.digest('hex');
+        }
+    },
+}));
 vi.mock('@refinio/one.core/lib/storage-unversioned-objects.js', () => ({getObject: async (hash: string) => mocks.objects.get(hash)}));
 vi.mock('@refinio/one.core/lib/access.js', () => ({createAccess: mocks.access}));
-vi.mock('@refinio/one.core/lib/storage-base-common.js', () => ({SET_ACCESS_MODE: {ADD: 'add'}}));
+vi.mock('@refinio/one.core/lib/storage-base-common.js', () => ({SET_ACCESS_MODE: {ADD: 'add'}, STORAGE: {OBJECTS: 'objects'}}));
 vi.mock('@refinio/fotos.core', async importOriginal => ({
     ...await importOriginal<typeof import('@refinio/fotos.core')>(),
     MAX_FOTOS_ENTRY_TAGS: 64, MAX_FOTOS_TAG_LENGTH: 80,
@@ -126,6 +142,7 @@ beforeEach(() => {
     mocks.objects.clear();
     mocks.listener = undefined;
     mocks.record.mockResolvedValue('observation-hash');
+    mocks.registerExternalBlobProvider.mockImplementation(() => mocks.unregisterExternalBlobProvider);
     mocks.blob.mockResolvedValue({hash: 'stored-blob', status: 'new'});
     mocks.importBlob.mockResolvedValue({hash: 'imported-file-blob', status: 'new'});
     mocks.batches.mockResolvedValue([]);
@@ -151,6 +168,44 @@ beforeEach(() => {
     mocks.listAlbumMembers.mockResolvedValue({assetIds: []});
 });
 describe('Expo reference-first media acquisition', () => {
+    it('reuses immutable local-hash snapshots until verified mappings change', async () => {
+        const {service} = fixture();
+        const empty = await service.getLocalPhotoHashes();
+        expect(await service.getLocalPhotoHashes()).toBe(empty);
+
+        await service.syncAssetIds(['first']);
+        const first = await service.getLocalPhotoHashes();
+        expect(first).not.toBe(empty);
+        expect(empty.size).toBe(0);
+        expect(first.get('first')).toBe(CONTENT);
+        expect(await service.getLocalPhotoHashes()).toBe(first);
+
+        // Metadata publication can update a manifest without changing identity.
+        await service.syncAssetIds(['first']);
+        expect(await service.getLocalPhotoHashes()).toBe(first);
+        await service.syncAssetIds(['second']);
+        const second = await service.getLocalPhotoHashes();
+        expect(second).not.toBe(first);
+        expect(first.has('second')).toBe(false);
+        expect(second.get('second')).toBe(CONTENT);
+
+        mocks.nativeOriginal.mockReturnValue(Uint8Array.of(1, 2, 3, 5));
+        await service.syncAssetIds(['first']);
+        const edited = await service.getLocalPhotoHashes();
+        expect(edited).not.toBe(second);
+        expect(edited.get('first')).not.toBe(CONTENT);
+        expect(second.get('first')).toBe(CONTENT);
+
+        mocks.listener?.({inserted: [], changed: [], removed: ['first'], albumsChanged: false, requiresReload: false});
+        await service.syncAssetIds([]);
+        const removed = await service.getLocalPhotoHashes();
+        expect(removed).not.toBe(edited);
+        expect(removed.has('first')).toBe(false);
+        expect(edited.has('first')).toBe(true);
+        expect(await service.getLocalPhotoHashes()).toBe(removed);
+        await service.dispose();
+    });
+
     it('syncs Android gallery metadata through device-local locators and portable albums', async () => {
         mocks.platform = 'android';
         const id = 'content://media/external_primary/images/media/123';
@@ -998,5 +1053,166 @@ describe('TV-HD collection preview variants', () => {
         expect(mocks.blob).not.toHaveBeenCalled();
         expect(writes.find(obj => obj.role === 'preview')).toMatchObject({blob: 'stored-blob', mime: 'image/jpeg'});
         expect(stored.get(`entry:${inboxHash}`).variants.size).toBe(2);
+    });
+});
+
+describe('Zero-copy full-image CHUM sharing (Camera Roll + Favorites + manual)', () => {
+    it('shares the last N Camera Roll pictures and Favorites with full original BLOB hashes served directly from the gallery over CHUM without copying into ONE storage', async () => {
+        const rawBytesByAsset: Record<string, Uint8Array> = {
+            'recent-1': Uint8Array.from([10, 11, 12, 13]),
+            'recent-2': Uint8Array.from([20, 21, 22, 23]),
+            'older-fav': Uint8Array.from([30, 31, 32, 33]),
+        };
+        const rawHashes: Record<string, string> = Object.fromEntries(
+            Object.entries(rawBytesByAsset).map(([id, bytes]) => [
+                id,
+                createHash('sha256').update(bytes).digest('hex'),
+            ]),
+        );
+        mocks.read.mockImplementation(async uri => {
+            if (uri === 'file:///thumbnail.jpg') return JPEG;
+            const match = /^file:\/\/\/orig-(.+)$/.exec(uri);
+            return match ? rawBytesByAsset[match[1]] : Uint8Array.of(1, 2, 3, 4);
+        });
+        mocks.originalFile.mockImplementation(async (id: string) => `file:///orig-${id}`);
+        const libraryAssets: FotosPhotoKitAsset[] = [
+            asset('recent-1', {filename: 'r1.heic', creationTime: 5000, favorite: false}),
+            asset('video-1', {filename: 'clip.mov', mediaType: 'video', mimeType: 'video/quicktime', creationTime: 4500, favorite: true}),
+            asset('recent-2', {filename: 'r2.heic', creationTime: 4000, favorite: false}),
+            asset('older-nonfav', {filename: 'old.heic', creationTime: 3000, favorite: false}),
+            asset('older-fav', {filename: 'fav.heic', creationTime: 2000, favorite: true}),
+        ];
+        const hashes: Record<string, string> = {
+            'recent-1': '1'.repeat(64),
+            'recent-2': '2'.repeat(64),
+            'older-nonfav': '3'.repeat(64),
+            'older-fav': '4'.repeat(64),
+        };
+        mocks.listAssets.mockResolvedValue({assets: libraryAssets, nextOffset: undefined});
+        mocks.inspect.mockImplementation(async (id: string) => {
+            const target = libraryAssets.find(item => item.id === id)!;
+            return {
+                status: 'available',
+                contentHash: hashes[id] ?? '9'.repeat(64),
+                blobHash: rawHashes[id] ?? '8'.repeat(64),
+                byteSize: 4_500_000,
+                thumbnailUri: 'file:///thumbnail.jpg',
+                asset: target,
+            };
+        });
+
+        const {service, writes, deps} = fixture();
+        const summary = await service.syncLibrary({
+            mode: 'auto',
+            sharePolicy: {recentCameraRollCount: 2, includeFavorites: true},
+        });
+
+        expect(summary.syncedCount).toBe(3);
+        expect(summary.syncedEntries.map(item => item.assetId)).toEqual(['recent-1', 'recent-2', 'older-fav']);
+        // Videos and non-favorite older photos are never inspected or shared.
+        expect(mocks.inspect).not.toHaveBeenCalledWith('video-1', expect.anything(), expect.anything());
+        expect(mocks.inspect).not.toHaveBeenCalledWith('older-nonfav', expect.anything(), expect.anything());
+        // Full original BLOB hashes are attached to original variants without copying originals or previews into ONE storage.
+        const originalVariants = writes.filter(obj => obj.$type$ === 'FotosMediaVariant' && obj.role === 'original');
+        expect(originalVariants).toHaveLength(3);
+        expect(originalVariants.map(variant => variant.blob)).toEqual([
+            rawHashes['recent-1'],
+            rawHashes['recent-2'],
+            rawHashes['older-fav'],
+        ]);
+        expect(mocks.importBlob).not.toHaveBeenCalled();
+        expect(mocks.preview).not.toHaveBeenCalled();
+        expect(writes.some(obj => obj.$type$ === 'FotosMediaVariant' && obj.role === 'preview')).toBe(false);
+        expect(mocks.originalFile).not.toHaveBeenCalled();
+
+        // CHUM serves the full original directly on demand from Apple Photos without copying into ONE storage.
+        const targetBlobHash = rawHashes['recent-1'] as any;
+        expect(await service.hasExternalBlob(targetBlobHash)).toBe(true);
+        const stream = await service.openExternalBlobReadStream(targetBlobHash, undefined);
+        expect(stream).toBeDefined();
+        const chunks: Uint8Array[] = [];
+        stream!.onData.addListener(chunk => {
+            chunks.push(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
+        });
+        await stream!.promise;
+        expect(Buffer.concat(chunks)).toEqual(Buffer.from(rawBytesByAsset['recent-1']));
+        expect(mocks.originalFile).toHaveBeenCalledExactlyOnceWith('recent-1', true);
+        expect(mocks.remove).toHaveBeenCalledWith('file:///orig-recent-1');
+
+        // Cold restart hydrates the blobHash -> assetId index directly from FotosDeviceBook.
+        await service.dispose();
+        expect(mocks.unregisterExternalBlobProvider).toHaveBeenCalledOnce();
+        const restarted = new FotosMediaLibrarySync(deps);
+        expect(await restarted.hasExternalBlob(rawHashes['older-fav'] as any)).toBe(true);
+        await restarted.dispose();
+    });
+
+    it('rejects external BLOB streaming cleanly when the gallery file no longer matches the expected SHA-256', async () => {
+        const rawBytes = Uint8Array.from([1, 2, 3, 4]);
+        const rawBlobHash = createHash('sha256').update(rawBytes).digest('hex');
+        mocks.inspect.mockResolvedValue({
+            status: 'available',
+            contentHash: CONTENT,
+            blobHash: rawBlobHash,
+            byteSize: rawBytes.length,
+            thumbnailUri: 'file:///thumbnail.jpg',
+            asset: asset('asset-1'),
+        });
+        const {service} = fixture();
+        await service.syncAssetIds(['asset-1']);
+
+        // Mutate returned original bytes so raw SHA-256 mismatches.
+        mocks.read.mockResolvedValue(Uint8Array.from([9, 9, 9, 9]));
+        const stream = await service.openExternalBlobReadStream(rawBlobHash as any, undefined);
+        expect(stream).toBeDefined();
+        stream!.onData.addListener(() => {});
+        await expect(stream!.promise).rejects.toMatchObject({name: 'FileNotFoundError'});
+        expect(mocks.remove).toHaveBeenCalledWith('file:///temporary-original.jpg');
+        await service.dispose();
+    });
+
+    it('upgrades legacy locator-only entries to full original BLOB references on share without copying media', async () => {
+        const rawBytes = Uint8Array.from([1, 2, 3, 4]);
+        const rawBlobHash = createHash('sha256').update(rawBytes).digest('hex');
+        // First index as a legacy build without blobHash.
+        const {service, stored, writes} = fixture();
+        await service.syncAssetIds(['asset-1']);
+        expect(writes.find(obj => obj.$type$ === 'FotosMediaVariant' && obj.role === 'original')?.blob).toBeUndefined();
+
+        // Now inspectOriginal supplies blobHash; manual share upgrades the original variant without copying bytes.
+        mocks.inspect.mockResolvedValue({
+            status: 'available',
+            contentHash: CONTENT,
+            blobHash: rawBlobHash,
+            byteSize: rawBytes.length,
+            asset: asset('asset-1'),
+        });
+        mocks.blob.mockClear();
+        const summary = await service.syncAssetIds(['asset-1'], false, {ensureOriginals: true});
+        expect(summary.syncedCount).toBe(1);
+        expect(mocks.blob).not.toHaveBeenCalled();
+        expect(mocks.importBlob).not.toHaveBeenCalled();
+        expect(mocks.preview).not.toHaveBeenCalled();
+        const upgradedOriginal = writes.filter(obj => obj.$type$ === 'FotosMediaVariant' && obj.role === 'original').at(-1);
+        expect(upgradedOriginal?.blob).toBe(rawBlobHash);
+        expect(await service.hasExternalBlob(rawBlobHash as any)).toBe(true);
+        expect(stored.get(`entry:${CONTENT}`).variants.size).toBeGreaterThanOrEqual(2);
+        await service.dispose();
+    });
+
+    it('skips automatic photo sharing when both recent count is 0 and favorites are disabled', async () => {
+        mocks.listAssets.mockResolvedValue({
+            assets: [asset('recent-1', {filename: 'r1.jpg', favorite: true})],
+            nextOffset: undefined,
+        });
+        const {service} = fixture();
+        const summary = await service.syncLibrary({
+            mode: 'auto',
+            sharePolicy: {recentCameraRollCount: 0, includeFavorites: false},
+        });
+        expect(summary).toMatchObject({permissionGranted: true, requestedCount: 0, syncedCount: 0});
+        expect(mocks.listAssets).not.toHaveBeenCalled();
+        expect(mocks.inspect).not.toHaveBeenCalled();
+        await service.dispose();
     });
 });

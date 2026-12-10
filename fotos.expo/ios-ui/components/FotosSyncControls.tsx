@@ -223,7 +223,7 @@ export function FotosSyncControls() {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: 'images',
         allowsMultipleSelection: true,
-        selectionLimit: 12,
+        selectionLimit: 0,
         orderedSelection: true,
         quality: 1,
       });
@@ -260,7 +260,7 @@ export function FotosSyncControls() {
         return;
       }
 
-      const syncResult = await model.syncPhotoLibraryAssetsById(assetIds);
+      const syncResult = await model.sharePhotoLibraryAssetsById(assetIds);
       setLastSync({
         ...syncResult,
         requestedCount: result.assets.length,
@@ -320,8 +320,8 @@ export function FotosSyncControls() {
             Photo Library
           </Text>
           <Text style={{ color: mutedTextColor(isDark), fontSize: 14, lineHeight: 20 }}>
-            Sync metadata, previews, and albums from {usesApplePhotos ? 'Apple Photos' : 'your device gallery'}.
-            Originals stay referenced in the gallery.
+            Index metadata and albums from {usesApplePhotos ? 'Apple Photos' : 'your device gallery'}.
+            Originals stay in the gallery and full images stream directly when shared.
           </Text>
         </View>
 
