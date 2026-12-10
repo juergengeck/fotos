@@ -45,9 +45,18 @@ for (const [name, browserType] of [['chromium', chromium], ['webkit', webkit]]) 
     const scroller = page.locator('#scroller');
     const slider = page.getByRole('slider', {name:'Gallery timeline'});
     await slider.waitFor();
-    await scroller.evaluate(el => { el.scrollTop = 1000; });
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await scroller.evaluate(el => {
+      window.dayMeasurements = 0;
+      for (const section of el.querySelectorAll('section[data-date]')) {
+        const measure = section.getBoundingClientRect.bind(section);
+        section.getBoundingClientRect = () => { window.dayMeasurements++; return measure(); };
+      }
+      el.scrollTop = 1000;
+    });
     await page.waitForFunction(() => Number(document.querySelector('[role=slider]').getAttribute('aria-valuenow')) > 55);
     assert.match(await slider.getAttribute('aria-valuetext'), /2024/);
+    assert.equal(await page.evaluate(() => window.dayMeasurements), 0, 'scrolling reuses measured day offsets');
     const initial = await scroller.evaluate(el => el.scrollTop);
     const button = page.getByRole('button', {name:'Scroll to top',exact:true});
     await button.hover();

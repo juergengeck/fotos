@@ -33,7 +33,11 @@ for (const [name, browserType] of [['chromium', chromium], ['webkit', webkit]]) 
                 const photos = Array.from({length:6}, (_, index) => ({hash:String(index),name:'image-'+index+'.jpg',sourcePath:'media/'+index+'.jpg',managed:'reference',tags:[],addedAt:'2026-10-02',size:12,exif:{width:600,height:400}}));
                 const groups = [{date:'2026-10-02',photos:photos.slice(0,3)}, {date:'2026-10-01',photos:photos.slice(3)}];
                 window.sourceRequests = [];
-                const getThumbUrl = async photo => photo.hash === '0' ? 'data:image/png;base64,invalid' : image;
+                window.thumbRequests = [];
+                const getThumbUrl = async photo => {
+                    window.thumbRequests.push(photo.hash);
+                    return photo.hash === '0' ? 'data:image/png;base64,invalid' : image;
+                };
                 const getFileUrl = async path => {
                     window.sourceRequests.push(path);
                     // Original arrives after the deliberately broken thumbnail.
@@ -86,6 +90,7 @@ for (const [name, browserType] of [['chromium', chromium], ['webkit', webkit]]) 
         assert.equal(bounds.width, 1000);
         assert.ok(Math.abs(bounds.height - 1000 * 2 / 3) < 1, 'Uncropped image keeps its natural aspect ratio');
         assert.ok(await page.evaluate(() => window.sourceRequests.includes('media/0.jpg')));
+        assert.ok(await page.evaluate(() => window.thumbRequests.includes('0') && !window.thumbRequests.includes('5')));
         await page.keyboard.press('ArrowDown');
         assert.equal(await page.evaluate(() => document.activeElement.dataset.photoIndex), '0');
         await page.keyboard.press('ArrowRight');

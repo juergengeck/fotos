@@ -42,7 +42,7 @@ describe('FullscreenGallery', () => {
         expect(container.querySelector('img')?.className).toContain('object-contain');
     });
 
-    it('only opens originals near the viewport and keeps video as a clickable preview', async () => {
+    it('resolves media near the viewport, keeps video as a preview and releases offscreen images', async () => {
         const observers: Array<{callback: IntersectionObserverCallback; target?: Element}> = [];
         const disconnect = vi.fn();
         vi.stubGlobal('IntersectionObserver', class {
@@ -55,20 +55,28 @@ describe('FullscreenGallery', () => {
             disconnect = disconnect;
         });
         const getFileUrl = vi.fn(async path => `file:${path}`);
+        const getThumbUrl = vi.fn(async (entry: PhotoEntry) => `thumb:${entry.hash}`);
         await act(async () => root.render(<FullscreenGallery
             dayGroups={[{date: '2026-10-01', photos: [photo('one'), photo('video', 'clip.mp4')]}]}
             scrollRef={{current: container}}
-            getThumbUrl={async entry => `thumb:${entry.hash}`}
+            getThumbUrl={getThumbUrl}
             getFileUrl={getFileUrl}
             onPhotoClick={vi.fn()}
         />));
         expect(getFileUrl).not.toHaveBeenCalled();
-        expect(container.querySelector('img')?.getAttribute('src')).toBe('thumb:one');
+        expect(getThumbUrl).not.toHaveBeenCalled();
+        expect(container.querySelector('img')).toBeNull();
         await act(async () => {
             for (const observer of observers) observer.callback([{isIntersecting: true, target: observer.target!} as IntersectionObserverEntry], {} as IntersectionObserver);
         });
         expect(getFileUrl).toHaveBeenCalledExactlyOnceWith('media/one.jpg');
+        expect(getThumbUrl).toHaveBeenCalledTimes(2);
         expect(container.querySelectorAll('img')[1].getAttribute('src')).toBe('thumb:video');
+        await act(async () => {
+            for (const observer of observers) observer.callback([{isIntersecting: false, target: observer.target!} as IntersectionObserverEntry], {} as IntersectionObserver);
+        });
+        expect(container.querySelector('img')).toBeNull();
+        act(() => root.render(null));
         expect(disconnect).toHaveBeenCalledTimes(2);
     });
 

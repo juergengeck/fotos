@@ -6,6 +6,8 @@ const mockUseMemo = vi.hoisted(() => vi.fn());
 const mockUseRef = vi.hoisted(() => vi.fn());
 const mockUseCallback = vi.hoisted(() => vi.fn());
 
+const mockReplaceEntries = vi.hoisted(() => vi.fn());
+const mockCaptureDayGroups = vi.hoisted(() => vi.fn(async () => []));
 const mockUseFolderAccess = vi.hoisted(() => vi.fn());
 const mockUseFotosGalleryState = vi.hoisted(() => vi.fn());
 const mockGroupPhotosByDay = vi.hoisted(() => vi.fn(() => []));
@@ -26,7 +28,10 @@ vi.mock('react', async () => {
 });
 
 vi.mock('@refinio/fotos.core', () => ({
-    GalleryTrieManager: class GalleryTrieManager {},
+    GalleryTrieManager: class GalleryTrieManager {
+        replaceEntries = mockReplaceEntries;
+        getCaptureDayGroups = mockCaptureDayGroups;
+    },
 }));
 
 vi.mock('@refinio/fotos.ui', () => ({
@@ -103,4 +108,17 @@ describe('useGallery', () => {
         );
         expect(result.folder).toBe(folder);
     });
+    it('skips superseded queued projections and retains the latest snapshot', async () => {
+        mockUseFolderAccess.mockReturnValue({entries: [], isOpen: true, ingestProgress: null});
+        mockUseFotosGalleryState.mockReturnValue({photos: [], searchQuery: '', searchFace: null});
+        useGallery();
+        const resolve = mockUseFotosGalleryState.mock.calls[0][0].resolveDayGroups;
+        const first = {hash: 'first', addedAt: '2026-01-01'};
+        const latest = {hash: 'latest', addedAt: '2026-01-02'};
+        await Promise.all([resolve([first]), resolve([latest])]);
+        expect(mockReplaceEntries).toHaveBeenCalledOnce();
+        expect(mockReplaceEntries).toHaveBeenCalledWith([expect.objectContaining({hash: 'latest'})]);
+        expect(mockCaptureDayGroups).toHaveBeenCalledOnce();
+    });
+
 });

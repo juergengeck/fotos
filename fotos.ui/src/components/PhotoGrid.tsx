@@ -1,8 +1,8 @@
-import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import type {DayGroup} from '../lib/gallery.js';
 import {summarizeNamedFaces} from '../lib/faceLabels.js';
 import {resolveProgressDisplay, type ProgressState} from '../lib/progress.js';
-import {fitSparsePhotoSize} from '../lib/photoGridLayout.js';
+import {fitSparsePhotoSize, photoGridGeometry, photoGridWindow, PHOTO_GRID_HEADER_HEIGHT} from '../lib/photoGridLayout.js';
 import {getFaceCount, type PhotoEntry} from '../types/fotos.js';
 
 export interface PhotoGridProps<TPhoto extends PhotoEntry = PhotoEntry> {
@@ -80,7 +80,7 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
     emptyTitle = 'No photos found',
     emptyHint = (
         <>
-            Run <code className="px-1 py-0.5 bg-white/10 rounded">fotos ingest</code> on your folder first
+            Run <code className="px-1 py-0.5 bg-subtle rounded font-mono">fotos ingest</code> on your folder first
         </>
     ),
     onPhotoContextMenu,
@@ -93,6 +93,23 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
     }, [photos, playingHash, selectionActive, stopPlayback]);
     const gridRef = useRef<HTMLDivElement>(null);
     const [availableSize, setAvailableSize] = useState({width: 0, height: 0});
+    const [viewportRange, setViewportRange] = useState({top: 0, height: 0});
+    const pendingFocusRef = useRef<number | null>(null);
+    const virtual = photos.length > 100;
+    const geometry = photoGridGeometry(availableSize.width, thumbScale);
+    const groupOffsets = useMemo(() => {
+        let top = 0;
+        return dayGroups.map(group => {
+            const offset = top;
+            top += PHOTO_GRID_HEADER_HEIGHT + Math.ceil(group.photos.length / geometry.columns) * geometry.rowHeight;
+            return offset;
+        });
+    }, [dayGroups, geometry.columns, geometry.rowHeight]);
+    useEffect(() => {
+        if (pendingFocusRef.current === null) return;
+        const card = gridRef.current?.querySelector<HTMLElement>(`[data-photo-index="${pendingFocusRef.current}"]`);
+        if (card) {card.focus({preventScroll: true}); pendingFocusRef.current = null;}
+    });
     const sparse = photos.length > 0 && photos.length <= 8;
 
     useEffect(() => {
@@ -103,13 +120,24 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
             // The scroll container also contains the surface controls/breadcrumbs.
             const top = grid.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop;
             setAvailableSize({width: grid.clientWidth, height: Math.max(0, viewport.clientHeight - top)});
+            const progressHeight = grid.querySelector('[data-photo-progress]')?.getBoundingClientRect().height ?? 0;
+            setViewportRange({top: viewport.scrollTop - top - progressHeight, height: viewport.clientHeight});
         };
+        let frame = 0;
+        const onScroll = () => {
+            if (!frame) frame = requestAnimationFrame(() => {frame = 0; measure();});
+        };
+        viewport.addEventListener('scroll', onScroll, {passive: true});
         const observer = new ResizeObserver(measure);
         observer.observe(viewport);
         observer.observe(grid);
         measure();
-        return () => observer.disconnect();
-    }, [loading, photos.length === 0]);
+        return () => {
+            observer.disconnect();
+            viewport.removeEventListener('scroll', onScroll);
+            cancelAnimationFrame(frame);
+        };
+    }, [loading, photos.length === 0, thumbScale, analysisProgress != null]);
 
     // Compute how many columns the grid has from the first visible grid element
     const getColumnCount = useCallback(() => {
@@ -198,13 +226,32 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
 
             // Scroll focused card into view
             const card = gridRef.current?.querySelector<HTMLElement>(`[data-photo-index="${next}"]`);
-            card?.focus();
-            card?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+            if (card) {
+                card.focus();
+                card.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+            } else if (virtual && gridRef.current?.parentElement) {
+                let index = next;
+                const groupIndex = dayGroups.findIndex(group => {
+                    if (index < group.photos.length) return true;
+                    index -= group.photos.length;
+                    return false;
+                });
+                if (groupIndex >= 0) {
+                    const grid = gridRef.current;
+                    const viewport = grid.parentElement!;
+                    const gridTop = grid.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop;
+                    const progressHeight = grid.querySelector('[data-photo-progress]')?.getBoundingClientRect().height ?? 0;
+                    const top = groupOffsets[groupIndex] + PHOTO_GRID_HEADER_HEIGHT + Math.floor(index / geometry.columns) * geometry.rowHeight;
+                    pendingFocusRef.current = next;
+                    viewport.scrollTop = gridTop + progressHeight + top;
+                    setViewportRange({top, height: viewport.clientHeight});
+                }
+            }
         };
 
         window.addEventListener('keydown', handler);
         return () => window.removeEventListener('keydown', handler);
-    }, [cursor, photos, getColumnCount, onPhotoClick, onPhotoToggleSelection, onClearSelection, onPhotoContextMenu, selectionActive, stopPlayback]);
+    }, [cursor, photos, getColumnCount, onPhotoClick, onPhotoToggleSelection, onClearSelection, onPhotoContextMenu, selectionActive, stopPlayback, virtual, dayGroups, groupOffsets, geometry.columns, geometry.rowHeight]);
 
     // Reset cursor when photos change
     useEffect(() => { setCursor(-1); }, [photos]);
@@ -212,8 +259,8 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
     if (loading) {
         return (
             <div className="p-1">
-                <div className="sticky top-0 z-10 px-3 py-1.5 bg-black/70 backdrop-blur-sm">
-                    <span className="text-xs text-white/50 font-medium">{loadingLabel}</span>
+                <div className="sticky top-0 z-10 px-3 py-1.5 bg-canvas/90 backdrop-blur-sm">
+                    <span className="text-xs text-ink-muted font-medium">{loadingLabel}</span>
                 </div>
                 <div className="grid gap-1 px-1 pb-1" style={{gridTemplateColumns: `repeat(auto-fill, minmax(${thumbScale}px, 1fr))`}}>
                     {Array.from({length: 12}, (_, i) => (
@@ -226,9 +273,9 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
 
     if (photos.length === 0) {
         return (
-            <div className="flex items-center justify-center h-full text-white/55">
+            <div className="flex items-center justify-center h-full text-ink-muted">
                 <div className="text-center">
-                    <p className="text-lg mb-2">{emptyTitle}</p>
+                    <p className="font-display text-lg font-medium text-ink mb-2">{emptyTitle}</p>
                     <p className="text-sm">{emptyHint}</p>
                 </div>
             </div>
@@ -248,12 +295,13 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
         <div ref={gridRef}>
             {analysisProgress && (
                 <div
-                    className="sticky top-0 z-20 flex items-center gap-2 bg-black/85 px-3 py-2 backdrop-blur-sm"
+                    data-photo-progress
+                    className="sticky top-0 z-20 flex items-center gap-2 border-b border-line-subtle bg-canvas/95 px-3 py-2 backdrop-blur-sm"
                     role="status"
                     aria-live="polite"
                 >
                     <div
-                        className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10"
+                        className="h-1.5 flex-1 overflow-hidden rounded-full bg-subtle"
                         role="progressbar"
                         aria-label={progressDisplay?.label}
                         aria-valuemin={progressDisplay?.measured ? 0 : undefined}
@@ -261,32 +309,37 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
                         aria-valuenow={progressDisplay?.percent ?? undefined}
                     >
                         <div
-                            className={`${progressDisplay?.measured ? '' : 'fotos-progress-indeterminate w-[35%]'} h-full rounded-full bg-[#e94560]/80 transition-all duration-500`}
+                            className={`${progressDisplay?.measured ? '' : 'fotos-progress-indeterminate w-[35%]'} h-full rounded-full bg-accent transition-all duration-500`}
                             style={progressDisplay?.measured ? {width: `${progressDisplay.percent}%`} : undefined}
                         />
                     </div>
-                    <span className="whitespace-nowrap text-xs text-white/65">
+                    <span className="whitespace-nowrap text-xs text-ink-secondary">
                         {progressDisplay?.label}{progressDisplay?.countLabel ? ` ${progressDisplay.countLabel}` : ''}
                     </span>
                     {(analysisProgress?.statusLabel || analysisProgress?.fileName) && (
-                        <span className="max-w-[24ch] truncate text-xs text-white/50">
+                        <span className="max-w-[24ch] truncate text-xs text-ink-muted">
                             {analysisProgress?.statusLabel ?? analysisProgress?.fileName}
                         </span>
                     )}
                 </div>
             )}
-            {dayGroups.map(group => {
+            {dayGroups.map((group, groupIndex) => {
                 const startIndex = flatIndex;
                 flatIndex += group.photos.length;
+                const window = virtual
+                    ? photoGridWindow(group.photos.length, geometry.columns, geometry.rowHeight,
+                        viewportRange.top - groupOffsets[groupIndex] - PHOTO_GRID_HEADER_HEIGHT, viewportRange.height)
+                    : {start: 0, end: group.photos.length, before: 0, after: 0, height: 0};
                 return (
                     <section key={group.date} data-date={group.date}>
-                        <div className="sticky top-0 z-10 px-3 py-1.5 bg-black/70 backdrop-blur-sm">
-                            <span className="text-xs text-white/50 font-medium">{formatDate(group.date)}</span>
-                            <span className="text-xs text-white/55 ml-2">{group.photos.length}</span>
+                        <div className="sticky top-0 z-10 px-3 py-1.5 bg-canvas/90 backdrop-blur-sm" style={virtual ? {height: PHOTO_GRID_HEADER_HEIGHT, boxSizing: 'border-box'} : undefined}>
+                            <span className="font-display text-xs text-ink-secondary font-semibold">{formatDate(group.date)}</span>
+                            <span className="text-xs text-ink-muted ml-2 tabular-nums">{group.photos.length}</span>
                         </div>
-                        <div className="grid gap-1 px-1 pb-1" data-photo-grid style={{gridTemplateColumns: colStyle}}>
-                            {group.photos.map((photo, index) => {
-                                const fi = startIndex + index;
+                        <div className="grid gap-1 px-1 pb-1" data-photo-grid style={{gridTemplateColumns: colStyle,
+                            ...(virtual ? {paddingTop: window.before, paddingBottom: window.after + (window.end > window.start ? 4 : 0)} : {})}}>
+                            {group.photos.slice(window.start, window.end).map((photo, index) => {
+                                const fi = startIndex + window.start + index;
                                 return (
                                     <PhotoCard
                                         key={photo.hash}
@@ -361,6 +414,9 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
     getThumbUrl: (entry: TPhoto) => Promise<string | null>;
 }) {
     const cardRef = useRef<HTMLDivElement>(null);
+    const playingRef = useRef(playing);
+    playingRef.current = playing;
+    useEffect(() => () => {if (playingRef.current) onStop();}, [onStop]);
     useEffect(() => {
         if (!playing || typeof IntersectionObserver === 'undefined') return;
         const observer = new IntersectionObserver(entries => {
@@ -413,10 +469,13 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
 
     useEffect(() => {
         let cancelled = false;
+        setThumbSrc(null);
+        setLoaded(false);
+        setImageSize(null);
         void getThumbUrl(photo).then(url => {
-            if (!cancelled && url) {
-                setThumbSrc(url);
-            }
+            if (!cancelled) setThumbSrc(url);
+        }).catch(() => {
+            if (!cancelled) setThumbSrc(null);
         });
         return () => {
             cancelled = true;
@@ -447,9 +506,9 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
         <div
             ref={cardRef}
             className={`group relative aspect-square overflow-hidden cursor-pointer touch-manipulation ${
-                focused ? 'ring-2 ring-[#e94560] ring-offset-1 ring-offset-black' : ''
+                focused ? 'ring-2 ring-accent ring-offset-1 ring-offset-canvas' : ''
             } ${
-                selected ? 'ring-2 ring-sky-400 ring-inset' : ''
+                selected ? 'ring-2 ring-selected ring-inset' : ''
             }`}
             style={{background: hashColor(photo.hash)}}
         >
@@ -467,7 +526,7 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
                 data-photo-index={flatIndex}
                 aria-label={selectionActive ? `${selected ? 'Deselect' : 'Select'} ${photo.name}` : `Open ${photo.name}`}
                 title={playable ? `Open viewer: ${photo.name}` : undefined}
-                className="absolute inset-0 z-10 appearance-none border-0 bg-transparent p-0 text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#e94560]"
+                className="absolute inset-0 z-10 appearance-none border-0 bg-transparent p-0 text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
             />
             {!loaded && (
                 <div className="absolute inset-0 skeleton" />
@@ -520,7 +579,7 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
                         return (
                             <rect key={index} data-face-index={index}
                                 x={x1} y={y1} width={x2 - x1} height={y2 - y1}
-                                fill="none" stroke="#e94560" strokeWidth="3" vectorEffect="non-scaling-stroke"
+                                fill="none" stroke="var(--accent)" strokeWidth="3" vectorEffect="non-scaling-stroke"
                             />
                         );
                     })}
@@ -554,7 +613,7 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
             )}
 
             {faceCount > 0 && !namedFaces && (
-                <div className="absolute top-1.5 right-1.5 rounded-full border border-white/15 bg-[#e94560]/85 px-2 py-0.5 text-xs font-medium text-white shadow-[0_6px_18px_rgba(233,69,96,0.35)] backdrop-blur-sm">
+                <div className="absolute top-1.5 right-1.5 rounded-full border border-white/15 bg-accent/90 px-2 py-0.5 text-xs font-medium text-ink-on-accent shadow-md backdrop-blur-sm">
                     {faceCount} {faceCount === 1 ? 'face' : 'faces'}
                 </div>
             )}

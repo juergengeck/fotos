@@ -68,34 +68,37 @@ function FullscreenPhoto({photo, index, scrollRef, getThumbUrl, getFileUrl, onOp
     const mediaKind = getMediaPlaybackKind(photo.name, photo.mimeType);
 
     useEffect(() => {
-        let cancelled = false;
-        let originalRequested = false;
-        let originalResolved = false;
+        let generation = 0;
+        let nearby = false;
         setSrc(null);
-        void getThumbUrl(photo).then(url => {
-            if (!cancelled && !originalResolved && url) setSrc(url);
-        }).catch(() => {});
-
-        // Fetch originals only near the viewport; large libraries stay scrollable
-        // without opening every source file when the stream first mounts.
-        const loadOriginal = () => {
-            if (originalRequested || mediaKind !== 'image' || !photo.sourcePath) return;
-            originalRequested = true;
-            void getFileUrl(photo.sourcePath).then(url => {
-                if (cancelled) return;
-                originalResolved = true;
-                setSrc(url);
+        const load = () => {
+            if (nearby) return;
+            nearby = true;
+            const current = ++generation;
+            let originalResolved = false;
+            void getThumbUrl(photo).then(url => {
+                if (current === generation && !originalResolved && url) setSrc(url);
             }).catch(() => {});
+            if (mediaKind === 'image' && photo.sourcePath) {
+                void getFileUrl(photo.sourcePath).then(url => {
+                    if (current !== generation) return;
+                    originalResolved = true;
+                    setSrc(url);
+                }).catch(() => {});
+            }
         };
         const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
-            if (!entries.some(entry => entry.isIntersecting)) return;
-            loadOriginal();
-            observer?.disconnect();
+            if (entries[entries.length - 1]?.isIntersecting) load();
+            else if (nearby) {
+                nearby = false;
+                generation++;
+                setSrc(null);
+            }
         }, {root: scrollRef.current, rootMargin: '100% 0px'});
         if (observer && cardRef.current) observer.observe(cardRef.current);
-        else loadOriginal();
+        else load();
         return () => {
-            cancelled = true;
+            generation++;
             observer?.disconnect();
         };
     }, [getFileUrl, getThumbUrl, mediaKind, photo, scrollRef]);
@@ -115,12 +118,12 @@ function FullscreenPhoto({photo, index, scrollRef, getThumbUrl, getFileUrl, onOp
         <div
             ref={cardRef}
             title={photo.name}
-            className="relative block w-full cursor-zoom-in overflow-hidden border-0 bg-[#151515] p-0 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#e94560]"
+            className="relative block w-full cursor-zoom-in overflow-hidden border-0 bg-media-stage p-0 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
             style={{aspectRatio: !loaded || failed ? width && height ? `${width} / ${height}` : '1 / 1' : undefined}}
         >
             <button type="button" data-photo-index={index} onClick={onOpen}
                 aria-label={`Open ${photo.name}`}
-                className="absolute inset-0 z-10 w-full border-0 bg-transparent p-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#e94560]" />
+                className="absolute inset-0 z-10 w-full border-0 bg-transparent p-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" />
             {src && !failed && (
                 <img
                     key={src}
@@ -161,11 +164,11 @@ function FullscreenPhoto({photo, index, scrollRef, getThumbUrl, getFileUrl, onOp
 
 export function GallerySurfaceSwitcher({fullscreen, onChange}: {fullscreen: boolean; onChange: (fullscreen: boolean) => void}) {
     return (
-        <div role="group" aria-label="Gallery view" className="inline-flex items-center gap-0.5 rounded-full border border-white/15 bg-black/70 p-0.5 shadow-lg backdrop-blur-sm">
-            <button type="button" aria-label="Show images" aria-pressed={!fullscreen} title="Show images" onClick={() => onChange(false)} className={`flex h-10 w-10 items-center justify-center rounded-full ${!fullscreen ? 'bg-white/10 text-[#ff9db0]' : 'text-white/60 hover:text-white'}`}>
+        <div role="group" aria-label="Gallery view" className="inline-flex items-center gap-0.5 rounded-full border border-line bg-elevated/90 p-0.5 shadow-card backdrop-blur-sm">
+            <button type="button" aria-label="Show images" aria-pressed={!fullscreen} title="Show images" onClick={() => onChange(false)} className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${!fullscreen ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:text-ink'}`}>
                 <Image aria-hidden="true" size={17} />
             </button>
-            <button type="button" aria-label="Show images fullscreen" aria-pressed={fullscreen} title="Show images fullscreen" onClick={() => onChange(true)} className={`flex h-10 w-10 items-center justify-center rounded-full ${fullscreen ? 'bg-white/10 text-[#ff9db0]' : 'text-white/60 hover:text-white'}`}>
+            <button type="button" aria-label="Show images fullscreen" aria-pressed={fullscreen} title="Show images fullscreen" onClick={() => onChange(true)} className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${fullscreen ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:text-ink'}`}>
                 <Maximize2 aria-hidden="true" size={17} />
             </button>
         </div>

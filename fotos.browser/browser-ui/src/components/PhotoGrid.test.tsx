@@ -61,4 +61,38 @@ describe('PhotoGrid sparse results and face highlights', () => {
         expect(container.querySelector('img')!.className).toContain('object-cover');
         expect(container.querySelector('svg')).toBeNull();
     });
+    it('mounts and resolves only nearby rows in a large gallery, then resolves the new scroll window', async () => {
+        vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => setTimeout(() => callback(0), 0));
+        vi.stubGlobal('cancelAnimationFrame', clearTimeout);
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+            return {top: this === container ? 0 : -container.scrollTop, left: 0, right: 1300, bottom: 700,
+                width: 1300, height: 700, x: 0, y: 0, toJSON() {}};
+        });
+        const photos = Array.from({length: 10000}, (_, i) => ({...photo, hash: String(i)}));
+        const getThumbUrl = vi.fn(async (entry: PhotoEntry) => `thumb-${entry.hash}.jpg`);
+        await act(async () => root.render(<PhotoGrid dayGroups={[{date: '2026-10-01', photos}]}
+            photos={photos} thumbScale={160} getThumbUrl={getThumbUrl} onPhotoClick={vi.fn()} />));
+        expect(container.querySelectorAll('[data-photo-index]').length).toBeLessThan(100);
+        expect(getThumbUrl.mock.calls.length).toBeLessThan(100);
+        const firstWindowCalls = getThumbUrl.mock.calls.length;
+        await act(async () => {
+            container.scrollTop = 50000;
+            container.dispatchEvent(new Event('scroll'));
+            await new Promise(resolve => setTimeout(resolve, 10));
+        });
+        expect(container.querySelector('[data-photo-index="0"]')).toBeNull();
+        expect(Number(container.querySelector('[data-photo-index]')?.getAttribute('data-photo-index'))).toBeGreaterThan(1000);
+        expect(container.querySelectorAll('[data-photo-index]').length).toBeLessThan(100);
+        expect(getThumbUrl.mock.calls.length - firstWindowCalls).toBeLessThan(100);
+    });
+    it('catches a failed thumbnail request and retries when the entry changes', async () => {
+        const getThumbUrl = vi.fn().mockRejectedValueOnce(new Error('Permission denied')).mockResolvedValue('retry.jpg');
+        const render = (entry: PhotoEntry) => root.render(<PhotoGrid dayGroups={[{date: '2026-10-01', photos: [entry]}]}
+            photos={[entry]} thumbScale={160} getThumbUrl={getThumbUrl} onPhotoClick={vi.fn()} />);
+        await act(async () => render(photo));
+        expect(container.querySelector('img')).toBeNull();
+        await act(async () => render({...photo, thumb: 'ready.jpg'}));
+        expect(container.querySelector('img')?.getAttribute('src')).toBe('retry.jpg');
+    });
+
 });

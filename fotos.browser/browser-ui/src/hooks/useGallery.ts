@@ -38,6 +38,8 @@ export function useGallery(options: UseGalleryOptions = {}) {
     const semanticWorkerRef = useRef<ReturnType<typeof createSemanticWorker> | null>(null);
     const semanticRequestIdRef = useRef(0);
     const galleryTrieRef = useRef<GalleryTrieManager<PhotoEntry> | null>(null);
+    const galleryProjectionQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+    const latestGalleryProjectionRef = useRef(0);
 
     const resolveCaptureDayGroups = useCallback(async (photos: PhotoEntry[]) => {
         if (!galleryTrieRef.current) {
@@ -45,20 +47,26 @@ export function useGallery(options: UseGalleryOptions = {}) {
         }
 
         const manager = galleryTrieRef.current;
-        await manager.replaceEntries(
-            photos.map(photo => ({
-                ...photo,
-                capturedAt: photo.capturedAt ?? photo.exif?.date ?? photo.addedAt,
-                updatedAt: photo.updatedAt ?? photo.addedAt,
-                folderPath: photo.folderPath ?? photo.sourcePath?.split('/').slice(0, -1).join('/') ?? undefined,
-            }))
-        );
+        const requestId = ++latestGalleryProjectionRef.current;
+        const projection = galleryProjectionQueueRef.current.catch(() => undefined).then(async () => {
+            if (requestId !== latestGalleryProjectionRef.current) return [];
+            await manager.replaceEntries(
+                photos.map(photo => ({
+                    ...photo,
+                    capturedAt: photo.capturedAt ?? photo.exif?.date ?? photo.addedAt,
+                    updatedAt: photo.updatedAt ?? photo.addedAt,
+                    folderPath: photo.folderPath ?? photo.sourcePath?.split('/').slice(0, -1).join('/') ?? undefined,
+                }))
+            );
 
-        const groups = await manager.getCaptureDayGroups();
-        return groups.map(group => ({
-            date: group.date,
-            photos: group.entries,
-        }));
+            const groups = await manager.getCaptureDayGroups();
+            return groups.map(group => ({
+                date: group.date,
+                photos: group.entries,
+            }));
+        });
+        galleryProjectionQueueRef.current = projection;
+        return projection;
     }, []);
     const gallery = useFotosGalleryState<PhotoEntry>({
         source: folder,
