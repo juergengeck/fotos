@@ -281,6 +281,40 @@ export {
 } from './recipes/GalleryTrieRecipes.js';
 export type {GalleryTrieNode, GalleryTrieRoot} from './recipes/GalleryTrieRecipes.js';
 
+export {
+    FOTOS_MEDIA_STREAM_SERVICE_ID,
+    MEDIA_STREAM_LEASE_TTL_MS,
+    MEDIA_STREAM_RENEW_INTERVAL_MS,
+    MEDIA_STREAM_REQUEST_TIMEOUT_MS,
+    MEDIA_STREAM_TOKEN_BYTES,
+    FotosMediaLeaseRegistry,
+    createLeaseRequestHandler,
+    createRevokeHandler,
+    findAuthorizingScope,
+    isMediaStreamRequest,
+    isStreamOpenSuccess,
+    pushStreamRevoke,
+    startMediaStreamLeaseService,
+} from './media-stream-protocol.js';
+export type {
+    AuthorizeStreamLease,
+    LeaseAssetErrorCode,
+    LeaseAssetResolution,
+    MediaStreamLane,
+    MediaStreamLaneSource,
+    MediaStreamLease,
+    MediaStreamOpenErrorCode,
+    MediaStreamRevokeReason,
+    MediaStreamRegistryOptions,
+    MediaStreamRenewErrorCode,
+    MediaStreamRequest,
+    MediaStreamResponse,
+    MediaStreamRole,
+    MediaStreamScopeGrant,
+    MediaStreamServiceDeps,
+    MediaStreamTranscode,
+    StreamEndpoint,
+} from './media-stream-protocol.js';
 export {recordFotosAcquisition, traceFotosAcquisitions} from './media-acquisition.js';
 export {projectFotosEntryReferences} from './fotos-entry-projection.js';
 export {applyGalleryDelta, type FotosGalleryDelta} from './fotos-gallery-delta.js';

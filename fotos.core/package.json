@@ -51,6 +51,14 @@
       "types": "./dist/share-publication.d.ts",
       "import": "./dist/share-publication.js"
     },
+    "./media-stream-protocol": {
+      "import": "./dist/media-stream-protocol.js",
+      "types": "./dist/media-stream-protocol.d.ts"
+    },
+    "./range-server": {
+      "import": "./dist/range-server.js",
+      "types": "./dist/range-server.d.ts"
+    },
     "./sync-rules": {
       "import": "./dist/sync-rules.js",
       "types": "./dist/sync-rules.d.ts"
