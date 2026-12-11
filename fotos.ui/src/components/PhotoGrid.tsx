@@ -1,4 +1,5 @@
-import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {GalleryTileImage} from '@refinio/gallery.ui';
 import type {DayGroup} from '../lib/gallery.js';
 import {summarizeNamedFaces} from '../lib/faceLabels.js';
 import {resolveProgressDisplay, type ProgressState} from '../lib/progress.js';
@@ -24,7 +25,11 @@ export interface PhotoGridProps<TPhoto extends PhotoEntry = PhotoEntry> {
     /** Clear the current selection (wired to Escape while a selection is active). */
     onClearSelection?: () => void;
     loading?: boolean;
-    getThumbUrl: (entry: TPhoto) => Promise<string | null>;
+    /** Optional synchronous lookup into the in-memory thumbnail Map so cached tiles paint on frame 1. */
+    getCachedThumbUrl?: (entry: TPhoto) => string | null;
+    getThumbUrl: (entry: TPhoto, signal?: AbortSignal) => Promise<string | null>;
+    /** True while the user is actively dragging the timeline scrubber; defers cold thumbnail I/O. */
+    scrubbing?: boolean;
     mobile?: boolean;
     /** Browser/platform adapter supplies timed-media classification and playback. */
     canPlayInline?: (photo: TPhoto) => boolean;
@@ -35,6 +40,8 @@ export interface PhotoGridProps<TPhoto extends PhotoEntry = PhotoEntry> {
     emptyHint?: ReactNode;
     onPhotoContextMenu?: (photo: TPhoto, index: number, event: React.MouseEvent | React.TouchEvent | KeyboardEvent) => void;
 }
+
+const EMPTY_FACE_INDICES: readonly number[] = [];
 
 /** Generate a deterministic color from a hash string. */
 function hashColor(hash: string): string {
@@ -72,7 +79,9 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
     onPhotoToggleSelection,
     onClearSelection,
     loading,
+    getCachedThumbUrl,
     getThumbUrl,
+    scrubbing = false,
     analysisProgress,
     canPlayInline,
     renderInlinePlayer,
@@ -97,6 +106,8 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
     const pendingFocusRef = useRef<number | null>(null);
     const virtual = photos.length > 100;
     const geometry = photoGridGeometry(availableSize.width, thumbScale);
+    const rowStepRef = useRef(1);
+    rowStepRef.current = Math.max(32, Math.floor(geometry.rowHeight / 2));
     const groupOffsets = useMemo(() => {
         let top = 0;
         return dayGroups.map(group => {
@@ -116,28 +127,56 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
         const grid = gridRef.current;
         const viewport = grid?.parentElement;
         if (!grid || !viewport) return;
-        const measure = () => {
-            // The scroll container also contains the surface controls/breadcrumbs.
-            const top = grid.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop;
-            setAvailableSize({width: grid.clientWidth, height: Math.max(0, viewport.clientHeight - top)});
-            const progressHeight = grid.querySelector('[data-photo-progress]')?.getBoundingClientRect().height ?? 0;
-            setViewportRange({top: viewport.scrollTop - top - progressHeight, height: viewport.clientHeight});
+        let gridTop = 0;
+        let progressHeight = 0;
+        let lastQuantizedTop = Number.NaN;
+        let lastViewportHeight = Number.NaN;
+
+        const measureLayout = () => {
+            // Compute container offsets only on layout/resize, never on every scroll frame.
+            gridTop = grid.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop;
+            progressHeight = grid.querySelector('[data-photo-progress]')?.getBoundingClientRect().height ?? 0;
+            const nextWidth = grid.clientWidth;
+            const nextHeight = Math.max(0, viewport.clientHeight - gridTop);
+            setAvailableSize(prev => (prev.width === nextWidth && prev.height === nextHeight
+                ? prev
+                : {width: nextWidth, height: nextHeight}));
+            syncScroll(true);
         };
+
+        const syncScroll = (force = false) => {
+            if (!virtual) return;
+            const rawTop = viewport.scrollTop - gridTop - progressHeight;
+            const height = viewport.clientHeight;
+            const step = rowStepRef.current;
+            const quantizedTop = force ? rawTop : Math.floor(rawTop / step) * step;
+            if (!force && quantizedTop === lastQuantizedTop && height === lastViewportHeight) return;
+            lastQuantizedTop = quantizedTop;
+            lastViewportHeight = height;
+            setViewportRange(prev => (prev.top === rawTop && prev.height === height
+                ? prev
+                : {top: rawTop, height}));
+        };
+
         let frame = 0;
         const onScroll = () => {
-            if (!frame) frame = requestAnimationFrame(() => {frame = 0; measure();});
+            if (!virtual || frame) return;
+            frame = requestAnimationFrame(() => {
+                frame = 0;
+                syncScroll(false);
+            });
         };
         viewport.addEventListener('scroll', onScroll, {passive: true});
-        const observer = new ResizeObserver(measure);
+        const observer = new ResizeObserver(measureLayout);
         observer.observe(viewport);
         observer.observe(grid);
-        measure();
+        measureLayout();
         return () => {
             observer.disconnect();
             viewport.removeEventListener('scroll', onScroll);
             cancelAnimationFrame(frame);
         };
-    }, [loading, photos.length === 0, thumbScale, analysisProgress != null]);
+    }, [loading, photos.length === 0, thumbScale, analysisProgress != null, virtual]);
 
     // Compute how many columns the grid has from the first visible grid element
     const getColumnCount = useCallback(() => {
@@ -256,10 +295,19 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
     // Reset cursor when photos change
     useEffect(() => { setCursor(-1); }, [photos]);
 
+    const handleOpenIndex = useCallback((flatIndex: number) => {
+        stopPlayback();
+        onPhotoClick(flatIndex);
+    }, [onPhotoClick, stopPlayback]);
+
+    const handlePlayHash = useCallback((hash: string) => {
+        setPlayingHash(hash);
+    }, []);
+
     if (loading) {
         return (
             <div className="p-1">
-                <div className="sticky top-0 z-10 px-3 py-1.5 bg-canvas/90 backdrop-blur-sm">
+                <div className="sticky top-0 z-10 px-3 py-1.5 bg-canvas/95">
                     <span className="text-xs text-ink-muted font-medium">{loadingLabel}</span>
                 </div>
                 <div className="grid gap-1 px-1 pb-1" style={{gridTemplateColumns: `repeat(auto-fill, minmax(${thumbScale}px, 1fr))`}}>
@@ -289,6 +337,7 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
         ? `repeat(auto-fit, minmax(0, ${fittedSize}px))`
         : `repeat(auto-fill, minmax(min(100%, ${thumbScale}px), 1fr))`;
     const progressDisplay = analysisProgress ? resolveProgressDisplay(analysisProgress) : null;
+    const lockedRowHeight = virtual ? Math.max(1, geometry.rowHeight - 4) : undefined;
     let flatIndex = 0;
 
     return (
@@ -296,7 +345,7 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
             {analysisProgress && (
                 <div
                     data-photo-progress
-                    className="sticky top-0 z-20 flex items-center gap-2 border-b border-line-subtle bg-canvas/95 px-3 py-2 backdrop-blur-sm"
+                    className="sticky top-0 z-20 flex items-center gap-2 border-b border-line-subtle bg-canvas/95 px-3 py-2"
                     role="status"
                     aria-live="polite"
                 >
@@ -332,41 +381,49 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
                     : {start: 0, end: group.photos.length, before: 0, after: 0, height: 0};
                 return (
                     <section key={group.date} data-date={group.date}>
-                        <div className="sticky top-0 z-10 px-3 py-1.5 bg-canvas/90 backdrop-blur-sm" style={virtual ? {height: PHOTO_GRID_HEADER_HEIGHT, boxSizing: 'border-box'} : undefined}>
+                        <div className="sticky top-0 z-10 px-3 py-1.5 bg-canvas/95" style={virtual ? {height: PHOTO_GRID_HEADER_HEIGHT, boxSizing: 'border-box'} : undefined}>
                             <span className="font-display text-xs text-ink-secondary font-semibold">{formatDate(group.date)}</span>
                             <span className="text-xs text-ink-muted ml-2 tabular-nums">{group.photos.length}</span>
                         </div>
-                        <div className="grid gap-1 px-1 pb-1" data-photo-grid style={{gridTemplateColumns: colStyle,
-                            ...(virtual ? {paddingTop: window.before, paddingBottom: window.after + (window.end > window.start ? 4 : 0)} : {})}}>
+                        <div
+                            className="grid gap-1 px-1 pb-1"
+                            data-photo-grid
+                            style={{
+                                gridTemplateColumns: colStyle,
+                                ...(virtual ? {
+                                    gridAutoRows: `${lockedRowHeight}px`,
+                                    paddingTop: window.before,
+                                    paddingBottom: window.after + (window.end > window.start ? 4 : 0),
+                                    minHeight: window.height,
+                                    boxSizing: 'border-box',
+                                } : {}),
+                            }}
+                        >
                             {group.photos.slice(window.start, window.end).map((photo, index) => {
                                 const fi = startIndex + window.start + index;
+                                const highlighted = getHighlightedFaceIndices?.(photo);
                                 return (
                                     <PhotoCard
                                         key={photo.hash}
                                         photo={photo}
+                                        virtual={virtual}
                                         contain={sparse}
-                                        highlightedFaceIndices={getHighlightedFaceIndices?.(photo) ?? []}
+                                        highlightedFaceIndices={highlighted && highlighted.length > 0 ? highlighted : EMPTY_FACE_INDICES}
                                         flatIndex={fi}
                                         focused={fi === cursor}
                                         selected={selectedPhotoHashes?.has(photo.hash) === true}
                                         selectionActive={selectionActive}
-                                        onOpen={() => { stopPlayback(); onPhotoClick(fi); }}
+                                        onOpenIndex={handleOpenIndex}
                                         playable={Boolean(renderInlinePlayer && canPlayInline?.(photo))}
                                         playing={playingHash === photo.hash && !selectionActive}
-                                        onPlay={() => setPlayingHash(photo.hash)}
+                                        onPlayHash={handlePlayHash}
                                         onStop={stopPlayback}
                                         renderInlinePlayer={renderInlinePlayer}
-                                        onToggleSelection={
-                                            onPhotoToggleSelection
-                                                ? options => onPhotoToggleSelection(photo, fi, options)
-                                                : undefined
-                                        }
-                                        onContextMenu={(e) => {
-                                            if (onPhotoContextMenu) {
-                                                onPhotoContextMenu(photo, fi, e);
-                                            }
-                                        }}
+                                        onPhotoToggleSelection={onPhotoToggleSelection}
+                                        onPhotoContextMenu={onPhotoContextMenu}
+                                        getCachedThumbUrl={getCachedThumbUrl}
                                         getThumbUrl={getThumbUrl}
+                                        scrubbing={scrubbing}
                                     />
                                 );
                             })}
@@ -378,41 +435,49 @@ export function PhotoGrid<TPhoto extends PhotoEntry = PhotoEntry>({
     );
 }
 
-function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
-    photo,
-    flatIndex,
-    contain,
-    highlightedFaceIndices,
-    focused,
-    selected,
-    selectionActive,
-    onOpen,
-    onToggleSelection,
-    onContextMenu,
-    getThumbUrl,
-    playable,
-    playing,
-    onPlay,
-    onStop,
-    renderInlinePlayer,
-}: {
+interface PhotoCardProps<TPhoto extends PhotoEntry = PhotoEntry> {
     photo: TPhoto;
+    virtual: boolean;
     flatIndex: number;
     contain: boolean;
     playable: boolean;
     playing: boolean;
-    onPlay: () => void;
+    onPlayHash: (hash: string) => void;
     onStop: () => void;
     renderInlinePlayer?: PhotoGridProps<TPhoto>['renderInlinePlayer'];
     highlightedFaceIndices: readonly number[];
     focused: boolean;
     selected: boolean;
     selectionActive: boolean;
-    onOpen: () => void;
-    onToggleSelection?: (options?: {range?: boolean}) => void;
-    onContextMenu?: (e: React.MouseEvent | React.TouchEvent) => void;
-    getThumbUrl: (entry: TPhoto) => Promise<string | null>;
-}) {
+    onOpenIndex: (index: number) => void;
+    onPhotoToggleSelection?: PhotoGridProps<TPhoto>['onPhotoToggleSelection'];
+    onPhotoContextMenu?: PhotoGridProps<TPhoto>['onPhotoContextMenu'];
+    getCachedThumbUrl?: (entry: TPhoto) => string | null;
+    getThumbUrl: (entry: TPhoto, signal?: AbortSignal) => Promise<string | null>;
+    scrubbing: boolean;
+}
+
+const PhotoCard = memo(function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
+    photo,
+    virtual,
+    flatIndex,
+    contain,
+    highlightedFaceIndices,
+    focused,
+    selected,
+    selectionActive,
+    onOpenIndex,
+    onPhotoToggleSelection,
+    onPhotoContextMenu,
+    getCachedThumbUrl,
+    getThumbUrl,
+    scrubbing,
+    playable,
+    playing,
+    onPlayHash,
+    onStop,
+    renderInlinePlayer,
+}: PhotoCardProps<TPhoto>) {
     const cardRef = useRef<HTMLDivElement>(null);
     const playingRef = useRef(playing);
     playingRef.current = playing;
@@ -426,16 +491,20 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
         return () => observer.disconnect();
     }, [playing, onStop]);
 
-    const [thumbSrc, setThumbSrc] = useState<string | null>(null);
-    const [loaded, setLoaded] = useState(false);
+    const cachedThumbSrc = getCachedThumbUrl?.(photo) ?? null;
+    const [asyncThumb, setAsyncThumb] = useState<{photo: TPhoto; url: string | null} | null>(null);
+    const resolvedThumbSrc = cachedThumbSrc ?? (asyncThumb?.photo === photo ? asyncThumb.url : null);
+    const isSyncCacheHit = cachedThumbSrc !== null;
+    const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
     const [imageSize, setImageSize] = useState<{width: number; height: number} | null>(null);
+    const loaded = resolvedThumbSrc !== null && loadedSrc === resolvedThumbSrc;
     const showFaces = highlightedFaceIndices.length > 0;
     const useContain = contain || showFaces;
     const faceWidth = photo.exif?.width || imageSize?.width;
     const faceHeight = photo.exif?.height || imageSize?.height;
     const faceCount = getFaceCount(photo.faces);
     const namedFaces = summarizeNamedFaces(photo.faces);
-    
+
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const hasLongPressed = useRef(false);
 
@@ -443,11 +512,9 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
         hasLongPressed.current = false;
         timerRef.current = setTimeout(() => {
             hasLongPressed.current = true;
-            if (onContextMenu) {
-                onContextMenu(e);
-            }
+            onPhotoContextMenu?.(photo, flatIndex, e);
         }, 600);
-    }, [onContextMenu]);
+    }, [onPhotoContextMenu, photo, flatIndex]);
 
     const handleTouchMove = useCallback(() => {
         if (timerRef.current) {
@@ -468,39 +535,58 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
     }, []);
 
     useEffect(() => {
+        // Cached hit from the thumbnail Map already rendered synchronously on frame 1.
+        if (cachedThumbSrc !== null) return;
+        // Defer cold disk/decode work while the user is actively dragging the scrubber.
+        if (scrubbing) return;
         let cancelled = false;
-        setThumbSrc(null);
-        setLoaded(false);
-        setImageSize(null);
-        void getThumbUrl(photo).then(url => {
-            if (!cancelled) setThumbSrc(url);
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined;
+        void getThumbUrl(photo, controller?.signal).then(url => {
+            if (!cancelled) setAsyncThumb({photo, url});
         }).catch(() => {
-            if (!cancelled) setThumbSrc(null);
+            if (!cancelled) setAsyncThumb({photo, url: null});
         });
         return () => {
             cancelled = true;
+            controller?.abort();
         };
-    }, [photo, getThumbUrl]);
+    }, [photo, getThumbUrl, cachedThumbSrc, scrubbing]);
+
+    const handleLoadDimensions = useCallback((width: number, height: number) => {
+        setLoadedSrc(resolvedThumbSrc);
+        if (width > 0 && height > 0) {
+            setImageSize({width, height});
+        }
+    }, [resolvedThumbSrc]);
 
     const handleCardClick = useCallback((e: React.MouseEvent) => {
         // Browse is the default. Selection is implicit: once anything is selected
         // (selectionActive) or the user holds a modifier, a plain click toggles
         // selection instead of opening — no "manage mode" to switch into.
-        if (onToggleSelection && (selectionActive || e.metaKey || e.ctrlKey || e.shiftKey)) {
+        if (onPhotoToggleSelection && (selectionActive || e.metaKey || e.ctrlKey || e.shiftKey)) {
             e.preventDefault();
-            onToggleSelection({range: e.shiftKey});
+            onPhotoToggleSelection(photo, flatIndex, {range: e.shiftKey});
             return;
         }
 
-        onOpen();
-    }, [onToggleSelection, selectionActive, onOpen]);
+        onOpenIndex(flatIndex);
+    }, [onPhotoToggleSelection, selectionActive, photo, flatIndex, onOpenIndex]);
 
     const handleCheckboxClick = useCallback((e: React.MouseEvent) => {
         // The checkbox always selects, regardless of state, and never opens.
         e.preventDefault();
         e.stopPropagation();
-        onToggleSelection?.();
-    }, [onToggleSelection]);
+        onPhotoToggleSelection?.(photo, flatIndex);
+    }, [onPhotoToggleSelection, photo, flatIndex]);
+
+    const handleContextMenu = useCallback((e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onPhotoContextMenu?.(photo, flatIndex, e);
+    }, [onPhotoContextMenu, photo, flatIndex]);
+
+    const handlePlay = useCallback(() => onPlayHash(photo.hash), [onPlayHash, photo.hash]);
+    const handleOpen = useCallback(() => onOpenIndex(flatIndex), [onOpenIndex, flatIndex]);
 
     return (
         <div
@@ -518,29 +604,21 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
                 onTouchStart={handleTouchStart}
                 onTouchMove={handleTouchMove}
                 onTouchEnd={handleTouchEnd}
-                onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onContextMenu?.(e);
-                }}
+                onContextMenu={handleContextMenu}
                 data-photo-index={flatIndex}
                 aria-label={selectionActive ? `${selected ? 'Deselect' : 'Select'} ${photo.name}` : `Open ${photo.name}`}
                 title={playable ? `Open viewer: ${photo.name}` : undefined}
                 className="absolute inset-0 z-10 appearance-none border-0 bg-transparent p-0 text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
             />
-            {!loaded && (
-                <div className="absolute inset-0 skeleton" />
-            )}
-            {thumbSrc && (
-                <img
-                    src={thumbSrc}
+            {resolvedThumbSrc && (
+                <GalleryTileImage
+                    src={resolvedThumbSrc}
                     alt={photo.name}
-                    loading="lazy"
-                    onLoad={event => {
-                        setLoaded(true);
-                        setImageSize({width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight});
-                    }}
-                    className={`w-full h-full ${useContain ? 'object-contain' : 'object-cover'} transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+                    objectFit={useContain ? 'contain' : 'cover'}
+                    lazy={!virtual}
+                    instant={isSyncCacheHit}
+                    onLoadDimensions={handleLoadDimensions}
+                    className={`w-full h-full ${useContain ? 'object-contain' : 'object-cover'}`}
                 />
             )}
 
@@ -552,11 +630,11 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
             {playable && !selectionActive && (
                 <div className="absolute right-1 top-1 z-30 flex gap-1" data-media-controls>
                     <button type="button" aria-label={`${playing ? 'Stop' : 'Play'} ${photo.name}`}
-                        onClick={playing ? onStop : onPlay}
+                        onClick={playing ? onStop : handlePlay}
                         className="min-h-11 min-w-11 rounded bg-black/80 px-2 py-1 text-xs text-white focus-visible:ring-2 focus-visible:ring-white">
                         {playing ? 'Stop' : 'Play'}
                     </button>
-                    <button type="button" aria-label={`Open viewer: ${photo.name}`} onClick={onOpen}
+                    <button type="button" aria-label={`Open viewer: ${photo.name}`} onClick={handleOpen}
                         className="min-h-11 min-w-11 rounded bg-black/80 px-2 py-1 text-xs text-white focus-visible:ring-2 focus-visible:ring-white">
                         Open viewer
                     </button>
@@ -586,7 +664,7 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
                 </svg>
             )}
 
-            {onToggleSelection && (
+            {onPhotoToggleSelection && (
                 <button
                     type="button"
                     aria-pressed={selected}
@@ -598,10 +676,10 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
                             : 'opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-70'
                     }`}
                 >
-                    <span className={`flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold shadow-[0_6px_18px_rgba(0,0,0,0.28)] backdrop-blur-sm ${
+                    <span className={`flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold shadow-[0_6px_18px_rgba(0,0,0,0.28)] ${
                         selected
                             ? 'border-sky-200/80 bg-sky-600 text-white'
-                            : 'border-white/30 bg-black/45 text-white/60 hover:border-white/60'
+                            : 'border-white/30 bg-black/55 text-white/70 hover:border-white/60'
                     }`} aria-hidden="true">
                         {selected ? '✓' : ''}
                     </span>
@@ -609,11 +687,11 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
             )}
 
             {photo.faces === undefined && (
-                <div className="absolute top-1.5 left-1.5 w-2 h-2 rounded-full bg-white/20 animate-pulse" />
+                <div className="absolute top-1.5 left-1.5 w-2 h-2 rounded-full bg-white/20" />
             )}
 
             {faceCount > 0 && !namedFaces && (
-                <div className="absolute top-1.5 right-1.5 rounded-full border border-white/15 bg-accent/90 px-2 py-0.5 text-xs font-medium text-ink-on-accent shadow-md backdrop-blur-sm">
+                <div className="absolute top-1.5 right-1.5 rounded-full border border-white/15 bg-accent/95 px-2 py-0.5 text-xs font-medium text-ink-on-accent shadow-md">
                     {faceCount} {faceCount === 1 ? 'face' : 'faces'}
                 </div>
             )}
@@ -637,4 +715,4 @@ function PhotoCard<TPhoto extends PhotoEntry = PhotoEntry>({
             </div>
         </div>
     );
-}
+}) as <TPhoto extends PhotoEntry = PhotoEntry>(props: PhotoCardProps<TPhoto>) => ReactNode;

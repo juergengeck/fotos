@@ -585,6 +585,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
         folder: headlessUrl ? headlessFolder : undefined,
     });
     const scrollRef = useRef<HTMLDivElement>(null);
+    const [galleryScrubbing, setGalleryScrubbing] = useState(false);
     // Pending gallery invitations: the sender keeps each token's PIN in memory.
     // Nothing about the PIN is in the link. The gallery is granted only after
     // the recipient proves the PIN with a FotosSharePinProof object over CHUM.
@@ -3849,7 +3850,9 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                     onPhotoToggleSelection={(photo, _index, options) => toggleSelectedPhotoHash(photo.hash, options)}
                                     onClearSelection={clearCollectionSelection}
                                     loading={gallery.loading}
+                                    getCachedThumbUrl={gallery.folder.getCachedThumbUrl}
                                     getThumbUrl={gallery.folder.getThumbUrl}
+                                    scrubbing={galleryScrubbing}
                                     getFileUrl={gallery.folder.getFileUrl}
                                     mobile={mobile}
                                     analysisProgress={progress}
@@ -3899,6 +3902,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                     scrollRef={scrollRef}
                                     dayGroups={visibleDayGroups}
                                     topInset={visiblePhotos.length > 0 ? 56 : 0}
+                                    onActiveScrubChange={setGalleryScrubbing}
                                 />
                                 {showOnboarding && !showFullscreenGallery && (
                                     <div className="absolute right-12 top-1/2 -translate-y-1/2 z-50 bg-accent text-ink-on-accent p-3 rounded-lg shadow-float max-w-[200px] animate-[viewFadeIn_300ms_ease]">

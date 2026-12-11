@@ -95,4 +95,42 @@ describe('PhotoGrid sparse results and face highlights', () => {
         expect(container.querySelector('img')?.getAttribute('src')).toBe('retry.jpg');
     });
 
+    it('renders cached Map hits synchronously and defers cold thumbnail loads while scrubbing', async () => {
+        const cachedPhoto = {...photo, hash: 'cached'};
+        const coldPhoto = {...photo, hash: 'cold'};
+        const photos = [cachedPhoto, coldPhoto];
+        const thumbMap = new Map<string, string>([['cached', 'blob:cached']]);
+        const getCachedThumbUrl = (entry: PhotoEntry) => thumbMap.get(entry.hash) ?? null;
+        const getThumbUrl = vi.fn(async (entry: PhotoEntry) => `blob:${entry.hash}`);
+
+        await act(async () => root.render(<PhotoGrid
+            dayGroups={[{date: '2026-10-01', photos}]}
+            photos={photos}
+            thumbScale={160}
+            getCachedThumbUrl={getCachedThumbUrl}
+            getThumbUrl={getThumbUrl}
+            scrubbing={true}
+            onPhotoClick={vi.fn()}
+        />));
+
+        // Cached tile paints synchronously without calling async getThumbUrl; cold tile defers while scrubbing.
+        expect(container.querySelectorAll('img')).toHaveLength(1);
+        expect(container.querySelector('img')?.getAttribute('src')).toBe('blob:cached');
+        expect(getThumbUrl).not.toHaveBeenCalled();
+
+        await act(async () => root.render(<PhotoGrid
+            dayGroups={[{date: '2026-10-01', photos}]}
+            photos={photos}
+            thumbScale={160}
+            getCachedThumbUrl={getCachedThumbUrl}
+            getThumbUrl={getThumbUrl}
+            scrubbing={false}
+            onPhotoClick={vi.fn()}
+        />));
+
+        expect(getThumbUrl).toHaveBeenCalledTimes(1);
+        expect(getThumbUrl.mock.calls[0][0].hash).toBe('cold');
+        expect(container.querySelectorAll('img')).toHaveLength(2);
+    });
+
 });

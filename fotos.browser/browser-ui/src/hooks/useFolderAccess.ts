@@ -1199,8 +1199,10 @@ export interface FolderAccess {
     ensureSyncedToOneCore: (contentHashes?: readonly string[]) => Promise<void>;
     /** Get an object URL for a file (for display). Caller must revoke. */
     getFileUrl: (relativePath: string) => Promise<string>;
-    /** Get an object URL for a thumbnail */
-    getThumbUrl: (entry: PhotoEntry) => Promise<string | null>;
+    /** Synchronously read a cached thumbnail object URL from the in-memory Map. */
+    getCachedThumbUrl?: (entry: PhotoEntry) => string | null;
+    /** Get an object URL for a thumbnail (optionally abortable before I/O starts). */
+    getThumbUrl: (entry: PhotoEntry, signal?: AbortSignal) => Promise<string | null>;
     /** Get the raw File object for a relative path (for sharing) */
     readFile: (relativePath: string) => Promise<File>;
     /** Assign a display name to a face cluster */
@@ -1685,6 +1687,13 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
     const remoteOriginalEntriesRef = useRef<Map<string, FotosEntry>>(new Map());
     const thumbnailRequestsRef = useRef(new Map<string, Promise<string | null>>());
     const thumbnailUrlKeysRef = useRef(new Map<string, string>());
+    const thumbnailQueueRef = useRef<{
+        active: number;
+        pending: Array<{
+            run: () => void;
+            cancel: () => void;
+        }>;
+    }>({active: 0, pending: []});
     const receivedScopeRef = useRef<ReadonlyMap<string, FotosEntry> | null>(null);
     receivedScopeRef.current = useMemo(() => options.receivedEntries
         ? new Map(options.receivedEntries.map(entry => [entry.contentHash, entry]))
@@ -1701,6 +1710,7 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
             faceWorkerRef.current?.terminate();
             semanticWorkerRef.current?.terminate();
             thumbnailRequestsRef.current.clear();
+            for (const queued of thumbnailQueueRef.current.pending.splice(0)) queued.cancel();
             thumbnailUrlKeysRef.current.clear();
             for (const url of new Set(urlCacheRef.current.values())) URL.revokeObjectURL(url);
             urlCacheRef.current.clear();
@@ -2354,6 +2364,7 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
 
     const clearUrlCache = useCallback(() => {
         thumbnailRequestsRef.current.clear();
+        for (const queued of thumbnailQueueRef.current.pending.splice(0)) queued.cancel();
         for (const key of thumbnailUrlKeysRef.current.keys()) {
             if (!key.startsWith('remote:')) thumbnailUrlKeysRef.current.delete(key);
         }
@@ -3222,10 +3233,10 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         return readFileFromHandle(handle, relativePath);
     }, [findFolderForPath]);
 
-    const getThumbUrl = useCallback((entry: PhotoEntry): Promise<string | null> => {
+    const resolveThumbnailLookup = useCallback((entry: PhotoEntry) => {
         const remote = isRemoteGalleryEntry(entry);
-        if (!remote && (entry.thumb?.startsWith('blob:') || entry.thumb?.startsWith('data:'))) {
-            return Promise.resolve(entry.thumb);
+        if (!remote && entry.thumb && (entry.thumb.startsWith('blob:') || entry.thumb.startsWith('data:'))) {
+            return {kind: 'direct', directUrl: entry.thumb} as const;
         }
         const admitted = remote ? remoteOriginalEntriesRef.current.get(entry.sourcePath ?? '') : undefined;
         const admittedHash = admitted?.contentHash;
@@ -3237,98 +3248,200 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
             && entry.sourcePath === `remote:${admittedHash}`
             && (entry.contentHash ?? entry.hash) === admittedHash
             && entry.thumb === (admittedThumb ? `remote-thumb:${admittedThumb}` : undefined));
-        if (!isCurrentRemote()) return Promise.resolve(null);
+        if (!isCurrentRemote()) return null;
         const folder = findFolderForEntry(entry)
             ?? (entry.sourcePath ? findFolderForPath(entry.sourcePath) : null)
             ?? (entry.thumb ? findFolderForPath(entry.thumb) : null);
         const owner = remote ? `remote:${entry.contentHash ?? entry.hash}` : folder?.id;
         // Never resolve an unowned local photo against another folder's current handle.
-        if (!owner || (folder && entryFolderIdsRef.current.get(entryFolderKey(entry)) !== folder.id)) return Promise.resolve(null);
+        if (!owner || (folder && entryFolderIdsRef.current.get(entryFolderKey(entry)) !== folder.id)) return null;
         const derivedKey = `${owner}:thumbnail:${entry.hash}:${entry.contentHash ?? ''}:${entry.sourcePath ?? ''}:${entry.thumb ?? ''}`;
         const persistentIdentity = /^[a-f0-9]{64}$/.test(entry.contentHash ?? '') ? derivedKey : null;
         const storedKey = entry.thumb ? (remote ? `${derivedKey}:stored` : `${folder!.id}:${entry.thumb}`) : null;
+        return {kind: 'owned', remote, admitted, isCurrentRemote, folder, derivedKey, persistentIdentity, storedKey} as const;
+    }, [findFolderForEntry, findFolderForPath]);
+
+    const getCachedThumbUrl = useCallback((entry: PhotoEntry): string | null => {
+        const lookup = resolveThumbnailLookup(entry);
+        if (!lookup) return null;
+        if (lookup.kind === 'direct') return lookup.directUrl;
+        const hitKey = lookup.storedKey && urlCacheRef.current.has(lookup.storedKey)
+            ? lookup.storedKey
+            : urlCacheRef.current.has(lookup.derivedKey)
+                ? lookup.derivedKey
+                : null;
+        if (!hitKey) return null;
+        const cached = urlCacheRef.current.get(hitKey) ?? null;
+        if (cached && thumbnailUrlKeysRef.current.has(hitKey)) {
+            thumbnailUrlKeysRef.current.delete(hitKey);
+            thumbnailUrlKeysRef.current.set(hitKey, cached);
+        }
+        return cached;
+    }, [resolveThumbnailLookup]);
+
+    const getThumbUrl = useCallback((entry: PhotoEntry, signal?: AbortSignal): Promise<string | null> => {
+        if (signal?.aborted) return Promise.resolve(null);
+        const lookup = resolveThumbnailLookup(entry);
+        if (!lookup) return Promise.resolve(null);
+        if (lookup.kind === 'direct') return Promise.resolve(lookup.directUrl);
+        const {remote, admitted, isCurrentRemote, folder, derivedKey, persistentIdentity, storedKey} = lookup;
         const cached = storedKey ? urlCacheRef.current.get(storedKey) : undefined;
         if (cached) {
             if (storedKey && thumbnailUrlKeysRef.current.has(storedKey)) {
                 thumbnailUrlKeysRef.current.delete(storedKey);
                 thumbnailUrlKeysRef.current.set(storedKey, cached);
             }
-            return Promise.resolve().then(() => isCurrentRemote()
+            return Promise.resolve().then(() => !signal?.aborted && isCurrentRemote()
                 && (!folder || entryFolderIdsRef.current.get(entryFolderKey(entry)) === folder.id) ? cached : null);
         }
         const key = derivedKey;
         const pending = thumbnailRequestsRef.current.get(key);
-        if (pending) return pending;
-        let request!: Promise<string | null>;
-        request = (async () => {
-            let blob: Blob | null = null;
-            let generated = false;
-            let remoteUrl: string | null = null;
-            if (remote && admitted?.thumb) {
-                remoteUrl = await extractThumbUrlFromEntry(admitted) || null;
-                if (!isCurrentRemote() || thumbnailRequestsRef.current.get(key) !== request) {
+        if (pending) {
+            if (!signal) return pending;
+            return new Promise<string | null>(resolve => {
+                const onAbort = () => resolve(null);
+                signal.addEventListener('abort', onAbort, {once: true});
+                void pending.then(url => {
+                    signal.removeEventListener('abort', onAbort);
+                    resolve(signal.aborted ? null : url);
+                });
+            });
+        }
+
+        const startLoad = (): Promise<string | null> => {
+            if (signal?.aborted) return Promise.resolve(null);
+            const existing = thumbnailRequestsRef.current.get(key);
+            if (existing) return existing;
+            let request!: Promise<string | null>;
+            request = (async () => {
+                let blob: Blob | null = null;
+                let generated = false;
+                let remoteUrl: string | null = null;
+                if (remote && admitted?.thumb) {
+                    remoteUrl = await extractThumbUrlFromEntry(admitted) || null;
+                    if (!isCurrentRemote() || thumbnailRequestsRef.current.get(key) !== request) {
+                        if (remoteUrl) URL.revokeObjectURL(remoteUrl);
+                        return null;
+                    }
+                }
+                if (entry.thumb && folder) {
+                    try {blob = await readFileFromHandle(folder.handle, entry.thumb);} catch (error) {
+                        // Read permission failures must remain retryable and never start source work.
+                        if (!(error instanceof DOMException) || error.name !== 'NotFoundError') return null;
+                    }
+                }
+                if (!blob && !remoteUrl) {
+                    if (signal?.aborted) return null;
+                    generated = true;
+                    if (!entry.sourcePath) return null;
+                    // Permission checks never request a prompt during scrolling.
+                    const permissions = folder?.handle as (FileSystemDirectoryHandle & {
+                        queryPermission?: (options: {mode: 'read'}) => Promise<PermissionState>;
+                    }) | undefined;
+                    if (permissions?.queryPermission && await permissions.queryPermission({mode: 'read'}) !== 'granted') return null;
+                    if (signal?.aborted) return null;
+                    const derived = urlCacheRef.current.get(derivedKey);
+                    if (derived) {
+                        if (!isCurrentRemote() || thumbnailRequestsRef.current.get(key) !== request) return null;
+                        thumbnailUrlKeysRef.current.delete(derivedKey);
+                        thumbnailUrlKeysRef.current.set(derivedKey, derived);
+                        return derived;
+                    }
+                    blob = persistentIdentity ? await readGalleryThumbnail(persistentIdentity) : null;
+                    if (!blob) {
+                        if (signal?.aborted) return null;
+                        const original = remote
+                            ? await readFile(entry.sourcePath)
+                            : entry.contentHash
+                                ? await readFileFromHandle(folder!.handle, entry.sourcePath)
+                                : await readAnalysisSourceFile(folder!.handle, entry);
+                        if (signal?.aborted) return null;
+                        if (!remote && entry.contentHash
+                            && !await matchesOriginalContentHash(await original.arrayBuffer(), entry.contentHash)) return null;
+                        if (signal?.aborted) return null;
+                        blob = await generateMediaThumbnail(original);
+                        if (persistentIdentity) void storeGalleryThumbnail(persistentIdentity, blob);
+                    }
+                }
+                // A cleared cache, removed folder, or deleted entry must not regain a URL after its read completes.
+                if (thumbnailRequestsRef.current.get(key) !== request) return null;
+                if (folder && entryFolderIdsRef.current.get(entryFolderKey(entry)) !== folder.id) return null;
+                if (!isCurrentRemote()) {
                     if (remoteUrl) URL.revokeObjectURL(remoteUrl);
                     return null;
                 }
-            }
-            if (entry.thumb && folder) {
-                try {blob = await readFileFromHandle(folder.handle, entry.thumb);} catch (error) {
-                    // Read permission failures must remain retryable and never start source work.
-                    if (!(error instanceof DOMException) || error.name !== 'NotFoundError') return null;
+                const url = remoteUrl ?? URL.createObjectURL(blob!);
+                const urlKey = generated ? derivedKey : storedKey!;
+                urlCacheRef.current.set(urlKey, url);
+                thumbnailUrlKeysRef.current.set(urlKey, url);
+                while (thumbnailUrlKeysRef.current.size > 512) {
+                    const [expiredKey, expiredUrl] = thumbnailUrlKeysRef.current.entries().next().value!;
+                    thumbnailUrlKeysRef.current.delete(expiredKey);
+                    if (urlCacheRef.current.get(expiredKey) === expiredUrl) urlCacheRef.current.delete(expiredKey);
+                    URL.revokeObjectURL(expiredUrl);
                 }
+                return url;
+            })().catch(() => null).finally(() => {
+                if (thumbnailRequestsRef.current.get(key) === request) thumbnailRequestsRef.current.delete(key);
+            });
+            thumbnailRequestsRef.current.set(key, request);
+            return request;
+        };
+
+        const queue = thumbnailQueueRef.current;
+        const MAX_CONCURRENT = 6;
+        const drainQueue = () => {
+            while (queue.active < MAX_CONCURRENT && queue.pending.length > 0) {
+                // LIFO: most recently mounted (currently visible) tiles run first.
+                const next = queue.pending.pop()!;
+                next.run();
             }
-            if (!blob && !remoteUrl) {
-                generated = true;
-                if (!entry.sourcePath) return null;
-                // Permission checks never request a prompt during scrolling.
-                const permissions = folder?.handle as (FileSystemDirectoryHandle & {
-                    queryPermission?: (options: {mode: 'read'}) => Promise<PermissionState>;
-                }) | undefined;
-                if (permissions?.queryPermission && await permissions.queryPermission({mode: 'read'}) !== 'granted') return null;
-                const derived = urlCacheRef.current.get(derivedKey);
-                if (derived) {
-                    if (!isCurrentRemote() || thumbnailRequestsRef.current.get(key) !== request) return null;
-                    thumbnailUrlKeysRef.current.delete(derivedKey);
-                    thumbnailUrlKeysRef.current.set(derivedKey, derived);
-                    return derived;
-                }
-                blob = persistentIdentity ? await readGalleryThumbnail(persistentIdentity) : null;
-                if (!blob) {
-                    const original = remote
-                        ? await readFile(entry.sourcePath)
-                        : entry.contentHash
-                            ? await readFileFromHandle(folder!.handle, entry.sourcePath)
-                            : await readAnalysisSourceFile(folder!.handle, entry);
-                    if (!remote && entry.contentHash
-                        && !await matchesOriginalContentHash(await original.arrayBuffer(), entry.contentHash)) return null;
-                    blob = await generateMediaThumbnail(original);
-                    if (persistentIdentity) void storeGalleryThumbnail(persistentIdentity, blob);
-                }
-            }
-            // A cleared cache, removed folder, or deleted entry must not regain a URL after its read completes.
-            if (thumbnailRequestsRef.current.get(key) !== request) return null;
-            if (folder && entryFolderIdsRef.current.get(entryFolderKey(entry)) !== folder.id) return null;
-            if (!isCurrentRemote()) {
-                if (remoteUrl) URL.revokeObjectURL(remoteUrl);
-                return null;
-            }
-            const url = remoteUrl ?? URL.createObjectURL(blob!);
-            const urlKey = generated ? derivedKey : storedKey!;
-            urlCacheRef.current.set(urlKey, url);
-            thumbnailUrlKeysRef.current.set(urlKey, url);
-            while (thumbnailUrlKeysRef.current.size > 512) {
-                const [expiredKey, expiredUrl] = thumbnailUrlKeysRef.current.entries().next().value!;
-                thumbnailUrlKeysRef.current.delete(expiredKey);
-                if (urlCacheRef.current.get(expiredKey) === expiredUrl) urlCacheRef.current.delete(expiredKey);
-                URL.revokeObjectURL(expiredUrl);
-            }
-            return url;
-        })().catch(() => null).finally(() => {
-            if (thumbnailRequestsRef.current.get(key) === request) thumbnailRequestsRef.current.delete(key);
+        };
+
+        if (queue.active < MAX_CONCURRENT) {
+            queue.active++;
+            const activeRequest = startLoad();
+            void activeRequest.finally(() => {
+                queue.active--;
+                drainQueue();
+            });
+            return activeRequest;
+        }
+
+        return new Promise<string | null>(resolve => {
+            let settled = false;
+            const cleanup = () => {
+                if (signal) signal.removeEventListener('abort', onAbort);
+            };
+            const finish = (value: string | null) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                resolve(value);
+            };
+            const item = {
+                run: () => {
+                    if (settled || signal?.aborted) {
+                        finish(null);
+                        return;
+                    }
+                    queue.active++;
+                    void startLoad().then(finish, () => finish(null)).finally(() => {
+                        queue.active--;
+                        drainQueue();
+                    });
+                },
+                cancel: () => finish(null),
+            };
+            const onAbort = () => {
+                const index = queue.pending.indexOf(item);
+                if (index >= 0) queue.pending.splice(index, 1);
+                finish(null);
+            };
+            if (signal) signal.addEventListener('abort', onAbort, {once: true});
+            queue.pending.push(item);
         });
-        thumbnailRequestsRef.current.set(key, request);
-        return request;
-    }, [findFolderForEntry, findFolderForPath, readFile]);
+    }, [readFile, resolveThumbnailLookup]);
 
     const getFileUrl = useCallback(async (relativePath: string): Promise<string> => {
         if (relativePath.startsWith('blob:') || relativePath.startsWith('data:')) {
@@ -3918,6 +4031,7 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         ensureSemanticEmbeddings,
         ensureSyncedToOneCore,
         getFileUrl,
+        getCachedThumbUrl,
         getThumbUrl,
         readFile,
         renameFace,

@@ -155,4 +155,22 @@ describe('on-demand browser thumbnails', () => {
         expect(hooks.store).toHaveBeenCalledOnce();
     });
 
+    it('exposes synchronous Map hits for both stored and derived thumbnails and respects AbortSignal', async () => {
+        const stored = await fixture({thumb: 'one/thumb.jpg', stored: true});
+        expect(stored.access.getCachedThumbUrl?.(stored.photo)).toBeNull();
+        expect(await stored.access.getThumbUrl(stored.photo)).toBe('blob:thumbnail');
+        expect(stored.access.getCachedThumbUrl?.(stored.photo)).toBe('blob:thumbnail');
+
+        const derived = await fixture();
+        expect(derived.access.getCachedThumbUrl?.(derived.photo)).toBeNull();
+        expect(await derived.access.getThumbUrl(derived.photo)).toBe('blob:thumbnail');
+        expect(derived.access.getCachedThumbUrl?.(derived.photo)).toBe('blob:thumbnail');
+
+        const aborted = await fixture({thumb: 'one/thumb.jpg', stored: true});
+        const controller = new AbortController();
+        controller.abort();
+        expect(await aborted.access.getThumbUrl(aborted.photo, controller.signal)).toBeNull();
+        expect(aborted.reads).toEqual([]);
+    });
+
 });

@@ -181,7 +181,14 @@ export function useHeadlessSource(headlessUrl: string | null): FolderAccess {
         setEntries(prev => prev.filter(photo => photo.hash !== hash));
     }, []);
 
-    const getThumbUrl = useCallback(async (entry: PhotoEntry): Promise<string | null> => {
+    const getCachedThumbUrl = useCallback((entry: PhotoEntry): string | null => {
+        if (!headlessUrlRef.current) return null;
+        const cacheKey = `thumb:${entry.thumb ?? entry.sourcePath}`;
+        return urlCacheRef.current.get(cacheKey) ?? null;
+    }, []);
+
+    const getThumbUrl = useCallback(async (entry: PhotoEntry, signal?: AbortSignal): Promise<string | null> => {
+        if (signal?.aborted) return null;
         const url = headlessUrlRef.current;
         if (!url) return null;
 
@@ -197,9 +204,10 @@ export function useHeadlessSource(headlessUrl: string | null): FolderAccess {
         if (!endpoint) return null;
 
         try {
-            const res = await fetch(endpoint);
-            if (!res.ok) return null;
+            const res = await fetch(endpoint, {signal});
+            if (!res.ok || signal?.aborted) return null;
             const blob = await res.blob();
+            if (signal?.aborted) return null;
             const objectUrl = URL.createObjectURL(blob);
             urlCacheRef.current.set(cacheKey, objectUrl);
             return objectUrl;
@@ -331,6 +339,7 @@ export function useHeadlessSource(headlessUrl: string | null): FolderAccess {
         ensureSemanticEmbeddings,
         ensureSyncedToOneCore,
         getFileUrl,
+        getCachedThumbUrl,
         getThumbUrl,
         readFile,
         renameFace,

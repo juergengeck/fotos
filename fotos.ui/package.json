@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@refinio/fotos.core": "workspace:*",
+    "@refinio/gallery.ui": "workspace:*",
     "react": "catalog:"
   },
   "devDependencies": {
