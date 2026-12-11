@@ -25,6 +25,9 @@ import {
   Plus,
   QrCode,
   Server,
+  ShieldCheck,
+  ShieldQuestionMark,
+  ShieldUser,
   Smartphone,
   Trash2,
   Tv,
@@ -180,7 +183,7 @@ function StatusBadge({
   if (device.isCurrentDevice) {
     return (
       <View style={[styles.pill, { backgroundColor: palette.accentSoft }]}>
-        <Text style={{ color: palette.accentStrong, fontSize: 11, fontWeight: '700' }}>
+        <Text numberOfLines={1} style={{ color: palette.accentStrong, fontSize: 11, fontWeight: '700' }}>
           This device
         </Text>
       </View>
@@ -189,7 +192,7 @@ function StatusBadge({
   if (device.iomStatus === 'approval-required') {
     return (
       <View style={[styles.pill, { backgroundColor: '#f5ead6' }]}>
-        <Text style={{ color: palette.warning, fontSize: 11, fontWeight: '700' }}>
+        <Text numberOfLines={1} style={{ color: palette.warning, fontSize: 11, fontWeight: '700' }}>
           Approval needed
         </Text>
       </View>
@@ -198,7 +201,7 @@ function StatusBadge({
   if (device.status === 'online' || device.status === 'syncing') {
     return (
       <View style={[styles.pill, { backgroundColor: palette.accentSoft }]}>
-        <Text style={{ color: palette.accentStrong, fontSize: 11, fontWeight: '700' }}>
+        <Text numberOfLines={1} style={{ color: palette.accentStrong, fontSize: 11, fontWeight: '700' }}>
           {device.status === 'syncing' ? 'Syncing' : 'Online'}
         </Text>
       </View>
@@ -207,13 +210,65 @@ function StatusBadge({
   if (device.status === 'offline') {
     return (
       <View style={[styles.pill, { backgroundColor: mutedCardBackground(isDark) }]}>
-        <Text style={{ color: mutedTextColor(isDark), fontSize: 11, fontWeight: '600' }}>
+        <Text numberOfLines={1} style={{ color: mutedTextColor(isDark), fontSize: 11, fontWeight: '600' }}>
           Offline
         </Text>
       </View>
     );
   }
   return null;
+}
+
+type TrustBadgeVariant = 'me' | 'trusted' | 'unverified';
+
+function TrustBadge({
+  variant,
+  online = false,
+  isDark,
+}: {
+  variant: TrustBadgeVariant;
+  online?: boolean;
+  isDark: boolean;
+}) {
+  const isVerified = variant !== 'unverified';
+  const backgroundColor = isVerified ? palette.accentSoft : mutedCardBackground(isDark);
+  const iconColor = isVerified ? palette.accentStrong : mutedTextColor(isDark);
+  const label =
+    variant === 'me'
+      ? 'My device'
+      : variant === 'trusted'
+        ? online
+          ? 'Trusted · Online'
+          : 'Trusted'
+        : 'Unverified';
+
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
+      style={[styles.trustBadge, { backgroundColor }]}
+    >
+      {variant === 'me' ? (
+        <ShieldUser size={13} color={iconColor} />
+      ) : variant === 'trusted' ? (
+        <ShieldCheck size={13} color={iconColor} />
+      ) : (
+        <ShieldQuestionMark size={13} color={iconColor} />
+      )}
+      {online ? (
+        <View
+          style={[
+            styles.onlineDot,
+            {
+              backgroundColor: palette.accent,
+              borderColor: cardBackground(isDark),
+            },
+          ]}
+        />
+      ) : null}
+    </View>
+  );
 }
 
 type TrustedPeerSummary = { id: string; name: string; email?: string; trustLevel?: string };
@@ -1178,64 +1233,61 @@ export default function DevicesScreen() {
                     )}
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <View style={styles.titleRow}>
+                    <View style={styles.peerTitleRow}>
                       <Text numberOfLines={1} style={{ color: textColor(isDark), fontSize: 15, fontWeight: '700', flexShrink: 1 }}>
                         {displayName}
                       </Text>
-                      <View style={[styles.pill, { backgroundColor: palette.accentSoft }]}>
-                        <Text style={{ color: palette.accentStrong, fontSize: 11, fontWeight: '700' }}>
-                          {onlineInstance ? 'Trusted · Online' : 'Trusted'}
-                        </Text>
-                      </View>
+                      <TrustBadge variant="trusted" online={Boolean(onlineInstance)} isDark={isDark} />
                     </View>
                     <Text numberOfLines={2} style={{ color: mutedTextColor(isDark), fontSize: 13 }}>
                       {ownerSubtitle}
                     </Text>
                   </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Cast live video to ${displayName}`}
-                      onPress={() => handleCastLive(peer.id, displayName, onlineInstance?.instanceId)}
-                      style={[
-                        styles.smallButton,
-                        {
-                          backgroundColor: mutedCardBackground(isDark),
-                          borderWidth: 1,
-                          borderColor: borderColor(isDark),
-                          flexDirection: 'row',
-                          gap: 5,
-                        },
-                      ]}
-                    >
-                      <Video size={14} color={textColor(isDark)} />
-                      <Text style={{ color: textColor(isDark), fontSize: 13, fontWeight: '700' }}>
-                        Cast
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() =>
-                        router.push({
-                          pathname: '/pair-device',
-                          params: { peerId: peer.id, peerName: displayName },
-                        })
-                      }
-                      style={[
-                        styles.smallButton,
-                        {
-                          backgroundColor: palette.accentSoft,
-                          flexDirection: 'row',
-                          gap: 6,
-                        },
-                      ]}
-                    >
-                      <Images size={14} color={palette.accentStrong} />
-                      <Text style={{ color: palette.accentStrong, fontSize: 13, fontWeight: '700' }}>
-                        Collections
-                      </Text>
-                    </Pressable>
-                  </View>
+                </View>
+
+                <View style={styles.inlineActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Cast live video to ${displayName}`}
+                    onPress={() => handleCastLive(peer.id, displayName, onlineInstance?.instanceId)}
+                    style={[
+                      styles.smallButton,
+                      {
+                        backgroundColor: mutedCardBackground(isDark),
+                        borderWidth: 1,
+                        borderColor: borderColor(isDark),
+                        flexDirection: 'row',
+                        gap: 5,
+                      },
+                    ]}
+                  >
+                    <Video size={14} color={textColor(isDark)} />
+                    <Text style={{ color: textColor(isDark), fontSize: 13, fontWeight: '700' }}>
+                      Cast
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/pair-device',
+                        params: { peerId: peer.id, peerName: displayName },
+                      })
+                    }
+                    style={[
+                      styles.smallButton,
+                      {
+                        backgroundColor: palette.accentSoft,
+                        flexDirection: 'row',
+                        gap: 6,
+                      },
+                    ]}
+                  >
+                    <Images size={14} color={palette.accentStrong} />
+                    <Text style={{ color: palette.accentStrong, fontSize: 13, fontWeight: '700' }}>
+                      Collections
+                    </Text>
+                  </Pressable>
                 </View>
 
                 {peerInstances.length > 0 ? (
@@ -1300,28 +1352,14 @@ export default function DevicesScreen() {
                     <DevicePlatformIcon platform={resolvedPlatform} color={palette.accent} />
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <View style={styles.titleRow}>
+                    <View style={styles.peerTitleRow}>
                       <Text numberOfLines={1} style={{ color: textColor(isDark), fontSize: 15, fontWeight: '700', flexShrink: 1 }}>
                         {displayTitle}
                       </Text>
-                      <View
-                        style={[
-                          styles.pill,
-                          {
-                            backgroundColor: verified ? palette.accentSoft : mutedCardBackground(isDark),
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={{
-                            color: verified ? palette.accentStrong : mutedTextColor(isDark),
-                            fontSize: 11,
-                            fontWeight: '700',
-                          }}
-                        >
-                          {verified ? (verified.isOwn ? 'My device' : 'Trusted IoP') : 'Unverified'}
-                        </Text>
-                      </View>
+                      <TrustBadge
+                        variant={verified ? (verified.isOwn ? 'me' : 'trusted') : 'unverified'}
+                        isDark={isDark}
+                      />
                     </View>
                     {ownerLine ? (
                       <Text numberOfLines={1} style={{ color: textColor(isDark), fontSize: 13, fontWeight: '500' }}>
@@ -1456,10 +1494,33 @@ const styles = StyleSheet.create({
     gap: 8,
     flexWrap: 'wrap',
   },
+  peerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   pill: {
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 2,
+    flexShrink: 0,
+  },
+  trustBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  onlineDot: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1.5,
   },
   deviceBody: {
     borderTopWidth: StyleSheet.hairlineWidth,
