@@ -1,6 +1,7 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import type {FotosCollection, FotosEntry} from '@refinio/fotos.core';
 import {
+    createEventLoopYielder,
     ownedGalleryCacheFilename,
     readDeviceLocatorCache,
     readOwnedGalleryCache,
@@ -123,5 +124,24 @@ describe('FotosStartupCache', () => {
         const owner = 'a'.repeat(64);
         storage.write(ownedGalleryCacheFilename(owner), '{not valid json');
         expect(readOwnedGalleryCache(owner, storage)).toBeNull();
+    });
+
+    it('only yields to the event loop once the slice time budget is exceeded', async () => {
+        let now = 1_000;
+        const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+        const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+        try {
+            const maybeYield = createEventLoopYielder(12);
+            now += 5;
+            await maybeYield();
+            expect(setTimeoutSpy).not.toHaveBeenCalled();
+
+            now += 10;
+            await maybeYield();
+            expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+        } finally {
+            nowSpy.mockRestore();
+            setTimeoutSpy.mockRestore();
+        }
     });
 });

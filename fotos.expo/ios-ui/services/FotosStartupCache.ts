@@ -68,7 +68,7 @@ export interface SourceEntriesCacheSnapshot {
     entriesByIdHash: Record<string, CachedSourceEntryResolution | null>;
 }
 
-const MAX_CACHE_ENTRIES = 20_000;
+const MAX_CACHE_ENTRIES = 50_000;
 
 function serializeEntry(entry: FotosEntry): SerializedFotosEntry {
     const out: SerializedFotosEntry = {...(entry as unknown as Record<string, unknown>)};
@@ -291,4 +291,17 @@ export function writeSourceEntriesCache(
 /** Yield one macrotask so native callbacks (PhotoKit, touch events, frames) never starve behind synchronous JSI reads. */
 export function yieldToEventLoop(): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, 0));
+}
+
+/**
+ * Yield only when a burst of synchronous JSI reads exceeds a frame budget,
+ * avoiding dozens of idle timer hops on fast cached/small-object batches.
+ */
+export function createEventLoopYielder(budgetMs = 12): () => Promise<void> {
+    let sliceStart = Date.now();
+    return async () => {
+        if (Date.now() - sliceStart < budgetMs) return;
+        await yieldToEventLoop();
+        sliceStart = Date.now();
+    };
 }

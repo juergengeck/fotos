@@ -65,11 +65,11 @@ import {
     shareFotosMobileCollection,
 } from './FotosMobileCollectionShare';
 import {
+    createEventLoopYielder,
     readDeviceLocatorCache,
     readSourceEntriesCache,
     writeDeviceLocatorCache,
     writeSourceEntriesCache,
-    yieldToEventLoop,
     type CachedDeviceLocatorResolution,
     type CachedSourceEntryResolution,
 } from './FotosStartupCache';
@@ -257,6 +257,8 @@ type KnownSourceEntryStatus = 'synced' | 'deferred' | 'skipped';
 interface StagedLocalAssetCommit {
     assetId: string;
     contentHash: string;
+    locatorHash?: string;
+    sourceEntryIdHash?: string;
     blobHash?: string;
     addedBlobAsset?: boolean;
     verifiedAt?: string;
@@ -265,6 +267,7 @@ interface StagedLocalAssetCommit {
 
 interface StagedNonSyncedCommit {
     assetId: string;
+    sourceEntryIdHash?: string;
     status: 'deferred' | 'skipped';
     updatedAt: number;
 }
@@ -784,7 +787,22 @@ export class FotosMediaLibrarySync {
     private readonly knownSourceEntries = new Map<string, {status: KnownSourceEntryStatus; updatedAt: number}>();
     private mobileSource?: {id: string; idHash: string; hash?: string; checkpoint: FotosMobileSourceCheckpoint};
     private deviceLocatorLoad?: Promise<void>;
+    private deviceLocatorHydrated = false;
     private sourceEntryLoad?: Promise<void>;
+    private deviceLocatorCacheState?: {
+        deviceId: string;
+        bookHash: string;
+        locatorsByHash: Record<string, CachedDeviceLocatorResolution | null>;
+    };
+    private sourceEntriesCacheState?: {
+        deviceId: string;
+        sourceIdHash: string;
+        sourceHash: string;
+        mediaBookHash: string;
+        entriesByIdHash: Record<string, CachedSourceEntryResolution | null>;
+    };
+    private deviceLocatorCacheWriteTimer?: ReturnType<typeof setTimeout>;
+    private sourceEntriesCacheWriteTimer?: ReturnType<typeof setTimeout>;
     private subscription?: {remove(): void};
     private unregisterExternalBlobProvider?: () => void;
     private pendingWork: Promise<void> = Promise.resolve();
@@ -1395,6 +1413,14 @@ export class FotosMediaLibrarySync {
         this.unregisterExternalBlobProvider = undefined;
         this.subscription?.remove();
         this.subscription = undefined;
+        if (this.deviceLocatorCacheWriteTimer !== undefined) {
+            clearTimeout(this.deviceLocatorCacheWriteTimer);
+            this.deviceLocatorCacheWriteTimer = undefined;
+        }
+        if (this.sourceEntriesCacheWriteTimer !== undefined) {
+            clearTimeout(this.sourceEntriesCacheWriteTimer);
+            this.sourceEntriesCacheWriteTimer = undefined;
+        }
         await this.pendingWork;
         await Promise.all([
             this.deviceLocatorLoad?.catch(() => undefined),
@@ -1687,6 +1713,8 @@ export class FotosMediaLibrarySync {
                 batch.stagedLocalAssets.push({
                     assetId: asset.id,
                     contentHash,
+                    locatorHash: String(locatorResult.hash),
+                    sourceEntryIdHash: sourceState.entryIdHash,
                     ...(rawBlobHash ? {blobHash: rawBlobHash} : {}),
                     ...(addedTempBlobAsset ? {addedBlobAsset: true} : {}),
                     verifiedAt,
@@ -1695,7 +1723,7 @@ export class FotosMediaLibrarySync {
                 addedTempBlobAsset = false;
             } else {
                 const deviceId = this.deps.getInstanceId() ?? Platform.OS;
-                await appendFotosDeviceBookContent(this.deps, {
+                const deviceBookResult = await appendFotosDeviceBookContent(this.deps, {
                     deviceId,
                     role: 'mobile',
                     entries: [entryResult.hash as SHA256Hash<FotosEntry>],
@@ -1704,7 +1732,7 @@ export class FotosMediaLibrarySync {
                     variants: mergedVariants,
                     locators: [locatorResult.hash],
                 });
-                await appendMediaBookContent(this.deps, {
+                const mediaBookResult = await appendMediaBookContent(this.deps, {
                     author: observer as SHA256IdHash<Person>,
                     deviceId,
                     sourceIdHashes: [sourceState.sourceIdHash],
@@ -1723,6 +1751,19 @@ export class FotosMediaLibrarySync {
                 addedTempBlobAsset = false;
                 this.setLocalPhotoHash(asset.id, contentHash);
                 if (verifiedAt) this.assetVerificationTimes.set(asset.id, verifiedAt);
+                this.recordDeviceLocatorCacheUpdates(String(deviceBookResult?.stored?.hash ?? ''), [{
+                    locatorHash: String(locatorResult.hash),
+                    resolution: {
+                        assetId: asset.id,
+                        contentHash,
+                        ...(rawBlobHash ? {blobHash: rawBlobHash} : {}),
+                        lastVerifiedAt: verifiedAt ?? '',
+                    },
+                }]);
+                this.recordSourceEntriesCacheUpdates(String(mediaBookResult?.stored?.hash ?? ''), [{
+                    entryIdHash: sourceState.entryIdHash,
+                    resolution: {locator: asset.id, status: 'synced', updatedAt},
+                }]);
                 this.clearDeferredAsset(asset.id);
             }
             return {
@@ -2107,6 +2148,11 @@ export class FotosMediaLibrarySync {
             hash: stored.hash,
             checkpoint: next,
         };
+        if (this.sourceEntriesCacheState) {
+            this.sourceEntriesCacheState.sourceIdHash = stored.idHash;
+            this.sourceEntriesCacheState.sourceHash = stored.hash;
+            this.scheduleSourceEntriesCacheWrite();
+        }
     }
 
     private async storeMobileLibrarySourceState(params: {
@@ -2186,10 +2232,15 @@ export class FotosMediaLibrarySync {
                 batch.mediaSourceIdHashes.add(source.idHash);
                 batch.mediaEntryIdHashes.add(storedEntry.idHash);
                 if (sourceEntry.sourceRef) batch.mediaSourceRefs.add(String(sourceEntry.sourceRef));
-                batch.stagedNonSyncedAssets.push({assetId: asset.id, status, updatedAt: modTime});
+                batch.stagedNonSyncedAssets.push({
+                    assetId: asset.id,
+                    sourceEntryIdHash: storedEntry.idHash,
+                    status,
+                    updatedAt: modTime,
+                });
             } else {
                 const deviceId = this.deps.getInstanceId() ?? Platform.OS;
-                await appendMediaBookContent(this.deps, {
+                const mediaBookResult = await appendMediaBookContent(this.deps, {
                     author: owner as SHA256IdHash<Person>,
                     deviceId,
                     sourceIdHashes: [source.idHash],
@@ -2197,6 +2248,10 @@ export class FotosMediaLibrarySync {
                     sourceRefs: sourceEntry.sourceRef ? [String(sourceEntry.sourceRef)] : undefined,
                 });
                 this.knownSourceEntries.set(asset.id, {status, updatedAt: modTime});
+                this.recordSourceEntriesCacheUpdates(String(mediaBookResult?.stored?.hash ?? ''), [{
+                    entryIdHash: storedEntry.idHash,
+                    resolution: {locator: asset.id, status, updatedAt: modTime},
+                }]);
             }
         } catch (error) {
             console.warn(`[FotosPhotoKit] Failed to record ${status} SourceEntry in DAG`, error);
@@ -2211,8 +2266,10 @@ export class FotosMediaLibrarySync {
 
         const observer = this.requireOwner();
         const deviceId = this.deps.getInstanceId() ?? Platform.OS;
+        let nextDeviceBookHash = '';
+        let nextMediaBookHash = '';
         if (hasDevice) {
-            await appendFotosDeviceBookContent(this.deps, {
+            const result = await appendFotosDeviceBookContent(this.deps, {
                 deviceId,
                 role: 'mobile',
                 entries: batch.deviceEntries,
@@ -2221,9 +2278,10 @@ export class FotosMediaLibrarySync {
                 variants: batch.deviceVariants,
                 locators: batch.deviceLocators,
             });
+            nextDeviceBookHash = String(result?.stored?.hash ?? '');
         }
         if (hasMedia) {
-            await appendMediaBookContent(this.deps, {
+            const result = await appendMediaBookContent(this.deps, {
                 author: observer as SHA256IdHash<Person>,
                 deviceId,
                 sourceIdHashes: [...batch.mediaSourceIdHashes],
@@ -2231,12 +2289,21 @@ export class FotosMediaLibrarySync {
                 sourceRefs: batch.mediaSourceRefs.size > 0 ? [...batch.mediaSourceRefs] : undefined,
                 artifactIdHashes: batch.mediaArtifactIdHashes.size > 0 ? [...batch.mediaArtifactIdHashes] : undefined,
             });
+            nextMediaBookHash = String(result?.stored?.hash ?? '');
         }
         if (hasManifest) {
             await this.addEntriesToManifest(batch.manifestEntries);
         }
+        const locatorCacheUpdates: Array<{locatorHash: string; resolution: CachedDeviceLocatorResolution}> = [];
+        const sourceCacheUpdates: Array<{entryIdHash: string; resolution: CachedSourceEntryResolution}> = [];
         for (const staged of batch.stagedNonSyncedAssets) {
             this.knownSourceEntries.set(staged.assetId, {status: staged.status, updatedAt: staged.updatedAt});
+            if (staged.sourceEntryIdHash) {
+                sourceCacheUpdates.push({
+                    entryIdHash: staged.sourceEntryIdHash,
+                    resolution: {locator: staged.assetId, status: staged.status, updatedAt: staged.updatedAt},
+                });
+            }
         }
         for (const staged of batch.stagedLocalAssets) {
             this.rememberLocalAsset(staged.contentHash, staged.assetId);
@@ -2245,6 +2312,29 @@ export class FotosMediaLibrarySync {
             if (staged.verifiedAt) this.assetVerificationTimes.set(staged.assetId, staged.verifiedAt);
             this.knownSourceEntries.set(staged.assetId, {status: 'synced', updatedAt: staged.updatedAt});
             this.clearDeferredAsset(staged.assetId);
+            if (staged.locatorHash) {
+                locatorCacheUpdates.push({
+                    locatorHash: staged.locatorHash,
+                    resolution: {
+                        assetId: staged.assetId,
+                        contentHash: staged.contentHash,
+                        ...(staged.blobHash ? {blobHash: staged.blobHash} : {}),
+                        lastVerifiedAt: staged.verifiedAt ?? '',
+                    },
+                });
+            }
+            if (staged.sourceEntryIdHash) {
+                sourceCacheUpdates.push({
+                    entryIdHash: staged.sourceEntryIdHash,
+                    resolution: {locator: staged.assetId, status: 'synced', updatedAt: staged.updatedAt},
+                });
+            }
+        }
+        if (nextDeviceBookHash) {
+            this.recordDeviceLocatorCacheUpdates(nextDeviceBookHash, locatorCacheUpdates);
+        }
+        if (nextMediaBookHash) {
+            this.recordSourceEntriesCacheUpdates(nextMediaBookHash, sourceCacheUpdates);
         }
     }
 
@@ -2456,8 +2546,103 @@ export class FotosMediaLibrarySync {
         }
     }
 
+    private scheduleDeviceLocatorCacheWrite(): void {
+        if (this.closed) return;
+        const state = this.deviceLocatorCacheState;
+        if (!state || !state.bookHash) return;
+        if (this.deviceLocatorCacheWriteTimer !== undefined) {
+            clearTimeout(this.deviceLocatorCacheWriteTimer);
+        }
+        this.deviceLocatorCacheWriteTimer = setTimeout(() => {
+            this.deviceLocatorCacheWriteTimer = undefined;
+            if (this.closed) return;
+            const current = this.deviceLocatorCacheState;
+            if (!current || !current.bookHash) return;
+            writeDeviceLocatorCache({
+                v: 2,
+                deviceId: current.deviceId,
+                bookHash: current.bookHash,
+                locatorsByHash: {...current.locatorsByHash},
+            });
+        }, 0);
+    }
+
+    private recordDeviceLocatorCacheUpdates(
+        bookHash: string,
+        updates: ReadonlyArray<{locatorHash: string; resolution: CachedDeviceLocatorResolution}>,
+    ): void {
+        if (!bookHash) return;
+        const deviceId = this.deps.getInstanceId();
+        if (!deviceId) return;
+        if (!this.deviceLocatorCacheState) {
+            if (!this.deviceLocatorHydrated) return;
+            this.deviceLocatorCacheState = {deviceId, bookHash, locatorsByHash: {}};
+        }
+        if (this.deviceLocatorCacheState.deviceId !== deviceId) return;
+        for (const update of updates) {
+            this.deviceLocatorCacheState.locatorsByHash[update.locatorHash] = update.resolution;
+        }
+        this.deviceLocatorCacheState.bookHash = bookHash;
+        this.scheduleDeviceLocatorCacheWrite();
+    }
+
+    private scheduleSourceEntriesCacheWrite(): void {
+        if (this.closed) return;
+        const state = this.sourceEntriesCacheState;
+        if (!state || !state.mediaBookHash || !state.sourceHash || !state.sourceIdHash) return;
+        if (this.sourceEntriesCacheWriteTimer !== undefined) {
+            clearTimeout(this.sourceEntriesCacheWriteTimer);
+        }
+        this.sourceEntriesCacheWriteTimer = setTimeout(() => {
+            this.sourceEntriesCacheWriteTimer = undefined;
+            if (this.closed) return;
+            const current = this.sourceEntriesCacheState;
+            if (!current || !current.mediaBookHash || !current.sourceHash || !current.sourceIdHash) return;
+            writeSourceEntriesCache({
+                v: 1,
+                deviceId: current.deviceId,
+                sourceIdHash: current.sourceIdHash,
+                sourceHash: current.sourceHash,
+                mediaBookHash: current.mediaBookHash,
+                entriesByIdHash: {...current.entriesByIdHash},
+            });
+        }, 0);
+    }
+
+    private recordSourceEntriesCacheUpdates(
+        mediaBookHash: string,
+        updates: ReadonlyArray<{entryIdHash: string; resolution: CachedSourceEntryResolution}>,
+    ): void {
+        if (!mediaBookHash) return;
+        const deviceId = this.deps.getInstanceId();
+        const sourceIdHash = this.mobileSource?.idHash ?? '';
+        const sourceHash = this.mobileSource?.hash ?? '';
+        if (!deviceId || !sourceIdHash || !sourceHash) return;
+        if (!this.sourceEntriesCacheState) {
+            if (!this.sourceEntryLoad) return;
+            this.sourceEntriesCacheState = {
+                deviceId,
+                sourceIdHash,
+                sourceHash,
+                mediaBookHash,
+                entriesByIdHash: {},
+            };
+        }
+        if (this.sourceEntriesCacheState.deviceId !== deviceId) return;
+        for (const update of updates) {
+            this.sourceEntriesCacheState.entriesByIdHash[update.entryIdHash] = update.resolution;
+        }
+        this.sourceEntriesCacheState.sourceIdHash = sourceIdHash;
+        this.sourceEntriesCacheState.sourceHash = sourceHash;
+        this.sourceEntriesCacheState.mediaBookHash = mediaBookHash;
+        this.scheduleSourceEntriesCacheWrite();
+    }
+
     private async hydrateDeviceLocators(): Promise<void> {
-        if (!this.galleryLocator) return;
+        if (!this.galleryLocator) {
+            this.deviceLocatorHydrated = true;
+            return;
+        }
         const deviceId = this.deps.getInstanceId();
         if (!deviceId) throw new Error('The gallery requires the local device identity');
 
@@ -2469,10 +2654,15 @@ export class FotosMediaLibrarySync {
 
         const diskCache = readDeviceLocatorCache(deviceId);
         if (bookHash && diskCache && diskCache.bookHash === bookHash) {
+            const locatorsByHash: Record<string, CachedDeviceLocatorResolution | null> = {};
             for (const hash of locatorHashes) {
-                const cached = diskCache.locatorsByHash[String(hash)];
+                const key = String(hash);
+                const cached = diskCache.locatorsByHash[key] ?? null;
+                locatorsByHash[key] = cached;
                 if (cached) this.applyDeviceLocatorResolution(cached);
             }
+            this.deviceLocatorCacheState = {deviceId, bookHash, locatorsByHash};
+            this.deviceLocatorHydrated = true;
             return;
         }
 
@@ -2500,8 +2690,9 @@ export class FotosMediaLibrarySync {
             return cached;
         };
 
-        for (let offset = 0; offset < uncachedHashes.length; offset += 32) {
-            const chunk = uncachedHashes.slice(offset, offset + 32);
+        const maybeYield = createEventLoopYielder();
+        for (let offset = 0; offset < uncachedHashes.length; offset += 64) {
+            const chunk = uncachedHashes.slice(offset, offset + 64);
             const batch = await Promise.all(chunk.map(async hash => {
                 const key = String(hash);
                 let locator: FotosMediaLocator;
@@ -2534,20 +2725,15 @@ export class FotosMediaLibrarySync {
                 nextByHash[item.key] = item.resolved;
                 if (item.resolved) this.applyDeviceLocatorResolution(item.resolved);
             }
-            if (offset + 32 < uncachedHashes.length) {
-                await yieldToEventLoop();
+            if (offset + 64 < uncachedHashes.length) {
+                await maybeYield();
             }
         }
 
+        this.deviceLocatorCacheState = {deviceId, bookHash, locatorsByHash: nextByHash};
+        this.deviceLocatorHydrated = true;
         if (bookHash) {
-            setTimeout(() => {
-                writeDeviceLocatorCache({
-                    v: 2,
-                    deviceId,
-                    bookHash,
-                    locatorsByHash: nextByHash,
-                });
-            }, 0);
+            this.scheduleDeviceLocatorCacheWrite();
         }
     }
 
@@ -2583,16 +2769,21 @@ export class FotosMediaLibrarySync {
             && diskCache.sourceHash === sourceHash
             && diskCache.sourceIdHash === sourceIdHash
         ) {
+            const entriesByIdHash: Record<string, CachedSourceEntryResolution | null> = {};
             for (const idHash of entryIdHashes) {
-                const cached = diskCache.entriesByIdHash[String(idHash)];
+                const key = String(idHash);
+                const cached = diskCache.entriesByIdHash[key] ?? null;
+                entriesByIdHash[key] = cached;
                 if (cached) this.applySourceEntryResolution(cached);
             }
+            this.sourceEntriesCacheState = {deviceId, sourceIdHash, sourceHash, mediaBookHash, entriesByIdHash};
             return;
         }
 
         const nextByIdHash: Record<string, CachedSourceEntryResolution | null> = {};
-        for (let offset = 0; offset < entryIdHashes.length; offset += 32) {
-            const chunk = entryIdHashes.slice(offset, offset + 32);
+        const maybeYield = createEventLoopYielder();
+        for (let offset = 0; offset < entryIdHashes.length; offset += 64) {
+            const chunk = entryIdHashes.slice(offset, offset + 64);
             const entries = await Promise.all(chunk.map(async idHash => {
                 const entry = await this.readVersionedObject<SourceEntry>(idHash).catch(() => null);
                 return {key: String(idHash), entry};
@@ -2618,28 +2809,25 @@ export class FotosMediaLibrarySync {
                 nextByIdHash[key] = resolved;
                 this.applySourceEntryResolution(resolved);
             }
-            if (offset + 32 < entryIdHashes.length) {
-                await yieldToEventLoop();
+            if (offset + 64 < entryIdHashes.length) {
+                await maybeYield();
             }
         }
 
+        this.sourceEntriesCacheState = {deviceId, sourceIdHash, sourceHash, mediaBookHash, entriesByIdHash: nextByIdHash};
         if (mediaBookHash && sourceHash) {
-            setTimeout(() => {
-                writeSourceEntriesCache({
-                    v: 1,
-                    deviceId,
-                    sourceIdHash,
-                    sourceHash,
-                    mediaBookHash,
-                    entriesByIdHash: nextByIdHash,
-                });
-            }, 0);
+            this.scheduleSourceEntriesCacheWrite();
         }
     }
 
     private isDeviceGalleryLocator(locator: FotosMediaLocator, deviceId: string): boolean {
         return locator.scope === 'device-local' && locator.deviceId === deviceId
             && locator.kind === this.galleryLocator?.kind && locator.platform === this.galleryLocator?.platform;
+    }
+
+    getCachedLocalPhotoHashes(): ReadonlyMap<string, string> | undefined {
+        if (!this.deviceLocatorHydrated) return undefined;
+        return this.localPhotoHashesSnapshot ??= new Map(this.albumAssetHashes);
     }
 
     async getLocalPhotoHashes(): Promise<ReadonlyMap<string, string>> {
@@ -3567,7 +3755,22 @@ export class FotosMediaLibrarySync {
         if (locators.size !== book.locators.size) {
             const access = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']);
             if (access.granted && access.accessPrivileges === 'all') {
-                await this.deps.storeVersionedObject({...book, locators, updatedAt: Math.max(Date.now(), book.updatedAt)});
+                const stored = await this.deps.storeVersionedObject({...book, locators, updatedAt: Math.max(Date.now(), book.updatedAt)});
+                if (this.deviceLocatorCacheState) {
+                    const nextLocatorsByHash: Record<string, CachedDeviceLocatorResolution | null> = {};
+                    for (const ref of locators) {
+                        const key = String(ref);
+                        if (Object.prototype.hasOwnProperty.call(this.deviceLocatorCacheState.locatorsByHash, key)) {
+                            nextLocatorsByHash[key] = this.deviceLocatorCacheState.locatorsByHash[key];
+                        }
+                    }
+                    this.deviceLocatorCacheState = {
+                        deviceId,
+                        bookHash: stored.hash,
+                        locatorsByHash: nextLocatorsByHash,
+                    };
+                    this.scheduleDeviceLocatorCacheWrite();
+                }
             }
         }
     }
