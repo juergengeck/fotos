@@ -158,15 +158,28 @@ export function useFotosOwnedCollections(model: ModelType, enabled = true) {
 export function useFotosGalleryEntries(model: ModelType, enabled = true, refreshOnBlobArrival = true) {
     const [library, setLibrary] = useState(emptyFotosGallery);
     const [loading, setLoading] = useState(enabled);
+    const [loadingOwned, setLoadingOwned] = useState(enabled);
     const [error, setError] = useState<string>();
     const refresh = useRef<() => void>(() => {});
+    const observerCallbacks = useRef({
+        refreshOwned: () => {},
+        invalidateShared: () => {},
+        refreshAll: () => {},
+    });
     useEffect(() => {
         if (!enabled) {
             refresh.current = () => {};
+            observerCallbacks.current = {
+                refreshOwned: () => {},
+                invalidateShared: () => {},
+                refreshAll: () => {},
+            };
             setLoading(false);
+            setLoadingOwned(false);
             return;
         }
         setLoading(true);
+        setLoadingOwned(true);
         let disposed = false;
         let pendingMode: 'none' | 'owned' | 'full' = 'none';
         let running = false;
@@ -182,12 +195,21 @@ export function useFotosGalleryEntries(model: ModelType, enabled = true, refresh
                 if (mode === 'full') {
                     let fullDone = false;
                     if (progressive) {
-                        void readOwnedFotosMobileGallery(model).then(nextOwned => {
-                            if (!disposed && !fullDone) {
-                                setLibrary(current => reconcileFotosOwnedGallery(current, nextOwned, revision === shareRevision));
-                                setError(undefined);
+                        const applyOwned = (
+                            nextOwned: Omit<FotosGalleryLibrary, 'shared' | 'sharedScopes'>,
+                            isFinalOwned: boolean,
+                        ) => {
+                            if (disposed || fullDone) return;
+                            setLibrary(current => reconcileFotosOwnedGallery(current, nextOwned, revision === shareRevision));
+                            setError(undefined);
+                            if (isFinalOwned || nextOwned.owned.length > 0 || nextOwned.collections.length > 0) {
+                                setLoadingOwned(false);
                             }
-                        }).catch(() => {});
+                        };
+                        void readOwnedFotosMobileGallery(
+                            model,
+                            partial => applyOwned(partial, false),
+                        ).then(nextOwned => applyOwned(nextOwned, true)).catch(() => {});
                     }
                     const next = await readFotosMobileGallery(model);
                     fullDone = true;
@@ -209,7 +231,10 @@ export function useFotosGalleryEntries(model: ModelType, enabled = true, refresh
                 }
             } finally {
                 running = false;
-                if (!disposed) setLoading(false);
+                if (!disposed) {
+                    setLoadingOwned(false);
+                    setLoading(false);
+                }
                 if (pendingMode !== 'none' && !disposed) {
                     const nextMode = pendingMode;
                     pendingMode = 'none';
@@ -249,12 +274,11 @@ export function useFotosGalleryEntries(model: ModelType, enabled = true, refresh
             );
             scheduleRefresh('full');
         };
-        const stop = observeFotosMobileGallery(
-            () => scheduleRefresh('owned'),
+        observerCallbacks.current = {
+            refreshOwned: () => scheduleRefresh('owned'),
             invalidateShared,
-            () => scheduleRefresh('full'),
-            {refreshOnBlobArrival},
-        );
+            refreshAll: () => scheduleRefresh('full'),
+        };
         const trust = model.leuteModel.trust;
         const stopKeys = trust.onTrustedKeysChanged.listen(invalidateShared);
         const stopRights = trust.onPersonRightsChanged.listen(invalidateShared);
@@ -262,12 +286,25 @@ export function useFotosGalleryEntries(model: ModelType, enabled = true, refresh
         return () => {
             disposed = true;
             if (debounceTimer !== null) clearTimeout(debounceTimer);
-            stop();
+            observerCallbacks.current = {
+                refreshOwned: () => {},
+                invalidateShared: () => {},
+                refreshAll: () => {},
+            };
             stopKeys();
             stopRights();
         };
-    }, [model, enabled, refreshOnBlobArrival]);
-    return {library, loading, error, refresh: useCallback(() => refresh.current(), [])};
+    }, [model, enabled]);
+    useEffect(() => {
+        if (!enabled) return;
+        return observeFotosMobileGallery(
+            () => observerCallbacks.current.refreshOwned(),
+            () => observerCallbacks.current.invalidateShared(),
+            () => observerCallbacks.current.refreshAll(),
+            {refreshOnBlobArrival},
+        );
+    }, [enabled, refreshOnBlobArrival]);
+    return {library, loading, loadingOwned, error, refresh: useCallback(() => refresh.current(), [])};
 }
 
 function useGalleryPeople(library: FotosGalleryLibrary, enabled: boolean) {
@@ -303,7 +340,9 @@ export function useFotosMobileGallery(model: ModelType, searchPeople: boolean) {
     const [entriesReady, setEntriesReady] = useState(!supportsPhotos);
     // Grid images subscribe to exact arrivals. Face-name search still needs the
     // catalog notification to retry a face-detection BLOB that arrived late.
-    const {library, loading: loadingEntries, error: entryError, refresh} = useFotosGalleryEntries(model, entriesReady, searchPeople);
+    const {library, loading: loadingEntriesRaw, loadingOwned: loadingOwnedRaw, error: entryError, refresh} = useFotosGalleryEntries(model, entriesReady, searchPeople);
+    const loadingEntries = !entriesReady || loadingEntriesRaw;
+    const loadingOwned = !entriesReady || loadingOwnedRaw;
     const people = useGalleryPeople(library, searchPeople);
     const [assetPage, setAssetPage] = useState<FotosMobileGalleryAssetPage>();
     const galleryIndex = useMemo(() => new FotosMobileGalleryIndex(), [model]);
@@ -430,7 +469,7 @@ export function useFotosMobileGallery(model: ModelType, searchPeople: boolean) {
         setRevision(value => value + 1);
     }, [refresh]);
     return {
-        items: projection.items, projection, library, people, loadingEntries, loadingPhotos, entryError, localError, supportsPhotos, permission, canLoadMore,
+        items: projection.items, projection, library, people, loadingEntries, loadingOwned, loadingPhotos, entryError, localError, supportsPhotos, permission, canLoadMore,
         reload, requestPermission, loadMore: useCallback(() => nextPage.current(), []),
     };
 }

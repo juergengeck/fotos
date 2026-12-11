@@ -1,11 +1,17 @@
 import {
+    buildFotosShareManifestId,
     getOwnedFotosManifestId,
     projectFotosEntryReferences,
     type FotosCollection,
     type FotosEntry,
+    type FotosShareCertificate,
+    type FotosShareCertificateChain,
+    type FotosShareManifest,
 } from '@refinio/fotos.core';
 import {
+    listCertificateChainsFromShareIndexes,
     projectReceivedFotosShares,
+    type ReceivedFotosShareProjectionDeps,
     type ReceivedFotosShareScope,
 } from '@refinio/fotos.core/received-shares';
 import {onChumImportBatch} from '@refinio/one.core/lib/chum-sync.js';
@@ -16,9 +22,9 @@ import type {Signature} from '@refinio/one.models/lib/recipes/SignatureRecipes.j
 import type Model from '../Model';
 import type {FotosPhotoKitAsset} from './FotosPhotoKit';
 import {
+    createEventLoopYielder,
     readOwnedGalleryCache,
     writeOwnedGalleryCache,
-    yieldToEventLoop,
     type OwnedGalleryCacheSnapshot,
 } from './FotosStartupCache';
 
@@ -65,6 +71,10 @@ export function reconcileFotosOwnedGallery(
 interface ModelObjectCaches {
     entries: Map<string, FotosEntry>;
     collections: Map<string, FotosCollection>;
+    shareChains: Map<string, FotosShareCertificateChain>;
+    shareCertificates: Map<string, FotosShareCertificate>;
+    shareSignatures: Map<string, unknown>;
+    certificateIdHashes: Map<string, string>;
     diskHydratedOwners: Set<string>;
     lastOwner?: string;
     lastManifestHash?: string;
@@ -73,10 +83,27 @@ interface ModelObjectCaches {
     restoredSnapshot?: OwnedGalleryCacheSnapshot;
 }
 
+type OwnedGalleryProjection = {owned: FotosEntry[]; collections: FotosCollection[]};
+type OwnedGalleryWithLocators = Omit<FotosGalleryLibrary, 'shared' | 'sharedScopes'>;
+
+interface InFlightOwnedManifestRead {
+    promise: Promise<OwnedGalleryProjection>;
+    listeners: Set<(partial: OwnedGalleryProjection) => void>;
+}
+
+interface InFlightOwnedGalleryRead {
+    promise: Promise<OwnedGalleryWithLocators>;
+    listeners: Set<(partial: OwnedGalleryWithLocators) => void>;
+}
+
 const galleryReads = new WeakMap<Model, Promise<FotosGalleryLibrary>>();
-const ownedGalleryReads = new WeakMap<Model, Promise<Omit<FotosGalleryLibrary, 'shared' | 'sharedScopes'>>>();
+const ownedManifestReads = new WeakMap<Model, InFlightOwnedManifestRead>();
+const ownedGalleryReads = new WeakMap<Model, InFlightOwnedGalleryRead>();
 const modelObjectCaches = new WeakMap<Model, ModelObjectCaches>();
-const MAX_IMMUTABLE_CACHE_SIZE = 12000;
+const MAX_IMMUTABLE_CACHE_SIZE = 50_000;
+const READ_REFS_BATCH_SIZE = 64;
+const COLD_ALBUM_PRELOAD_ENTRY_THRESHOLD = 64;
+const COLD_ALBUM_PRELOAD_LIMIT = 240;
 
 function getModelCaches(model: Model): ModelObjectCaches {
     let caches = modelObjectCaches.get(model);
@@ -84,6 +111,10 @@ function getModelCaches(model: Model): ModelObjectCaches {
         caches = {
             entries: new Map(),
             collections: new Map(),
+            shareChains: new Map(),
+            shareCertificates: new Map(),
+            shareSignatures: new Map(),
+            certificateIdHashes: new Map(),
             diskHydratedOwners: new Set(),
         };
         modelObjectCaches.set(model, caches);
@@ -167,6 +198,17 @@ async function readCachedCollection(cache: Map<string, FotosCollection>, hash: a
     return {value: collection, fromCache: false};
 }
 
+async function readCachedImmutable<T>(cache: Map<string, T>, hash: any, expectedType?: string): Promise<T> {
+    const key = String(hash);
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
+    const value = expectedType
+        ? await getObjectWithType(hash, expectedType as any)
+        : await getObjectWithType(hash);
+    setBoundedCache(cache, key, value as T);
+    return value as T;
+}
+
 function isMissing(error: unknown): boolean {
     return error instanceof Error && error.name === 'FileNotFoundError';
 }
@@ -174,13 +216,62 @@ function isMissing(error: unknown): boolean {
 async function readRefs<Hash, Object>(
     hashes: ReadonlySet<Hash> | undefined,
     read: (hash: Hash) => Promise<{value: Object; fromCache: boolean}>,
+    peek?: (hash: Hash) => Object | undefined,
 ): Promise<{objects: Object[]; diskReads: number; complete: boolean}> {
     const refs = [...hashes ?? []];
     const objects: Object[] = [];
+    const uncached: Array<{index: number; hash: Hash}> = [];
+    if (peek) {
+        for (let index = 0; index < refs.length; index++) {
+            const cached = peek(refs[index]);
+            if (cached !== undefined) {
+                objects.push(cached);
+            } else {
+                objects.push(undefined as unknown as Object);
+                uncached.push({index, hash: refs[index]});
+            }
+        }
+        if (uncached.length === 0) {
+            return {objects, diskReads: 0, complete: true};
+        }
+        const maybeYield = createEventLoopYielder();
+        let diskReads = 0;
+        let missingCount = 0;
+        for (let offset = 0; offset < uncached.length; offset += READ_REFS_BATCH_SIZE) {
+            const slice = uncached.slice(offset, offset + READ_REFS_BATCH_SIZE);
+            const batch = await Promise.all(slice.map(async item => {
+                try {
+                    const res = await read(item.hash);
+                    if (!res.fromCache) diskReads++;
+                    return {index: item.index, value: res.value as Object | undefined};
+                } catch (error) {
+                    if (isMissing(error)) {
+                        diskReads++;
+                        return {index: item.index, value: undefined};
+                    }
+                    throw error;
+                }
+            }));
+            for (const result of batch) {
+                if (result.value !== undefined) objects[result.index] = result.value;
+                else missingCount++;
+            }
+            if (offset + READ_REFS_BATCH_SIZE < uncached.length) {
+                await maybeYield();
+            }
+        }
+        if (missingCount === 0) {
+            return {objects, diskReads, complete: true};
+        }
+        const compacted = objects.filter((object): object is Object => object !== undefined);
+        return {objects: compacted, diskReads, complete: compacted.length === refs.length};
+    }
+
+    const maybeYield = createEventLoopYielder();
     let diskReads = 0;
-    for (let offset = 0; offset < refs.length; offset += 16) {
+    for (let offset = 0; offset < refs.length; offset += READ_REFS_BATCH_SIZE) {
         let batchDiskReads = 0;
-        const batch = await Promise.all(refs.slice(offset, offset + 16).map(async hash => {
+        const batch = await Promise.all(refs.slice(offset, offset + READ_REFS_BATCH_SIZE).map(async hash => {
             try {
                 const res = await read(hash);
                 if (!res.fromCache) batchDiskReads++;
@@ -195,16 +286,90 @@ async function readRefs<Hash, Object>(
         }));
         diskReads += batchDiskReads;
         for (const object of batch) if (object !== undefined) objects.push(object);
-        // Yield a macrotask after uncached JSI file reads so native PhotoKit callbacks,
-        // React renders, and touch events never starve during cold hydration.
-        if (batchDiskReads > 0 && offset + 16 < refs.length) {
-            await yieldToEventLoop();
+        if (batchDiskReads > 0 && offset + READ_REFS_BATCH_SIZE < refs.length) {
+            await maybeYield();
         }
     }
     return {objects, diskReads, complete: objects.length === refs.length};
 }
 
-async function readOwnedGallery(owner: string, caches: ModelObjectCaches) {
+function countUncachedUpTo(hashes: ReadonlySet<unknown>, cache: ReadonlyMap<string, unknown>, limit: number): number {
+    let missing = 0;
+    for (const hash of hashes) {
+        if (!cache.has(String(hash))) {
+            missing++;
+            if (missing >= limit) return missing;
+        }
+    }
+    return missing;
+}
+
+async function preloadAlbumEntriesForColdRead(
+    collections: readonly FotosCollection[],
+    ownedEntryHashes: ReadonlySet<any>,
+    caches: ModelObjectCaches,
+): Promise<FotosEntry[]> {
+    const cachedByContentHash = new Map<string, FotosEntry>();
+    for (const entry of caches.entries.values()) {
+        if (!cachedByContentHash.has(entry.contentHash)) {
+            cachedByContentHash.set(entry.contentHash, entry);
+        }
+    }
+    const targetHashes: string[] = [];
+    const seen = new Set<string>();
+    for (const collection of collections) {
+        for (const contentHash of collection.photoHashes) {
+            if (seen.has(contentHash)) continue;
+            seen.add(contentHash);
+            targetHashes.push(contentHash);
+            if (targetHashes.length >= COLD_ALBUM_PRELOAD_LIMIT) break;
+        }
+        if (targetHashes.length >= COLD_ALBUM_PRELOAD_LIMIT) break;
+    }
+
+    const entries: FotosEntry[] = [];
+    const missingHashes: string[] = [];
+    for (const contentHash of targetHashes) {
+        const cached = cachedByContentHash.get(contentHash);
+        if (cached) entries.push(cached);
+        else missingHashes.push(contentHash);
+    }
+
+    const maybeYield = createEventLoopYielder();
+    for (let offset = 0; offset < missingHashes.length; offset += 32) {
+        const slice = missingHashes.slice(offset, offset + 32);
+        const batch = await Promise.all(slice.map(async contentHash => {
+            try {
+                const entryIdHash = await calculateIdHashOfObj({$type$: 'FotosEntry', contentHash});
+                const stored = await getObjectByIdHash(entryIdHash as any);
+                if (
+                    stored?.obj?.$type$ === 'FotosEntry'
+                    && stored.hash
+                    && ownedEntryHashes.has(stored.hash)
+                ) {
+                    setBoundedCache(caches.entries, String(stored.hash), stored.obj);
+                    return stored.obj as FotosEntry;
+                }
+            } catch {
+                // Full manifest scan will resolve any entries not reachable by latest ID head.
+            }
+            return undefined;
+        }));
+        for (const entry of batch) {
+            if (entry) entries.push(entry);
+        }
+        if (offset + 32 < missingHashes.length) {
+            await maybeYield();
+        }
+    }
+    return entries;
+}
+
+async function readOwnedGallery(
+    owner: string,
+    caches: ModelObjectCaches,
+    partialSink?: {emit: (partial: OwnedGalleryProjection) => void; hasListeners: () => boolean},
+): Promise<OwnedGalleryProjection> {
     const id = getOwnedFotosManifestId(owner);
     const hash = await calculateIdHashOfObj({$type$: 'FotosManifest', id, entries: new Set()});
     try {
@@ -227,13 +392,63 @@ async function readOwnedGallery(owner: string, caches: ModelObjectCaches) {
             return caches.lastProjected;
         }
 
-        const [ownedResult, collectionsResult] = await Promise.all([
-            readRefs(obj.entries, async entryHash => {
-                const res = await readCachedEntry(caches.entries, entryHash);
-                return {value: {hash: res.hash, entry: res.entry}, fromCache: res.fromCache};
-            }),
-            readRefs(obj.collections, collectionHash => readCachedCollection(caches.collections, collectionHash)),
+        // Publish the warm owned projection immediately (stale-while-revalidate)
+        // when the manifest only advanced by a delta since the last cached snapshot.
+        const wantPartial = Boolean(partialSink?.hasListeners());
+        const hasWarmStale = Boolean(
+            wantPartial
+            && caches.lastOwner === owner
+            && caches.lastProjected
+            && (caches.lastProjected.owned.length > 0 || caches.lastProjected.collections.length > 0),
+        );
+        if (hasWarmStale) {
+            partialSink!.emit(caches.lastProjected!);
+        }
+
+        let collectionsResult: {objects: FotosCollection[]; diskReads: number; complete: boolean} | undefined;
+        const readCollections = () => readRefs(
+            obj.collections,
+            collectionHash => readCachedCollection(caches.collections, collectionHash),
+            collectionHash => caches.collections.get(String(collectionHash)),
+        );
+
+        // On a cold read of a large library, resolve collections and their album photos
+        // first so the Albums filter renders immediately instead of waiting on every photo.
+        if (
+            wantPartial
+            && !hasWarmStale
+            && (obj.collections?.size ?? 0) > 0
+            && obj.entries.size > COLD_ALBUM_PRELOAD_ENTRY_THRESHOLD
+            && countUncachedUpTo(obj.entries, caches.entries, COLD_ALBUM_PRELOAD_ENTRY_THRESHOLD + 1) > COLD_ALBUM_PRELOAD_ENTRY_THRESHOLD
+        ) {
+            collectionsResult = await readCollections();
+            if (collectionsResult.objects.length > 0) {
+                const preloadedAlbumEntries = await preloadAlbumEntriesForColdRead(
+                    collectionsResult.objects,
+                    obj.entries,
+                    caches,
+                );
+                if (preloadedAlbumEntries.length > 0 && partialSink?.hasListeners()) {
+                    partialSink.emit({owned: preloadedAlbumEntries, collections: collectionsResult.objects});
+                }
+            }
+        }
+
+        const [ownedResult, resolvedCollections] = await Promise.all([
+            readRefs(
+                obj.entries,
+                async entryHash => {
+                    const res = await readCachedEntry(caches.entries, entryHash);
+                    return {value: {hash: res.hash, entry: res.entry}, fromCache: res.fromCache};
+                },
+                entryHash => {
+                    const cached = caches.entries.get(String(entryHash));
+                    return cached ? {hash: entryHash, entry: cached} : undefined;
+                },
+            ),
+            collectionsResult ? Promise.resolve(collectionsResult) : readCollections(),
         ]);
+        collectionsResult = resolvedCollections;
         const owned = ownedResult.objects;
         const collections = collectionsResult.objects;
         const byHash = new Map(owned.map(({hash, entry}) => [String(hash), entry]));
@@ -305,10 +520,33 @@ async function readSharedGallery(
     owner: string,
 ): Promise<{shared: FotosEntry[]; sharedScopes: ReceivedFotosShareScope[]}> {
     const trust = model.leuteModel.trust;
+    const caches = getModelCaches(model);
+    const deps: ReceivedFotosShareProjectionDeps = {
+        listLatestCertificateChains: subject => listCertificateChainsFromShareIndexes(subject),
+        getEntry: async hash => (await readCachedEntry(caches.entries, hash)).entry,
+        getCertificateChain: hash => readCachedImmutable(caches.shareChains, hash) as Promise<FotosShareCertificateChain>,
+        getCertificate: hash => readCachedImmutable(caches.shareCertificates, hash) as Promise<FotosShareCertificate>,
+        getManifest: async (issuer, scope) => {
+            const id = buildFotosShareManifestId(issuer, scope);
+            const idHash = await calculateIdHashOfObj({$type$: 'FotosShareManifest', id});
+            return (await getObjectByIdHash(idHash as any)).obj as FotosShareManifest;
+        },
+        certificateIdHash: async certificate => {
+            const cached = caches.certificateIdHashes.get(certificate.id);
+            if (cached) return cached;
+            const idHash = String(await calculateIdHashOfObj({
+                $type$: 'FotosShareCertificate',
+                id: certificate.id,
+            }));
+            setBoundedCache(caches.certificateIdHashes, certificate.id, idHash);
+            return idHash;
+        },
+        getCertificateSignature: hash => readCachedImmutable(caches.shareSignatures, hash),
+    };
     // TrustedKeysManager hydrates per-person lazily during verifySignatureWithTrustedKeys
     // and maintains live arrival listeners; do not wipe and rebuild all contact caches here.
     const scopes = await projectReceivedFotosShares(owner, signature =>
-        trust.verifySignatureWithTrustedKeys(signature as Signature));
+        trust.verifySignatureWithTrustedKeys(signature as Signature), deps);
     const activeScopes = scopes.filter(scope => scope.status === 'active' && scope.verified);
     return {
         shared: activeScopes.flatMap(scope => scope.entries),
@@ -430,21 +668,86 @@ async function loadOwnedCollectionsFast(model: Model): Promise<FotosOwnedCollect
     };
 }
 
-export function readOwnedFotosMobileGallery(model: Model): Promise<Omit<FotosGalleryLibrary, 'shared' | 'sharedScopes'>> {
-    const pending = ownedGalleryReads.get(model);
-    if (pending) return pending;
-    const read = loadOwnedGallery(model).finally(() => ownedGalleryReads.delete(model));
-    ownedGalleryReads.set(model, read);
-    return read;
+function readOwnedManifestCoalesced(
+    model: Model,
+    owner: string,
+    onPartial?: (partial: OwnedGalleryProjection) => void,
+): Promise<OwnedGalleryProjection> {
+    const pending = ownedManifestReads.get(model);
+    if (pending) {
+        if (onPartial) pending.listeners.add(onPartial);
+        return pending.promise;
+    }
+    const listeners = new Set<(partial: OwnedGalleryProjection) => void>();
+    if (onPartial) listeners.add(onPartial);
+    const emitPartial = (partial: OwnedGalleryProjection) => {
+        for (const listener of listeners) listener(partial);
+    };
+    const promise = readOwnedGallery(
+        owner,
+        getModelCaches(model),
+        {
+            emit: emitPartial,
+            hasListeners: () => listeners.size > 0,
+        },
+    ).finally(() => ownedManifestReads.delete(model));
+    ownedManifestReads.set(model, {promise, listeners});
+    return promise;
 }
 
-async function loadOwnedGallery(model: Model): Promise<Omit<FotosGalleryLibrary, 'shared' | 'sharedScopes'>> {
+export function readOwnedFotosMobileGallery(
+    model: Model,
+    onPartial?: (partial: OwnedGalleryWithLocators) => void,
+): Promise<OwnedGalleryWithLocators> {
+    const pending = ownedGalleryReads.get(model);
+    if (pending) {
+        if (onPartial) pending.listeners.add(onPartial);
+        return pending.promise;
+    }
+    const listeners = new Set<(partial: OwnedGalleryWithLocators) => void>();
+    if (onPartial) listeners.add(onPartial);
+    const emitPartial = (partial: OwnedGalleryWithLocators) => {
+        for (const listener of listeners) listener(partial);
+    };
+    const promise = loadOwnedGallery(
+        model,
+        partial => {
+            if (listeners.size > 0) emitPartial(partial);
+        },
+    ).finally(() => ownedGalleryReads.delete(model));
+    ownedGalleryReads.set(model, {promise, listeners});
+    return promise;
+}
+
+async function loadOwnedGallery(
+    model: Model,
+    onPartial?: (partial: OwnedGalleryWithLocators) => void,
+): Promise<OwnedGalleryWithLocators> {
     const owner = model.ownerId;
     if (!owner) return {owned: [], collections: [], localHashes: new Map()};
-    const [owned, localHashes] = await Promise.all([
-        readOwnedGallery(owner, getModelCaches(model)),
-        model.fotosMediaLibrarySync?.getLocalPhotoHashes() ?? new Map<string, string>(),
-    ]);
+    const sync = model.fotosMediaLibrarySync;
+    let resolvedLocalHashes: ReadonlyMap<string, string> | undefined =
+        typeof sync?.getCachedLocalPhotoHashes === 'function' ? sync.getCachedLocalPhotoHashes() : undefined;
+    const localHashesPromise = (sync?.getLocalPhotoHashes()
+        ?? Promise.resolve(new Map<string, string>())).then(hashes => {
+        resolvedLocalHashes = hashes;
+        return hashes;
+    });
+    const emitPartial = onPartial
+        ? (partial: OwnedGalleryProjection) => {
+            if (model.ownerId !== owner) return;
+            onPartial({...partial, localHashes: resolvedLocalHashes ?? new Map()});
+        }
+        : undefined;
+    const ownedPromise = readOwnedManifestCoalesced(model, owner, emitPartial);
+    if (emitPartial && !resolvedLocalHashes) {
+        void ownedPromise.then(owned => {
+            if (!resolvedLocalHashes && model.ownerId === owner) {
+                onPartial!({...owned, localHashes: new Map()});
+            }
+        }).catch(() => {});
+    }
+    const [owned, localHashes] = await Promise.all([ownedPromise, localHashesPromise]);
     if (model.ownerId !== owner) return {owned: [], collections: [], localHashes: new Map()};
     return {...owned, localHashes};
 }
@@ -460,13 +763,12 @@ export function readFotosMobileGallery(model: Model): Promise<FotosGalleryLibrar
 async function loadGallery(model: Model): Promise<FotosGalleryLibrary> {
     const owner = model.ownerId;
     if (!owner) return emptyFotosGallery;
-    const [owned, sharedResult, localHashes] = await Promise.all([
-        readOwnedGallery(owner, getModelCaches(model)),
+    const [owned, sharedResult] = await Promise.all([
+        readOwnedFotosMobileGallery(model),
         readSharedGallery(model, owner),
-        model.fotosMediaLibrarySync?.getLocalPhotoHashes() ?? new Map<string, string>(),
     ]);
     if (model.ownerId !== owner) return emptyFotosGallery;
-    return {...owned, shared: sharedResult.shared, sharedScopes: sharedResult.sharedScopes, localHashes};
+    return {...owned, shared: sharedResult.shared, sharedScopes: sharedResult.sharedScopes};
 }
 
 const shareAuthorizationTypes = new Set([
@@ -544,7 +846,10 @@ export function mergeFotosMobileGallery(assets: readonly FotosPhotoKitAsset[], l
 }
 
 export function compareFotosGalleryItems(a: FotosGalleryItem, b: FotosGalleryItem): number {
-    return (b.date ?? '').localeCompare(a.date ?? '') || a.id.localeCompare(b.id);
+    const aDate = a.date ?? '';
+    const bDate = b.date ?? '';
+    if (aDate !== bDate) return aDate < bDate ? 1 : -1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 export function resolveFotosGalleryAssetId(item: {asset?: {id: string}; localAssetId?: string}): string | undefined {

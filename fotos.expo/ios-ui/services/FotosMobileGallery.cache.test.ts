@@ -5,21 +5,35 @@ import type {OwnedGalleryCacheSnapshot} from './FotosStartupCache';
 
 const storage = vi.hoisted(() => ({
     readManifest: vi.fn(), readObject: vi.fn(), readCache: vi.fn(), writeCache: vi.fn(),
-    remote: vi.fn(), local: vi.fn(),
+    remote: vi.fn(), local: vi.fn(), projectReceivedShares: vi.fn(),
 }));
 vi.mock('@refinio/one.core/lib/storage-unversioned-objects.js', () => ({getObjectWithType: storage.readObject}));
 vi.mock('@refinio/one.core/lib/storage-versioned-objects.js', () => ({
     getObjectByIdHash: storage.readManifest, onVersionedObj: {addListener: storage.local},
 }));
 vi.mock('@refinio/one.core/lib/chum-sync.js', () => ({onChumImportBatch: {addListener: storage.remote}}));
-vi.mock('@refinio/one.core/lib/util/object.js', () => ({calculateIdHashOfObj: async () => 'manifest-id'}));
+vi.mock('@refinio/one.core/lib/util/object.js', () => ({
+    calculateIdHashOfObj: async (obj: {$type$?: string; contentHash?: string}) =>
+        obj.$type$ === 'FotosEntry' && obj.contentHash ? `entry-id:${obj.contentHash}` : 'manifest-id',
+}));
+vi.mock('@refinio/fotos.core/received-shares', () => ({
+    listCertificateChainsFromShareIndexes: vi.fn(async () => []),
+    projectReceivedFotosShares: storage.projectReceivedShares,
+}));
 vi.mock('./FotosStartupCache', async importOriginal => ({
     ...await importOriginal<typeof import('./FotosStartupCache')>(),
     readOwnedGalleryCache: storage.readCache, writeOwnedGalleryCache: storage.writeCache,
 }));
 
 import {getOwnedFotosManifestId} from '@refinio/fotos.core';
-import {FotosMobileGalleryIndex, observeFotosMobileGallery, readOwnedFotosCollectionsFast, readOwnedFotosMobileGallery, reconcileFotosOwnedGallery} from './FotosMobileGallery';
+import {
+    FotosMobileGalleryIndex,
+    observeFotosMobileGallery,
+    readFotosMobileGallery,
+    readOwnedFotosCollectionsFast,
+    readOwnedFotosMobileGallery,
+    reconcileFotosOwnedGallery,
+} from './FotosMobileGallery';
 import {FotosMobileGalleryRowsIndex} from './FotosMobileGalleryRows';
 
 const owner = 'a'.repeat(64);
@@ -50,6 +64,7 @@ beforeEach(() => {
     vi.useFakeTimers();
     vi.resetAllMocks();
     storage.readCache.mockReturnValue(null);
+    storage.projectReceivedShares.mockResolvedValue([]);
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -200,5 +215,139 @@ describe('owned gallery exact-manifest cache completeness', () => {
         arrival({batch: {imported: [{kind: 'blob', type: 'BLOB'}, {kind: 'versioned', type: 'FotosShareCertificateChain'}]}});
         expect(invalidate).toHaveBeenCalledOnce();
         expect(refresh).toHaveBeenCalledTimes(4);
+    });
+
+    it('coalesces concurrent owned and full gallery reads without double-reading entries', async () => {
+        manifest(['ready', 'second'], ['album']);
+        serve(new Map<string, FotosEntry | FotosCollection>([
+            ['ready', entry],
+            ['second', secondEntry],
+            ['album', collection],
+        ]));
+        const current = {
+            ownerId: owner,
+            leuteModel: {trust: {verifySignatureWithTrustedKeys: vi.fn(async () => true)}},
+        } as unknown as Model;
+
+        const [owned, full] = await Promise.all([
+            readOwnedFotosMobileGallery(current),
+            readFotosMobileGallery(current),
+        ]);
+
+        expect(owned.owned).toHaveLength(2);
+        expect(full.owned).toBe(owned.owned);
+        expect(full.collections).toBe(owned.collections);
+        expect(storage.readObject).toHaveBeenCalledTimes(3);
+    });
+
+    it('preloads album entries progressively on cold large libraries without double-reading them', async () => {
+        const entryRefs = Array.from({length: 80}, (_, index) => `entry-ref-${index}`);
+        const albumEntry: FotosEntry = {...entry, contentHash: 'album-photo-0'};
+        const objects = new Map<string, FotosEntry | FotosCollection>();
+        for (let index = 0; index < entryRefs.length; index++) {
+            const ref = entryRefs[index];
+            objects.set(ref, index === 0 ? albumEntry : {...entry, contentHash: `photo-${index}`});
+        }
+        const album: FotosCollection = {
+            $type$: 'FotosCollection',
+            id: 'vacation',
+            name: 'Vacation',
+            photoHashes: new Set([albumEntry.contentHash]),
+        };
+        objects.set('album-ref', album);
+
+        storage.readManifest.mockImplementation(async (idHash: string) => {
+            if (idHash === 'manifest-id') {
+                return {
+                    hash: 'cold-large-manifest',
+                    obj: {
+                        $type$: 'FotosManifest',
+                        id: getOwnedFotosManifestId(owner),
+                        entries: new Set(entryRefs),
+                        collections: new Set(['album-ref']),
+                    },
+                };
+            }
+            if (idHash === `entry-id:${albumEntry.contentHash}`) {
+                return {hash: 'entry-ref-0', obj: albumEntry};
+            }
+            throw Object.assign(new Error(`Missing ${idHash}`), {name: 'FileNotFoundError'});
+        });
+        serve(objects);
+
+        const partials: Array<{ownedCount: number; collectionCount: number}> = [];
+        const result = await readOwnedFotosMobileGallery(model(), partial => {
+            partials.push({ownedCount: partial.owned.length, collectionCount: partial.collections.length});
+        });
+
+        expect(partials.length).toBeGreaterThanOrEqual(1);
+        expect(partials[0]).toEqual({ownedCount: 1, collectionCount: 1});
+        expect(result.owned).toHaveLength(80);
+        expect(result.collections).toEqual([album]);
+        // entry-ref-0 was cached by the album pre-pass so getObjectWithType never reads it again.
+        const entryReads = storage.readObject.mock.calls.filter(([hash]) => hash === 'entry-ref-0');
+        expect(entryReads).toHaveLength(0);
+    });
+
+    it('emits owned albums before slow device locator hydration resolves', async () => {
+        manifest(['ready'], ['album']);
+        serve(new Map<string, FotosEntry | FotosCollection>([['ready', entry], ['album', collection]]));
+        let resolveLocators!: (value: ReadonlyMap<string, string>) => void;
+        const locatorsPromise = new Promise<ReadonlyMap<string, string>>(resolve => {
+            resolveLocators = resolve;
+        });
+        const current = {
+            ownerId: owner,
+            fotosMediaLibrarySync: {
+                getCachedLocalPhotoHashes: () => undefined,
+                getLocalPhotoHashes: () => locatorsPromise,
+            },
+        } as unknown as Model;
+
+        const partials: Array<{owned: FotosEntry[]; collections: FotosCollection[]; localHashes: ReadonlyMap<string, string>}> = [];
+        const pending = readOwnedFotosMobileGallery(current, partial => partials.push(partial));
+
+        await vi.waitFor(() => expect(partials).toHaveLength(1));
+        expect(partials[0].owned).toEqual([entry]);
+        expect(partials[0].collections).toEqual([collection]);
+        expect(partials[0].localHashes.size).toBe(0);
+
+        const resolvedMap = new Map([['asset-1', entry.contentHash]]);
+        resolveLocators(resolvedMap);
+        const complete = await pending;
+        expect(complete.localHashes).toBe(resolvedMap);
+    });
+
+    it('reuses cached FotosEntry objects across repeated shared gallery reads', async () => {
+        manifest(['ready']);
+        serve(new Map<string, FotosEntry | FotosCollection>([['ready', entry], ['shared-ref', secondEntry]]));
+        storage.projectReceivedShares.mockImplementation(async (_subject, _verify, deps) => {
+            const sharedEntry = await deps.getEntry('shared-ref');
+            return [{
+                certificateIdHash: 'cert-id',
+                certificateHash: 'cert-hash',
+                issuer: 'f'.repeat(64),
+                scope: {kind: 'collection', id: 'shared-album'},
+                status: 'active',
+                verified: true,
+                photoCount: 1,
+                entries: [sharedEntry],
+                observedAt: 1,
+                issuedAt: null,
+                revokedAt: null,
+                revocationReason: null,
+            }];
+        });
+        const current = {
+            ownerId: owner,
+            leuteModel: {trust: {verifySignatureWithTrustedKeys: vi.fn(async () => true)}},
+        } as unknown as Model;
+
+        const first = await readFotosMobileGallery(current);
+        const second = await readFotosMobileGallery(current);
+        expect(first.shared).toEqual([secondEntry]);
+        expect(second.shared).toEqual([secondEntry]);
+        const sharedReads = storage.readObject.mock.calls.filter(([hash]) => hash === 'shared-ref');
+        expect(sharedReads).toHaveLength(1);
     });
 });

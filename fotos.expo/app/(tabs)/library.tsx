@@ -298,9 +298,10 @@ export default function LibraryScreen() {
     );
     const error = gallery.localError ?? gallery.entryError;
     const indexingEmpty = !isSharedDrilldown && librarySync.running && (filter === 'Albums' || filter === 'People' || gallery.items.length === 0);
+    const waitingForLocalPhotos = (filter === 'All' || filter === 'Local') && gallery.loadingPhotos;
     const loading = isSharedDrilldown
         ? (gallery.loadingEntries || (searchPeople && !gallery.people))
-        : (gallery.loadingEntries || gallery.loadingPhotos || indexingEmpty || (searchPeople && !gallery.people));
+        : (gallery.loadingOwned || waitingForLocalPhotos || indexingEmpty || (searchPeople && !gallery.people));
     const syncIssue = librarySync.lastError ?? inbox.lastError;
     const syncLabel = librarySync.running
         ? (librarySync.discoveredCount > 0 ? `${librarySync.processedCount}/${librarySync.discoveredCount}` : 'Syncing…')

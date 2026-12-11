@@ -18,6 +18,31 @@ const shortDayMonth = new Intl.DateTimeFormat(undefined, {day: 'numeric', month:
 const shortMonthYear = new Intl.DateTimeFormat(undefined, {month: 'short', year: '2-digit'});
 const COLUMNS = 3;
 
+let cachedDayLabelsYear = -1;
+const dayLabelCache = new Map<number, {day: string; shortLabel: string}>();
+
+function formatCalendarDay(timestamp: number, currentYear: number): {day: string; shortLabel: string} {
+    if (cachedDayLabelsYear !== currentYear) {
+        dayLabelCache.clear();
+        cachedDayLabelsYear = currentYear;
+    }
+    const date = new Date(timestamp);
+    const year = date.getFullYear();
+    const key = year * 10000 + date.getMonth() * 100 + date.getDate();
+    const cached = dayLabelCache.get(key);
+    if (cached) return cached;
+    const formatted = {
+        day: dateLabel.format(timestamp),
+        shortLabel: (year === currentYear ? shortDayMonth : shortMonthYear).format(timestamp),
+    };
+    if (dayLabelCache.size >= 4000) {
+        const oldest = dayLabelCache.keys().next().value;
+        if (oldest !== undefined) dayLabelCache.delete(oldest);
+    }
+    dayLabelCache.set(key, formatted);
+    return formatted;
+}
+
 interface DayGroup {
     header: Extract<FotosMobileGalleryRow, {kind: 'day'}>;
     photos: FotosGalleryItem[];
@@ -61,12 +86,11 @@ export class FotosMobileGalleryRowsIndex {
             if (!matches(item, options, query)) continue;
             const timestamp = item.date ? Date.parse(item.date) : NaN;
             const dated = Number.isFinite(timestamp);
-            const day = dated ? dateLabel.format(timestamp) : 'Undated';
+            const formatted = dated ? formatCalendarDay(timestamp, currentYear) : undefined;
+            const day = formatted ? formatted.day : 'Undated';
             let group = this.groups.get(day);
             if (!group) {
-                const shortLabel = dated
-                    ? (new Date(timestamp).getFullYear() === currentYear ? shortDayMonth : shortMonthYear).format(timestamp)
-                    : 'Undated';
+                const shortLabel = formatted ? formatted.shortLabel : 'Undated';
                 group = {header: {kind: 'day', id: `day:${dated ? day : undefined}`, label: day, shortLabel}, photos: [], rows: []};
                 this.groups.set(day, group);
             }
