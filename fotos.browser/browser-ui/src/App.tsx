@@ -3802,7 +3802,10 @@ export function App({ fotosModel: initialModel }: AppProps) {
 
         return (
             <>
-                <div className={`flex h-screen flex-col ${showFullscreenGallery ? 'fixed inset-0 z-40 bg-media-stage' : 'bg-canvas text-ink'}`}>
+                <div
+                    className={`flex h-screen flex-col ${showFullscreenGallery ? 'fixed inset-0 z-40 bg-media-stage' : 'bg-canvas text-ink'}`}
+                    style={showFullscreenGallery ? undefined : {paddingTop: 'env(safe-area-inset-top, 0px)'}}
+                >
                     {/* Portrait mobile: sheet over the grid. Landscape mobile and
                         desktop place the current task panel beside the main pane. */}
                     <div className={`flex min-h-0 flex-1 ${mobile ? 'flex-col landscape:flex-row' : ''}`}>

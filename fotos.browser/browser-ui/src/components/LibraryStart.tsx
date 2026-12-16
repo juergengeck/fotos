@@ -32,7 +32,10 @@ export function LibraryStart({
 }: LibraryStartProps) {
     const showSkinSwitcher = Boolean(onSkinChange && onColorModeChange);
 
-    return <div className="flex min-h-dvh flex-col bg-canvas text-ink view-enter">
+    return <div
+        className="flex min-h-dvh flex-col bg-canvas text-ink view-enter"
+        style={{paddingTop: 'env(safe-area-inset-top, 0px)'}}
+    >
         <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line-subtle bg-panel/60 px-4 sm:px-7">
             <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                 <img src="/app/cam.svg" alt="" className="h-7 w-7 shrink-0" />

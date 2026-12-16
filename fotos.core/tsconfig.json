@@ -20,6 +20,9 @@
   "exclude": ["node_modules", "dist", "src/**/*.test.ts"],
   "references": [
   {
+    "path": "../../one/packages/matching.core/tsconfig.json"
+  },
+  {
     "path": "../../one/packages/meaning.core/tsconfig.json"
   },
   {

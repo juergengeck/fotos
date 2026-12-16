@@ -40,6 +40,21 @@ body {
     margin: 0;
 }
 
+/* Anchor an opaque fixed top-edge surface across the iOS safe area so iOS 26
+   WebKit's fixed-container edge sampler selects a solid status-bar surface
+   instead of feathering a soft progressive blur pocket over the app header.
+   z-index stays below fullscreen gallery (z-40) and lightbox (z-60). */
+.ios-safe-area-top-cap {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: env(safe-area-inset-top, 0px);
+    background-color: var(--surface-canvas);
+    pointer-events: none;
+    z-index: 30;
+}
+
 /* Product controls use a minimum 44px activation box. Icon glyphs and checkmarks
    may remain smaller inside that box. */
 button,

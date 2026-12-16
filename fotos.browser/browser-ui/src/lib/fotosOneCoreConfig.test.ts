@@ -23,6 +23,13 @@ describe('Fotos ONE.core runtime configuration', () => {
     expect(recipeNames).toContain('GlueInstanceAuthorization');
   });
 
+  it('registers RuntimeSupply and RuntimeDemand recipes for peer capability matching', () => {
+    const recipeNames = new Set(FotosOneCoreRecipes.map(recipe => recipe.name));
+
+    expect(recipeNames).toContain('RuntimeSupply');
+    expect(recipeNames).toContain('RuntimeDemand');
+  });
+
   it('keeps every property when reverse-map packages overlap', () => {
     const merged = mergeReverseMapDefinitions(
       new Map([['SharedType', new Set(['subject'])]]),

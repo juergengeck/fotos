@@ -32,6 +32,7 @@ import { PersonalTrustRecipes, PersonalTrustReverseMaps } from '@refinio/trust.m
 import { CubeCoreRecipes } from '@refinio/cube.core/recipes/index.js';
 import { CHAT_CORE_RECIPES } from '@refinio/chat.core/recipes/index.js';
 import { ConnectionPhoneBookRecipes } from '@refinio/connection.core/recipes';
+import { RuntimeSupplyDemandRecipes } from '@refinio/matching.core';
 import { SettingsRecipes } from '@refinio/settings.core';
 import { createFotosOneCoreConfig } from '@refinio/fotos.core/one-core-config';
 import { SourceCoreRecipes } from '@refinio/source.core/recipes';
@@ -56,6 +57,7 @@ const config = createFotosOneCoreConfig({
     ...CHAT_CORE_RECIPES,
     ...AssemblyCoreRecipes,
     ...ConnectionPhoneBookRecipes,
+    ...RuntimeSupplyDemandRecipes,
     ...SourceCoreRecipes,
     ...RefinioApiRecipes,
   ] as Recipe[],

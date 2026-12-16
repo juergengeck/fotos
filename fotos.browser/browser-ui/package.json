@@ -43,6 +43,7 @@
     "@refinio/gallery.ui": "workspace:*",
     "@refinio/recovery.core": "workspace:*",
     "@refinio/local.core": "workspace:*",
+    "@refinio/matching.core": "workspace:*",
     "@refinio/one.core": "workspace:*",
     "@refinio/one.models": "workspace:*",
     "@refinio/settings.core": "workspace:*",

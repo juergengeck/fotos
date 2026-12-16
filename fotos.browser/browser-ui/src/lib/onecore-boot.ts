@@ -17,6 +17,7 @@ import { assertNativeGlueEnrollmentCustody, glueEnrollmentInstanceKeyPairs, inst
 import type LeuteModel from '@refinio/one.models/lib/models/Leute/LeuteModel.js';
 import type ConnectionsModel from '@refinio/one.models/lib/models/ConnectionsModel.js';
 import type { ConnectionModule as ConnectionModuleType } from '@vger/vger.core/modules/ConnectionModule.js';
+import type { DeviceContextSupplyService } from '@vger/vger.core/services/device-context-supply.js';
 import type { SHA256IdHash } from '@refinio/one.core/lib/util/type-checks.js';
 import type { Person } from '@refinio/one.core/lib/recipes.js';
 import type { TrustPlan } from '@refinio/trust.core/plans/TrustPlan.js';
@@ -69,6 +70,10 @@ import {
   FotosReverseMapsForIdObjects,
   FotosSyncRules,
 } from './fotosOneCoreConfig.js';
+import {
+  createFaceRecognitionCapabilityMatcher,
+  type FaceRecognitionCapabilityMatcher,
+} from './faceRecognitionCapabilities.js';
 
 // ---------------------------------------------------------------------------
 // Credentials (device vault custody; public account metadata in Web Storage)
@@ -118,6 +123,8 @@ export interface FotosModel {
   };
   connectionsModel: ConnectionsModel | null;
   connectionModule: ConnectionModuleType | null;
+  deviceContextSupplyService: DeviceContextSupplyService | null;
+  faceRecognitionCapabilities: FaceRecognitionCapabilityMatcher | null;
   trustPlan: TrustPlan;
   settingsPlan: SettingsPlan;
   devicesPlan: DevicesPlan;
@@ -428,7 +435,18 @@ async function initModules(
   // Post-init: extract models
   const leuteModel = coreModule.leuteModel;
   const connectionsModel = connectionModule?.connectionsModel ?? null;
+  const deviceContextSupplyService = connectionModule?.deviceContextSupplyService ?? null;
   publicationIdentity = (await getConfiguredPublicationIdentity(settingsPlan, ownerId)).publicationIdentity;
+  const localInstanceId = getInstanceIdHash();
+  const capabilityPersonId = publicationIdentity ?? ownerId;
+  const faceRecognitionCapabilities =
+    deviceContextSupplyService && capabilityPersonId && localInstanceId
+      ? createFaceRecognitionCapabilityMatcher({
+          deviceSupplyService: deviceContextSupplyService,
+          demanderPersonId: String(capabilityPersonId),
+          localInstanceId: String(localInstanceId),
+        })
+      : null;
 
   const model: FotosModel = {
     initialized: true,
@@ -440,11 +458,27 @@ async function initModules(
     contactsPlan: chatModule.contactsPlan,
     connectionsModel,
     connectionModule,
+    deviceContextSupplyService,
+    faceRecognitionCapabilities,
     trustPlan: trustModule.trustPlan,
     settingsPlan,
     devicesPlan,
     glueModule,
   };
+
+  if (faceRecognitionCapabilities) {
+    let faceAnalyticsEnabled = false;
+    try {
+      const fotosSection = await settingsPlan.getSection({ moduleId: 'fotos' });
+      faceAnalyticsEnabled = fotosSection?.values?.faceAnalyticsEnabled === true;
+    } catch {
+      // Keep default false when settings section is not yet initialized.
+    }
+    void faceRecognitionCapabilities
+      .publishLocalPotentialSupply({ enabled: faceAnalyticsEnabled, loadable: true })
+      .catch((err: unknown) =>
+        console.warn('[fotos.one] local face-recognition capability publication failed:', err));
+  }
 
   if (syncEnabled && publicationIdentity && glueModule && connectionModuleWithFotos) {
     registry.supply('GlueOwnerId', String(publicationIdentity));

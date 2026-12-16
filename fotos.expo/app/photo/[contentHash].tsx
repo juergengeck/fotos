@@ -3,8 +3,10 @@ import {
     FlatList,
     Image,
     Modal,
+    Platform,
     Pressable,
     ScrollView,
+    Share,
     StyleSheet,
     Text,
     TextInput,
@@ -17,12 +19,13 @@ import {
 import {useLocalSearchParams, useRouter} from 'expo-router';
 import {File, Paths} from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
-import {ArrowLeft, Download, Info} from 'lucide-react-native';
+import {ArrowLeft, Download, Info, Share2} from 'lucide-react-native';
 import {MAX_FOTOS_TAG_LENGTH, traceFotosAcquisitions, type FotosEntry, type FotosFaceDetections} from '@refinio/fotos.core';
 import {readFotosOriginal} from '@refinio/fotos.core/filesystem';
 import {useModel} from '../../ios-ui';
 import {FotosGalleryImage} from '../../ios-ui/components/FotosGalleryImage';
 import {FotosCollectionShare} from '../../ios-ui/components/FotosCollectionShare';
+import {FotosLightboxShareMenu} from '../../ios-ui/components/FotosLightboxShareMenu';
 import {useFotosGalleryEntries} from '../../ios-ui/hooks/useFotosMobileGallery';
 import {getFotosPhotoKit, type FotosPhotoKitOriginal} from '../../ios-ui/services/FotosPhotoKit';
 import {getFotosFaceNames, readFotosMobileFaceDetections} from '../../ios-ui/services/FotosMobileFaces';
@@ -50,7 +53,7 @@ export default function PhotoLightbox() {
     const insets = useSafeAreaInsets();
     const {width: windowWidth} = useWindowDimensions();
     const pageWidth = Math.max(1, windowWidth);
-    const {library, loading, error: libraryError} = useFotosGalleryEntries(model);
+    const {library, loading, error: libraryError, refresh} = useFotosGalleryEntries(model);
 
     // Capture the queue snapshot on open so library refreshes keep the same swipe sequence.
     const queueSnapshotRef = useRef<readonly FotosLightboxItem[]>(getFotosLightboxQueue());
@@ -84,6 +87,7 @@ export default function PhotoLightbox() {
     const activeTitle = activeItem?.title ?? title;
 
     const [details, setDetails] = useState(false);
+    const [shareMenuOpen, setShareMenuOpen] = useState(false);
     const [local, setLocal] = useState<FotosPhotoKitOriginal>();
     const [networkAccess, setNetworkAccess] = useState(false);
     const [original, setOriginal] = useState<{entry: FotosEntry; uri: string}>();
@@ -97,12 +101,22 @@ export default function PhotoLightbox() {
     const files = useRef(new Set<File>());
     const alive = useRef(true);
 
-    const ownedEntry = library.owned.find(item => item.contentHash === activeContentHash);
-    const entry = ownedEntry ?? library.shared.find(item => item.contentHash === activeContentHash) ?? activeItem?.entry;
+    const resolvedContentHash = activeContentHash !== 'local'
+        ? activeContentHash
+        : (activeAssetId ? library.localHashes.get(activeAssetId) : undefined)
+            ?? (local?.status === 'available' ? local.contentHash : undefined);
+    const ownedEntry = resolvedContentHash
+        ? library.owned.find(item => item.contentHash === resolvedContentHash)
+        : undefined;
+    const entry = ownedEntry
+        ?? (resolvedContentHash ? library.shared.find(item => item.contentHash === resolvedContentHash) : undefined)
+        ?? activeItem?.entry;
     const currentEntry = useRef(entry);
     currentEntry.current = entry;
-    const collections = library.collections.filter(collection => collection.photoHashes.has(activeContentHash));
-    const hash = local?.status === 'available' ? local.contentHash : activeContentHash === 'local' ? undefined : activeContentHash;
+    const collections = resolvedContentHash
+        ? library.collections.filter(collection => collection.photoHashes.has(resolvedContentHash))
+        : [];
+    const hash = local?.status === 'available' ? local.contentHash : resolvedContentHash;
     const name = entry?.originalFilename ?? local?.asset.filename ?? activeTitle ?? 'Photo';
 
     // Reset per-photo transient state whenever the user swipes to another photo.
@@ -113,6 +127,7 @@ export default function PhotoLightbox() {
         setFaceAnalysis(undefined);
         setMessage(undefined);
         setShowCollections(false);
+        setShareMenuOpen(false);
     }, [activeContentHash, activeAssetId]);
 
     useEffect(() => {
@@ -255,6 +270,42 @@ export default function PhotoLightbox() {
         }
     }
 
+    async function shareCurrentPhotoNatively() {
+        if (busy) return;
+        setBusy(true);
+        setMessage(undefined);
+        try {
+            let fileUri: string | undefined;
+            if (activeAssetId) {
+                fileUri = await getFotosPhotoKit().originalFile(activeAssetId, true);
+            } else if (entry) {
+                const ext = extensions[entry.mime];
+                if (!ext) {
+                    throw new Error('This original format is unavailable for sharing.');
+                }
+                fileUri = original?.entry === entry ? original.uri : undefined;
+                if (!fileUri) {
+                    const {content} = await readFotosOriginal(entry);
+                    if (!alive.current || currentEntry.current !== entry) return;
+                    const file = new File(Paths.cache, `fotos-${entry.contentHash}-${Date.now()}.${ext}`);
+                    files.current.add(file);
+                    file.create();
+                    file.write(new Uint8Array(content));
+                    fileUri = file.uri;
+                    setOriginal({entry, uri: fileUri});
+                }
+            }
+            if (!fileUri) {
+                throw new Error('This photo is unavailable for sharing.');
+            }
+            await Share.share({url: fileUri, title: name});
+        } catch (error) {
+            if (alive.current) setMessage(error instanceof Error ? error.message : String(error));
+        } finally {
+            if (alive.current) setBusy(false);
+        }
+    }
+
     async function addToLibrary() {
         if (!activeAssetId || busy) return;
         setBusy(true);
@@ -349,9 +400,24 @@ export default function PhotoLightbox() {
                         <Text style={styles.counter}>{safeIndex + 1} / {session.items.length}</Text>
                     ) : null}
                 </View>
-                <Pressable accessibilityRole="button" accessibilityLabel="Photo details" onPress={() => setDetails(true)}>
-                    <Info size={24} color="white" />
-                </Pressable>
+                <View style={styles.barActions}>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Share photo"
+                        hitSlop={8}
+                        onPress={() => setShareMenuOpen(true)}
+                    >
+                        <Share2 size={22} color="white" />
+                    </Pressable>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Photo details"
+                        hitSlop={8}
+                        onPress={() => setDetails(true)}
+                    >
+                        <Info size={24} color="white" />
+                    </Pressable>
+                </View>
             </View>
             <FlatList
                 ref={listRef}
@@ -383,6 +449,26 @@ export default function PhotoLightbox() {
                 {!activeAssetId && !entry ? <Text style={styles.footerText}>{libraryError ?? (loading ? 'Loading photo…' : 'Photo unavailable')}</Text> : null}
                 {message ? <Text style={styles.footerText}>{message}</Text> : null}
             </View>
+            <FotosLightboxShareMenu
+                visible={shareMenuOpen}
+                onClose={() => setShareMenuOpen(false)}
+                canNativeShare={Platform.OS === 'ios' && Boolean(activeAssetId || entry)}
+                onRequestNativeShare={() => void shareCurrentPhotoNatively()}
+                canAddToCollection={Boolean(ownedEntry || activeAssetId)}
+                photoName={name}
+                ownedContentHash={ownedEntry?.contentHash}
+                activeAssetId={activeAssetId}
+                collections={library.collections}
+                onLibraryChanged={refresh}
+                onNotice={setMessage}
+                onOpenDevices={() => router.push('/(tabs)/devices')}
+                onManageFireTvCollections={peer =>
+                    router.push({
+                        pathname: '/pair-device',
+                        params: {peerId: peer.id, peerName: peer.name},
+                    })
+                }
+            />
             <Modal visible={details} onRequestClose={() => setDetails(false)} animationType="slide" presentationStyle="pageSheet">
                 <ScrollView style={{backgroundColor: screenBackground(dark)}} contentContainerStyle={styles.details}>
                     <View style={styles.heading}>
@@ -458,6 +544,7 @@ export default function PhotoLightbox() {
 const styles = StyleSheet.create({
     screen: {flex: 1, backgroundColor: '#0b0b0b'},
     bar: {flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18, minHeight: 48},
+    barActions: {flexDirection: 'row', alignItems: 'center', gap: 16},
     titleBlock: {flex: 1, alignItems: 'center'},
     title: {textAlign: 'center', color: 'white', fontSize: 16, fontWeight: '600'},
     counter: {color: '#a1a1aa', fontSize: 12, marginTop: 1},

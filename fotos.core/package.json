@@ -88,6 +88,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@refinio/matching.core": "workspace:*",
     "@refinio/media.core": "workspace:*",
     "@refinio/meaning.core": "workspace:*",
     "@refinio/one.core": "workspace:*",
