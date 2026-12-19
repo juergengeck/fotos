@@ -20,7 +20,7 @@ export const FOTOS_SKINS: readonly FotosSkinDefinition[] = [
     {
         id: 'one-app',
         label: 'ONE',
-        description: 'Warm paper & emerald CI shared with the native apps',
+        description: 'Warm paper & logo red CI shared with the native apps',
         themeColorLight: '#faf8f5',
         themeColorDark: '#181410',
     },
@@ -34,7 +34,7 @@ export const FOTOS_SKINS: readonly FotosSkinDefinition[] = [
     {
         id: 'fotos-tv',
         label: 'Cinema',
-        description: 'Slate navy & mint focus from the Fire TV app',
+        description: 'Slate navy & logo red focus for cinema viewing',
         themeColorLight: '#f2f6f8',
         themeColorDark: '#0b141d',
     },

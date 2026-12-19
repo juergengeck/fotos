@@ -57,3 +57,12 @@ export type {
     UseFotosGalleryStateOptions,
 } from './hooks/useFotosGalleryState.js';
 export {useFotosGalleryState} from './hooks/useFotosGalleryState.js';
+export type {
+    AmazonPhotosLink,
+    AmazonPhotosPlatformGuide,
+} from './lib/amazonPhotos.js';
+export {
+    AMAZON_PHOTOS_NOTICE,
+    AMAZON_PHOTOS_LINKS,
+    AMAZON_PHOTOS_PLATFORM_GUIDES,
+} from './lib/amazonPhotos.js';

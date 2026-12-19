@@ -32,6 +32,7 @@ describe('mergeFotosSettings', () => {
             storage: {
                 defaultMode: 'metadata',
                 quotaMb: 512,
+                keepVersionHistory: false,
             },
             device: {
                 name: 'browser',
@@ -41,6 +42,19 @@ describe('mergeFotosSettings', () => {
                 thumbScale: 240,
             },
         });
+    });
+
+    it('defaults keepVersionHistory to false and preserves opt-in true', () => {
+        const storage = new MemoryStorage();
+        expect(loadFotosSettings(storage).storage.keepVersionHistory).toBe(false);
+
+        const optedIn = mergeFotosSettings({
+            storage: {
+                keepVersionHistory: true,
+            },
+        });
+        saveFotosSettings(optedIn, storage);
+        expect(loadFotosSettings(storage).storage.keepVersionHistory).toBe(true);
     });
 });
 

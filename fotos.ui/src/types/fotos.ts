@@ -34,6 +34,7 @@ export interface PhotoEntry {
     capturedAt?: string;
     updatedAt?: string;
     exif?: ExifData;
+    favorite?: boolean;
     addedAt: string;
     size: number;
     copies?: string[];
@@ -68,6 +69,7 @@ export interface StorageSettings {
     thumbSize: number;
     quotaMb: number;
     minCopies: number;
+    keepVersionHistory: boolean;
 }
 
 export interface DeviceSettings {
@@ -125,6 +127,7 @@ export const DEFAULT_SETTINGS: FotosSettings = {
         thumbSize: DEFAULT_FOTOS_CONFIG.thumbSize,
         quotaMb: 0,
         minCopies: 1,
+        keepVersionHistory: false,
     },
     device: {
         name: 'browser',
