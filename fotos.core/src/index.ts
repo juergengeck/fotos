@@ -219,6 +219,32 @@ export {
     isActiveFotosShareCertificate,
 } from './share-model.js';
 export type {FotosShareScope, FotosShareSnapshotChild} from './share-model.js';
+export {
+    FOTOS_COLLECTION_SYNC_DOMAIN,
+    FOTOS_COLLECTION_SUPPLY_KEYWORD,
+    FOTOS_COLLECTION_SYNC_CONTEXT,
+    FOTOS_COLLECTION_SYNC_VERSION,
+    buildFotosCollectionScopeKey,
+    buildFotosCollectionSupplyRuntimeId,
+    buildFotosCollectionDemandId,
+    buildFotosCollectionRuntimeSupply,
+    extractFotosCollectionSupply,
+    buildFotosCollectionRuntimeDemand,
+    extractFotosCollectionDemand,
+    isFotosScopeDemanded,
+    reconcilePeerCollectionSyncState,
+    applyCollectionDemandToggle,
+    applyBulkCollectionDemandPolicy,
+} from './collection-sync-contract.js';
+export type {
+    FotosSuppliedCollectionItem,
+    FotosCollectionSupplyPayload,
+    FotosCollectionDemandMode,
+    FotosCollectionDemandPolicy,
+    FotosCollectionDemandEntry,
+    FotosCollectionDemandPayload,
+    FotosPeerCollectionSyncItem,
+} from './collection-sync-contract.js';
 export type {
     FotosEntry,
     FotosManifest,

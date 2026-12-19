@@ -313,6 +313,7 @@ export function canImportFotosShareManifest(context: SyncContextLike, obj?: obje
         && typeof manifest.scopeKind === 'string'
         && FOTOS_SHARE_SCOPE_KINDS.has(manifest.scopeKind)
         && isStringWithinBounds(manifest.scopeId, MAX_PATH_LENGTH)
+        && isOptionalStringWithinBounds(manifest.scopeName, MAX_MEDIA_LABEL_LENGTH)
         && isStringSetWithinBounds(manifest.entries, MAX_FOTOS_MANIFEST_ENTRIES, MAX_REFERENCE_LENGTH)
         && hasValidFotosShareSnapshotClosure(manifest);
     return structurallyValid && manifest.id === buildFotosShareManifestId(

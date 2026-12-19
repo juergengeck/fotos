@@ -356,4 +356,20 @@ describe('Fotos root admission through SyncFilterFactory', () => {
             surface: 'unknown-surface',
         }, 'object')).toBe(false);
     });
+
+    it('validates optional scopeName bounds on FotosShareManifest imports', async () => {
+        const trusted = importFilter('trusted');
+        expect(await trusted('named-manifest', 'FotosShareManifest', {
+            ...manifest,
+            scopeName: 'Summer 2026',
+        }, 'object')).toBe(true);
+        expect(await trusted('empty-name-manifest', 'FotosShareManifest', {
+            ...manifest,
+            scopeName: '',
+        }, 'object')).toBe(false);
+        expect(await trusted('oversized-name-manifest', 'FotosShareManifest', {
+            ...manifest,
+            scopeName: 'a'.repeat(256),
+        }, 'object')).toBe(false);
+    });
 });

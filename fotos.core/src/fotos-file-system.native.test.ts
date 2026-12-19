@@ -9,7 +9,7 @@ import {createAccess} from '@refinio/one.core/lib/access.js';
 import {SET_ACCESS_MODE} from '@refinio/one.core/lib/storage-base-common.js';
 import {beginAccessManagerChumSession, endAccessManagerChumSession, getAccessibleRootHashes, getChildren,
     isAccessibleBy} from '@refinio/one.core/lib/accessManager.js';
-import {getObjectByIdHash, storeVersionedObject} from '@refinio/one.core/lib/storage-versioned-objects.js';
+import {compactVersionHeadToCurrent, getObjectByIdHash, getVersionsNodes, storeVersionedObject} from '@refinio/one.core/lib/storage-versioned-objects.js';
 import {getObject} from '@refinio/one.core/lib/storage-unversioned-objects.js';
 import {readBlobAsArrayBuffer, storeArrayBufferAsBlob} from '@refinio/one.core/lib/storage-blob.js';
 import {calculateIdHashOfObj} from '@refinio/one.core/lib/util/object.js';
@@ -53,6 +53,15 @@ describe('Fotos filesystem thumbnail publication on native ONE', () => {
         expect(tagged.hash).not.toBe(untagged.hash);
         expect((await getObject(tagged.hash)).tags).toEqual(new Set(['Weekend']));
         expect((await getObject(untagged.hash)).tags).toBeUndefined();
+        expect(await getVersionsNodes(tagged.idHash)).toHaveLength(2);
+
+        const compacted = await compactVersionHeadToCurrent(tagged.idHash);
+        expect(compacted).toBeDefined();
+        const nodesAfterCompact = await getVersionsNodes(tagged.idHash);
+        expect(nodesAfterCompact).toHaveLength(1);
+        expect(nodesAfterCompact[0]?.$type$).toBe('VersionNodeEdge');
+        expect(nodesAfterCompact[0]?.data).toBe(tagged.hash);
+        expect((await getObjectByIdHash(tagged.idHash)).hash).toBe(tagged.hash);
     });
 
     let directory: string;

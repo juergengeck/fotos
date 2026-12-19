@@ -133,6 +133,8 @@ const runPublicationPhase: FotosSharePublicationTrace = (_scope, _phase, operati
 export interface CommitFotosShareScopeParams {
     issuer: SHA256IdHash<Person>;
     scope: FotosShareScope;
+    /** Optional human-readable title for the shared gallery or collection. */
+    scopeName?: string;
     previousPersonIds: readonly string[];
     nextPersonIds: readonly string[];
     entryHashes: readonly SHA256Hash<FotosEntry>[];
@@ -184,7 +186,8 @@ function sameFotosShareManifest(
     current: Partial<FotosShareManifest>,
     next: FotosShareManifest,
 ): boolean {
-    return sameHashSet(current.entries ?? [], next.entries)
+    return (current.scopeName ?? undefined) === (next.scopeName ?? undefined)
+        && sameHashSet(current.entries ?? [], next.entries)
         && sameHashSet(current.snapshotObjects ?? [], next.snapshotObjects)
         && sameHashSet(current.snapshotIds ?? [], next.snapshotIds)
         && sameHashSet(current.snapshotBlobs ?? [], next.snapshotBlobs ?? [])
@@ -468,11 +471,11 @@ export async function commitFotosShareScope(
 
 /** Grant one peer without replacing the existing direct recipients or groups. */
 export async function grantFotosShareScopeToPerson(
-    params: Pick<CommitFotosShareScopeParams, 'issuer' | 'scope' | 'entryHashes' | 'snapshotBlobPolicy'> & {recipient: SHA256IdHash<Person>},
+    params: Pick<CommitFotosShareScopeParams, 'issuer' | 'scope' | 'scopeName' | 'entryHashes' | 'snapshotBlobPolicy'> & {recipient: SHA256IdHash<Person>},
     deps: FotosShareCertificateDeps,
 ): Promise<CommitFotosShareScopeResult> {
     return publishFotosShareScope({
-        issuer: params.issuer, scope: params.scope, entryHashes: params.entryHashes,
+        issuer: params.issuer, scope: params.scope, scopeName: params.scopeName, entryHashes: params.entryHashes,
         previousPersonIds: [], nextPersonIds: [params.recipient],
         snapshotBlobPolicy: params.snapshotBlobPolicy,
     }, deps, runPublicationPhase, SET_ACCESS_MODE.ADD);
@@ -629,6 +632,7 @@ async function publishFotosShareScope(
             const nextManifest = createFotosShareManifest({
                 issuer: params.issuer,
                 scope: params.scope,
+                scopeName: params.scopeName,
                 entries: prepared.manifestEntryHashes,
                 snapshotChildren,
             });

@@ -25,6 +25,8 @@ export interface ReceivedFotosShareScope {
     certificateHash: string;
     issuer: string;
     scope: FotosShareScope;
+    /** Optional human-readable gallery/collection title carried on the verified manifest. */
+    scopeName?: string;
     status: 'active' | 'revoked' | 'invalid';
     verified: boolean;
     photoCount: number | null;
@@ -422,11 +424,15 @@ export async function projectReceivedFotosShares(
                     return;
                 }
                 const entries = await Promise.all(Array.from(manifest.entries, hash => deps.getEntry(hash)));
+                const scopeName = typeof manifest.scopeName === 'string' && manifest.scopeName.trim()
+                    ? manifest.scopeName.trim()
+                    : undefined;
                 currentByCertificateId.set(certificateIdHash, {
                     certificateIdHash,
                     certificateHash: String(chain.certificate),
                     issuer: String(certificate.issuer),
                     scope,
+                    ...(scopeName ? {scopeName} : {}),
                     status: 'active' as const,
                     verified: true,
                     photoCount: new Set(entries.map(entry => entry.contentHash)).size,

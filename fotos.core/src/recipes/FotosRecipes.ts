@@ -119,6 +119,8 @@ export interface FotosShareManifest {
     issuer: SHA256IdHash<Person>;
     scopeKind: FotosShareScopeKind;
     scopeId: string;
+    /** Optional human-readable gallery/collection title for recipient surfaces (e.g. Fire TV). */
+    scopeName?: string;
     entries: Set<SHA256Hash<FotosEntry>>;
     /** Producer-written flat closure used by live CHUM root notifications. */
     snapshotObjects: Set<SHA256Hash<FotosEntry | FotosMediaVariant | ProvenanceObservation | FotosAcquisitionClaim | FotosAcquisitionMethod | FotosAcquisitionContext | FotosAcquisitionPremise>>;
@@ -369,6 +371,7 @@ export const FotosShareManifestRecipe: Recipe = {
         {itemprop: 'issuer', itemtype: {type: 'referenceToId', allowedTypes: new Set(['Person'])}},
         {itemprop: 'scopeKind', itemtype: {type: 'string', regexp: /^(gallery|collection|person)$/}},
         {itemprop: 'scopeId', itemtype: {type: 'string'}},
+        {itemprop: 'scopeName', optional: true, itemtype: {type: 'string'}},
         {
             itemprop: 'entries',
             itemtype: {

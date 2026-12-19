@@ -51,6 +51,10 @@
       "types": "./dist/share-publication.d.ts",
       "import": "./dist/share-publication.js"
     },
+    "./collection-sync": {
+      "types": "./dist/collection-sync-contract.d.ts",
+      "import": "./dist/collection-sync-contract.js"
+    },
     "./media-stream-protocol": {
       "import": "./dist/media-stream-protocol.js",
       "types": "./dist/media-stream-protocol.d.ts"

@@ -9,6 +9,8 @@ import type {
     FotosShareScopeKind,
 } from './recipes/FotosRecipes.js';
 
+import {MAX_FOTOS_COLLECTION_NAME_LENGTH} from './fotos-collection.js';
+
 export interface FotosShareScope {
     kind: FotosShareScopeKind;
     id: string;
@@ -115,9 +117,17 @@ export function createFotosShareCertificateChain(params: {
     };
 }
 
+function normalizeOptionalScopeName(value: string | undefined): string | undefined {
+    if (typeof value !== 'string') return undefined;
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    return trimmed.slice(0, MAX_FOTOS_COLLECTION_NAME_LENGTH);
+}
+
 export function createFotosShareManifest(params: {
     issuer: SHA256IdHash<Person>;
     scope: FotosShareScope;
+    scopeName?: string;
     entries: Iterable<SHA256Hash<FotosEntry>>;
     /** Complete parent-before-dependency closure for every entry. */
     snapshotChildren?: Iterable<FotosShareSnapshotChild>;
@@ -141,12 +151,14 @@ export function createFotosShareManifest(params: {
         if (child.type === 'blob') snapshotBlobs.add(child.hash as SHA256Hash<any>);
         if (child.type === 'clob') snapshotClobs.add(child.hash as SHA256Hash<any>);
     }
+    const scopeName = normalizeOptionalScopeName(params.scopeName);
     return {
         $type$: 'FotosShareManifest',
         id: buildFotosShareManifestId(String(params.issuer), params.scope),
         issuer: params.issuer,
         scopeKind: params.scope.kind,
         scopeId: requireIdentityPart(params.scope.id, 'scope id'),
+        ...(scopeName ? {scopeName} : {}),
         entries,
         snapshotObjects,
         snapshotIds,

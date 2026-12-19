@@ -8,6 +8,7 @@ import {
     createActiveFotosShareCertificate,
     createFotosShareCertificateChain,
     createFotosShareIndex,
+    createFotosShareManifest,
     createRevokedFotosShareCertificate,
 } from './share-model.js';
 
@@ -136,5 +137,50 @@ describe('projectReceivedFotosShares', () => {
         });
 
         expect(refs.map(ref => ref.hash).sort()).toEqual(['indexed-chain', 'legacy-chain-on-disk']);
+    });
+
+    it('projects optional human-readable scopeName from active share manifests', async () => {
+        const activeCert = createActiveFotosShareCertificate({
+            issuer: ISSUER as any,
+            subject: SUBJECT as any,
+            scope: SCOPE,
+            issuedAt: '2026-12-01T18:00:00.000Z',
+        });
+        const chain = createFotosShareCertificateChain({
+            issuer: ISSUER as any,
+            subject: SUBJECT as any,
+            scope: SCOPE,
+            certificate: 'cert-active-hash' as any,
+            signature: 'sig-active-hash' as any,
+        });
+        const manifest = createFotosShareManifest({
+            issuer: ISSUER as any,
+            scope: SCOPE,
+            scopeName: '  Summer Vacation 2026  ',
+            entries: ['entry-1' as any],
+        });
+        const deps: ReceivedFotosShareProjectionDeps = {
+            listLatestCertificateChains: async () => [{hash: 'chain-active', idHash: 'chain-active', timestamp: 0}],
+            getCertificateChain: async () => chain,
+            getCertificate: async () => activeCert,
+            getManifest: async () => manifest,
+            getEntry: async () => ({
+                $type$: 'FotosEntry',
+                contentHash: 'e'.repeat(64),
+                streamId: 's1',
+                mime: 'image/jpeg',
+                size: 123,
+            }),
+            certificateIdHash: async () => 'cert-id-1',
+            getCertificateSignature: async () => ({
+                $type$: 'Signature',
+                data: 'cert-active-hash',
+                issuer: ISSUER,
+            }),
+        };
+
+        const scopes = await projectReceivedFotosShares(SUBJECT, async () => true, deps);
+        expect(scopes).toHaveLength(1);
+        expect(scopes[0]?.scopeName).toBe('Summer Vacation 2026');
     });
 });
