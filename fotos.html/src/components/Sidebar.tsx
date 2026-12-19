@@ -1,4 +1,9 @@
 import { DevicesSettings } from './DevicesSettings';
+import {
+    AMAZON_PHOTOS_LINKS,
+    AMAZON_PHOTOS_NOTICE,
+    AMAZON_PHOTOS_PLATFORM_GUIDES,
+} from '@refinio/fotos.ui';
 import { useState } from 'react';
 import { Search, FolderOpen, Download, SlidersHorizontal, ChevronLeft, X } from 'lucide-react';
 import type { FotosSettings, StorageMode, DisplaySettings } from '@/types/fotos';
@@ -388,6 +393,38 @@ function SettingsTab({ settings, onUpdateStorage }: {
                     min={1} max={10}
                 />
             </SmallField>
+
+            <SectionLabel>Data — Amazon</SectionLabel>
+            <div className="space-y-2 text-[11px] leading-relaxed text-white/60">
+                <p>{AMAZON_PHOTOS_NOTICE}</p>
+                <div className="space-y-1">
+                    {AMAZON_PHOTOS_LINKS.map(link => (
+                        <a
+                            key={link.id}
+                            href={link.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block rounded border border-white/10 bg-white/5 px-2 py-1.5 hover:bg-white/10 transition-colors"
+                        >
+                            <div className="font-medium text-white/85">{link.label}</div>
+                            <div className="text-[10px] text-white/50">{link.description}</div>
+                        </a>
+                    ))}
+                </div>
+                <div className="space-y-1.5">
+                    {AMAZON_PHOTOS_PLATFORM_GUIDES.map(guide => (
+                        <div key={guide.id} className="rounded border border-white/10 bg-white/5 px-2 py-1.5 space-y-0.5">
+                            <div className="font-medium text-white/85">{guide.label}</div>
+                            <p className="text-[10px] text-white/50">{guide.summary}</p>
+                            <ol className="list-decimal list-inside space-y-0.5 text-[10px] text-white/65">
+                                {guide.steps.map((step, index) => (
+                                    <li key={index}>{step}</li>
+                                ))}
+                            </ol>
+                        </div>
+                    ))}
+                </div>
+            </div>
 
         </>
     );
