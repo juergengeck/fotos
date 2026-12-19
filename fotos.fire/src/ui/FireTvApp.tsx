@@ -17,8 +17,24 @@ import {
 } from 'react-native';
 import {LiveCastView} from './LiveCastView';
 import {PairingCode} from './PairingCode';
-import {TV_COLUMNS, computeFireTvViewportMetrics, formatFireTvPhotoLabel} from './layout';
-import {adjacentPhotoId, canPlayVideo, canShowPhoto, canStreamVideo, hasHdMedia, isImage, isVideo, needsStreamLease, resolveStillPhotoDirection, resolveTvRemoteAction, shouldUseVideoViewer} from './navigation';
+import {SyncMenuModal} from './SyncMenuModal';
+import {
+  ALL_GALLERY_ID,
+  FAVORITES_GALLERY_ID,
+  buildGalleryCards,
+  filterPhotosForGallery,
+  formatActiveGalleryMeta,
+  formatPhotoCountLabel,
+  type FireGalleryCard,
+} from './galleries';
+import {
+  TV_COLUMNS,
+  TV_GALLERY_COLUMNS,
+  computeFireTvGalleryCardMetrics,
+  computeFireTvViewportMetrics,
+  formatFireTvPhotoLabel,
+} from './layout';
+import {adjacentPhotoId, canShowPhoto, canStreamVideo, hasHdMedia, isImage, isVideo, needsStreamLease, resolveStillPhotoDirection, resolveTvRemoteAction, shouldUseVideoViewer} from './navigation';
 import type {FirePhoto, FireTvAppProps} from './types';
 import {useVideoPlayer, VideoView} from 'expo-video';
 
@@ -69,6 +85,65 @@ function TvButton({label, onPress, preferred = false, disabled = false, compact 
     }}>
     <Text numberOfLines={1} style={{color: textColor, fontSize: (compact ? 14 : 17) * scale, fontWeight: '600'}}>{label}</Text>
   </Pressable>;
+}
+
+function PeerStatusButton({
+  label,
+  connected,
+  pendingCount,
+  disabled = false,
+  scale = 1,
+  onPress,
+}: {
+  label: string;
+  connected: boolean;
+  pendingCount: number;
+  disabled?: boolean;
+  scale?: number;
+  onPress: () => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  const borderColor = focused ? '#d4ffc1' : connected ? '#4d8a64' : '#34414b';
+  const backgroundColor = focused ? '#c5f5ae' : connected ? '#183426' : '#1b2933';
+  const textColor = focused ? '#122219' : connected ? '#d7f5e3' : '#b4c1c9';
+  const dotColor = focused ? '#122219' : connected ? '#c5f5ae' : '#8c9ca7';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}. Open sync demand and supply menu`}
+      disabled={disabled}
+      focusable={!disabled}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onPress={onPress}
+      style={{
+        minHeight: 38 * scale,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 7 * scale,
+        paddingHorizontal: 13 * scale,
+        borderRadius: 999,
+        backgroundColor,
+        borderWidth: 2 * scale,
+        borderColor,
+        opacity: disabled ? 0.5 : 1,
+        transform: [{scale: focused ? 1.03 : 1}],
+      }}
+    >
+      <View style={{width: 7 * scale, height: 7 * scale, borderRadius: 4 * scale, backgroundColor: dotColor}} />
+      <Text numberOfLines={1} style={{color: textColor, fontSize: 13 * scale, fontWeight: '600', maxWidth: 185 * scale}}>
+        {label}
+      </Text>
+      {pendingCount > 0 && (
+        <View style={{paddingHorizontal: 6 * scale, paddingVertical: 1 * scale, borderRadius: 999, backgroundColor: focused ? '#183426' : '#2b2416'}}>
+          <Text style={{color: focused ? '#c5f5ae' : '#ffd76a', fontSize: 10.5 * scale, fontWeight: '700'}}>
+            +{pendingCount}
+          </Text>
+        </View>
+      )}
+      <Text style={{color: textColor, fontSize: 11 * scale, fontWeight: '700'}}>▾</Text>
+    </Pressable>
+  );
 }
 
 const PhotoTile = memo(function PhotoTile({
@@ -140,6 +215,89 @@ const PhotoTile = memo(function PhotoTile({
     </View>
     <View style={{height: captionHeight, justifyContent: 'center', paddingHorizontal: 6 * scale}}>
       <Text numberOfLines={1} style={{fontSize: 13 * scale, lineHeight: 16 * scale, color: focused ? '#e0ffd1' : '#cfd9de', fontWeight: focused ? '600' : '400'}}>{label}</Text>
+    </View>
+  </Pressable>;
+});
+
+const GalleryCard = memo(function GalleryCard({
+  card,
+  rowIndex,
+  width,
+  coverHeight,
+  footerHeight,
+  scale,
+  preferred,
+  onPressCard,
+  onFocusRow,
+}: {
+  card: FireGalleryCard;
+  rowIndex: number;
+  width: number;
+  coverHeight: number;
+  footerHeight: number;
+  scale: number;
+  preferred: boolean;
+  onPressCard: (id: string) => void;
+  onFocusRow: (rowIndex: number) => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  const [failedUri, setFailedUri] = useState<string>();
+
+  const handleFocus = useCallback(() => {
+    setFocused(true);
+    onFocusRow(rowIndex);
+  }, [onFocusRow, rowIndex]);
+
+  const handleBlur = useCallback(() => {
+    setFocused(false);
+  }, []);
+
+  const handlePress = useCallback(() => {
+    onPressCard(card.id);
+  }, [card.id, onPressCard]);
+
+  const badgeBg = card.source === 'usb'
+    ? '#162d3de6'
+    : card.source === 'favorites'
+      ? '#2f2612e6'
+      : card.source === 'all'
+        ? '#183426e6'
+        : '#0c141de6';
+  const badgeColor = card.source === 'usb'
+    ? '#8bd3f5'
+    : card.source === 'favorites'
+      ? '#ffd76a'
+      : '#c5f5ae';
+
+  return <Pressable
+    accessibilityRole="button"
+    accessibilityLabel={`${card.title}, ${formatPhotoCountLabel(card.count)}${card.subtitle ? `, ${card.subtitle}` : ''}`}
+    hasTVPreferredFocus={preferred}
+    onFocus={handleFocus}
+    onBlur={handleBlur}
+    onPress={handlePress}
+    style={{
+      width,
+      borderRadius: 12 * scale,
+      padding: 3 * scale,
+      borderWidth: 2 * scale,
+      borderColor: focused ? '#c5f5ae' : '#1b2833',
+      backgroundColor: focused ? '#1e352a' : '#111b24',
+    }}>
+    <View style={{height: coverHeight, borderRadius: 8 * scale, overflow: 'hidden', backgroundColor: '#17232d', justifyContent: 'center', alignItems: 'center'}}>
+      {card.coverUri && failedUri !== card.coverUri
+        ? <Image source={{uri: card.coverUri}} resizeMode="cover" onError={() => setFailedUri(card.coverUri)} style={StyleSheet.absoluteFill} />
+        : <Text style={{fontSize: 15 * scale, color: '#7e97a5', fontWeight: '600'}}>{card.source === 'favorites' ? '★' : card.source === 'usb' ? 'USB' : 'Photos'}</Text>}
+      {card.badge && <View style={{position: 'absolute', top: 8 * scale, left: 8 * scale, maxWidth: '65%', paddingHorizontal: 8 * scale, paddingVertical: 3 * scale, borderRadius: 6 * scale, backgroundColor: badgeBg}}>
+        <Text numberOfLines={1} style={{fontSize: 10 * scale, color: badgeColor, fontWeight: '700', letterSpacing: 0.6 * scale}}>{card.badge}</Text>
+      </View>}
+      <View style={{position: 'absolute', bottom: 8 * scale, right: 8 * scale, paddingHorizontal: 8 * scale, paddingVertical: 3 * scale, borderRadius: 6 * scale, backgroundColor: '#0c141de6'}}>
+        <Text style={{fontSize: 11 * scale, color: '#e8eeeb', fontWeight: '600'}}>{formatPhotoCountLabel(card.count)}</Text>
+      </View>
+    </View>
+    <View style={{height: footerHeight, justifyContent: 'center', paddingHorizontal: 8 * scale}}>
+      <Text numberOfLines={1} style={{fontSize: 15 * scale, lineHeight: 19 * scale, color: focused ? '#e0ffd1' : '#f1f5f1', fontWeight: '600'}}>{card.title}</Text>
+      {card.subtitle && <Text numberOfLines={1} style={{fontSize: 11.5 * scale, lineHeight: 15 * scale, color: focused ? '#b8d9c4' : '#8fa5b2', marginTop: 2 * scale}}>{card.subtitle}</Text>}
     </View>
   </Pressable>;
 });
@@ -361,48 +519,107 @@ function formatKeyFingerprint(hex: string): string {
   return `${clean.slice(0, 8)}…${clean.slice(-8)}`;
 }
 
-export function FireTvApp({status, startupStage, startupProgress, error, photos, collections = [], usbVolumes = [], voice, peers = [], deviceName, pairingUrl, pairingBusy, pairingFinishing, pairingConnected, pairingError, pairingKeyMismatch, syncActivity, cacheStats, liveCast, onPair, onClosePairing, onRespondKeyMismatch, onRetry, onTouchPhoto, onOpenVideoStream, onCloseVideoStream, onAcceptLiveCast, onRejectLiveCast, onStopLiveCast, onOpenVoice, onCloseVoice, onGrantVoiceConsent, onOpenVoiceSettings, onRescanUsb}: FireTvAppProps) {
+export function FireTvApp({status, booting = false, startupStage, startupProgress, error, photos, collections = [], usbVolumes = [], voice, peers = [], peerSync = [], deviceName, pairingUrl, pairingBusy, pairingFinishing, pairingConnected, pairingError, pairingKeyMismatch, syncActivity, cacheStats, liveCast, onPair, onClosePairing, onRespondKeyMismatch, onRetry, onTouchPhoto, onOpenVideoStream, onCloseVideoStream, onAcceptLiveCast, onRejectLiveCast, onStopLiveCast, onOpenVoice, onCloseVoice, onGrantVoiceConsent, onOpenVoiceSettings, onRescanUsb, onToggleCollectionDemand, onSetPeerDemandPolicy}: FireTvAppProps) {
   const {width, height} = useWindowDimensions();
   const metrics = useMemo(() => computeFireTvViewportMetrics(width, height), [width, height]);
-  const {scale, safeX, safeTop, safeBottom, headerHeight, headerMarginBottom, footerHeight, footerMarginTop, gap, gridPadY, tileWidth, imageHeight, captionHeight, tileHeight, rowStep, gridViewportHeight: baseGridViewportHeight} = metrics;
-  const showCollectionBar = collections.length > 0;
-  const collectionBarHeight = showCollectionBar ? Math.round(44 * scale) : 0;
-  const collectionBarGap = showCollectionBar ? Math.round(10 * scale) : 0;
-  const gridViewportHeight = Math.max(tileHeight, baseGridViewportHeight - collectionBarHeight - collectionBarGap);
+  const galleryMetrics = useMemo(() => computeFireTvGalleryCardMetrics(width, height), [width, height]);
+  const {scale, safeX, safeTop, safeBottom, headerHeight, headerMarginBottom, footerHeight, footerMarginTop, gap, gridPadY, tileWidth, imageHeight, captionHeight, tileHeight, rowStep, gridViewportHeight} = metrics;
 
   const listRef = useRef<FlatList<FirePhoto>>(null);
+  const galleryListRef = useRef<FlatList<FireGalleryCard>>(null);
   const videoControls = useRef<VideoControls | null>(null);
   const lastFocusedRowRef = useRef<number>(-1);
+  const lastGalleryRowRef = useRef<number>(-1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [hudPulse, setHudPulse] = useState(0);
   const [pairingOpen, setPairingOpen] = useState(false);
-  const [filter, setFilter] = useState<string>('all');
+  const [syncMenuOpen, setSyncMenuOpen] = useState(false);
+  const [activeGalleryId, setActiveGalleryId] = useState<string | null>(null);
+  const [lastGalleryId, setLastGalleryId] = useState<string | null>(null);
+  const [inGalleryFavoritesOnly, setInGalleryFavoritesOnly] = useState(false);
   const connectedPeers = useMemo(() => peers.filter(peer => peer.connected), [peers]);
   const primaryPeer = connectedPeers[0] ?? peers[0];
-  const favorites = useMemo(() => photos.filter(photo => photo.favorite === true), [photos]);
-  useEffect(() => {
-    if (filter === 'favorites' && favorites.length === 0) {
-      setFilter('all');
-    } else if (filter !== 'all' && filter !== 'favorites' && !collections.some(c => c.id === filter)) {
-      setFilter('all');
-    }
-  }, [filter, favorites.length, collections]);
-  const activeCollection = useMemo(
-    () => (filter !== 'all' && filter !== 'favorites' ? collections.find(c => c.id === filter) : undefined),
-    [collections, filter],
+  const usbCollections = useMemo(() => collections.filter(col => col.source === 'usb'), [collections]);
+  const availableSupplyCount = useMemo(
+    () => peerSync.reduce((sum, peer) => sum + peer.items.filter(item => item.demandState === 'available').length, 0),
+    [peerSync],
   );
+  const allFavorites = useMemo(() => photos.filter(photo => photo.favorite === true), [photos]);
+  const hasMultipleGalleries = collections.length > 1;
+  const galleryCards = useMemo(
+    () => (hasMultipleGalleries ? buildGalleryCards(photos, collections) : []),
+    [collections, hasMultipleGalleries, photos],
+  );
+
+  useEffect(() => {
+    if (activeGalleryId === null) return;
+    if (activeGalleryId === FAVORITES_GALLERY_ID && allFavorites.length === 0) {
+      setActiveGalleryId(null);
+      setInGalleryFavoritesOnly(false);
+    } else if (
+      activeGalleryId !== ALL_GALLERY_ID
+      && activeGalleryId !== FAVORITES_GALLERY_ID
+      && !collections.some(c => c.id === activeGalleryId)
+    ) {
+      setActiveGalleryId(null);
+      setInGalleryFavoritesOnly(false);
+    }
+  }, [activeGalleryId, allFavorites.length, collections]);
+
+  const showGalleriesHome = photos.length > 0 && hasMultipleGalleries && activeGalleryId === null;
+  const effectiveGalleryId = activeGalleryId
+    ?? (collections.length === 1 ? collections[0].id : ALL_GALLERY_ID);
+  const activeCollection = useMemo(
+    () => collections.find(c => c.id === effectiveGalleryId),
+    [collections, effectiveGalleryId],
+  );
+  const galleryPhotos = useMemo(
+    () => (showGalleriesHome ? photos : filterPhotosForGallery(photos, effectiveGalleryId)),
+    [effectiveGalleryId, photos, showGalleriesHome],
+  );
+  const galleryFavorites = useMemo(
+    () => galleryPhotos.filter(photo => photo.favorite === true),
+    [galleryPhotos],
+  );
+  useEffect(() => {
+    if (inGalleryFavoritesOnly && galleryFavorites.length === 0) {
+      setInGalleryFavoritesOnly(false);
+    }
+  }, [galleryFavorites.length, inGalleryFavoritesOnly]);
+
   const visible = useMemo(() => {
-    if (filter === 'favorites') return favorites;
-    if (filter === 'all') return photos;
-    return photos.filter(photo => photo.collectionId === filter);
-  }, [filter, favorites, photos]);
+    if (showGalleriesHome) return photos;
+    if (inGalleryFavoritesOnly && effectiveGalleryId !== FAVORITES_GALLERY_ID && galleryFavorites.length > 0) {
+      return galleryFavorites;
+    }
+    return galleryPhotos;
+  }, [effectiveGalleryId, galleryFavorites, galleryPhotos, inGalleryFavoritesOnly, photos, showGalleriesHome]);
+
+  const activeGalleryTitle = useMemo(() => {
+    if (inGalleryFavoritesOnly && effectiveGalleryId !== FAVORITES_GALLERY_ID) {
+      return activeCollection ? `${activeCollection.name} · Favorites` : 'Favorites';
+    }
+    if (effectiveGalleryId === FAVORITES_GALLERY_ID) return 'Favorites';
+    if (effectiveGalleryId === ALL_GALLERY_ID) return hasMultipleGalleries ? 'All Photos' : 'Your gallery';
+    return activeCollection?.name ?? 'Your gallery';
+  }, [activeCollection, effectiveGalleryId, hasMultipleGalleries, inGalleryFavoritesOnly]);
+
+  const activeGalleryMeta = useMemo(
+    () => (effectiveGalleryId === ALL_GALLERY_ID || effectiveGalleryId === FAVORITES_GALLERY_ID
+      ? undefined
+      : formatActiveGalleryMeta(activeCollection, collections)),
+    [activeCollection, collections, effectiveGalleryId],
+  );
+
   const showVoice = Boolean(voice?.open);
   const totalRows = Math.ceil(visible.length / TV_COLUMNS);
+  const totalGalleryRows = Math.ceil(galleryCards.length / TV_GALLERY_COLUMNS);
   const selectedIndex = visible.findIndex(photo => photo.id === selectedId);
   const selected = selectedIndex >= 0 ? visible[selectedIndex] : undefined;
   const restoredIndex = Math.max(0, visible.findIndex(photo => photo.id === lastSelectedId));
+  const restoredGalleryIndex = Math.max(0, galleryCards.findIndex(card => card.id === lastGalleryId));
   // Slideshow prefers cached HD photos; when none have arrived yet it falls
   // back to progressive thumbnails instead of an empty dead end. Videos never
   // auto-advance: they play on demand in the video viewer.
@@ -412,15 +629,31 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
   const showPairing = pairingOpen || pairingBusy || Boolean(pairingUrl) || Boolean(pairingConnected) || Boolean(pairingKeyMismatch);
 
   const closeViewer = useCallback(() => {setLastSelectedId(selectedId); setSelectedId(null); setPlaying(false);}, [selectedId]);
+  const openGallery = useCallback((id: string) => {
+    setLastGalleryId(id);
+    setActiveGalleryId(id);
+    setInGalleryFavoritesOnly(false);
+    setLastSelectedId(null);
+    lastFocusedRowRef.current = -1;
+  }, []);
+  const returnToGalleries = useCallback(() => {
+    if (activeGalleryId) setLastGalleryId(activeGalleryId);
+    setActiveGalleryId(null);
+    setInGalleryFavoritesOnly(false);
+    setPlaying(false);
+    lastGalleryRowRef.current = -1;
+  }, [activeGalleryId]);
   const closePairing = useCallback(() => {setPairingOpen(false); onClosePairing();}, [onClosePairing]);
-  const openPairing = useCallback(() => {setPairingOpen(true); setPlaying(false); onPair();}, [onPair]);
+  const openPairing = useCallback(() => {setSyncMenuOpen(false); setPairingOpen(true); setPlaying(false); onPair();}, [onPair]);
+  const openSyncMenu = useCallback(() => {setPlaying(false); setSyncMenuOpen(true);}, []);
+  const closeSyncMenu = useCallback(() => {setSyncMenuOpen(false);}, []);
   const openVoiceModal = useCallback(() => {
     setPlaying(false);
     onOpenVoice?.({
       ...(selectedId ? {photoId: selectedId} : {}),
-      ...(activeCollection ? {collectionId: activeCollection.id} : {}),
+      ...(!showGalleriesHome && activeCollection ? {collectionId: activeCollection.id} : {}),
     });
-  }, [activeCollection, onOpenVoice, selectedId]);
+  }, [activeCollection, onOpenVoice, selectedId, showGalleriesHome]);
   const closeVoiceModal = useCallback(() => {
     onCloseVoice?.();
   }, [onCloseVoice]);
@@ -457,18 +690,54 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
     });
   }, [gap, gridPadY, gridViewportHeight, rowStep, tileHeight, totalRows]);
 
+  const handleFocusGalleryRow = useCallback((rowIndex: number) => {
+    if (rowIndex === lastGalleryRowRef.current || totalGalleryRows <= 2) {
+      lastGalleryRowRef.current = rowIndex;
+      return;
+    }
+    lastGalleryRowRef.current = rowIndex;
+    const {gridPadY: gPadY, cardHeight, gap: gGap, rowStep: gRowStep} = galleryMetrics;
+    const contentHeight = gPadY * 2 + totalGalleryRows * cardHeight + Math.max(0, totalGalleryRows - 1) * gGap;
+    const maxOffset = Math.max(0, contentHeight - gridViewportHeight);
+    let targetOffset: number;
+    if (rowIndex <= 0) {
+      targetOffset = 0;
+    } else if (rowIndex >= totalGalleryRows - 1) {
+      targetOffset = maxOffset;
+    } else {
+      const rowTop = gPadY + rowIndex * gRowStep;
+      const centeredOffset = rowTop - Math.floor((gridViewportHeight - cardHeight) / 2);
+      targetOffset = Math.max(0, Math.min(maxOffset, centeredOffset));
+    }
+    requestAnimationFrame(() => {
+      galleryListRef.current?.scrollToOffset({offset: targetOffset, animated: true});
+    });
+  }, [galleryMetrics, gridViewportHeight, totalGalleryRows]);
+
   const handleScrollToIndexFailed = useCallback((info: {index: number}) => {
     const offset = Math.max(0, gridPadY + info.index * rowStep);
     listRef.current?.scrollToOffset({offset, animated: true});
   }, [gridPadY, rowStep]);
 
+  const handleGalleryScrollToIndexFailed = useCallback((info: {index: number}) => {
+    const offset = Math.max(0, galleryMetrics.gridPadY + info.index * galleryMetrics.rowStep);
+    galleryListRef.current?.scrollToOffset({offset, animated: true});
+  }, [galleryMetrics.gridPadY, galleryMetrics.rowStep]);
+
   const rowSeparator = useCallback(() => <View style={{height: gap}} />, [gap]);
+  const galleryRowSeparator = useCallback(() => <View style={{height: galleryMetrics.gap}} />, [galleryMetrics.gap]);
 
   const getItemLayout = useCallback((_: ArrayLike<FirePhoto> | null | undefined, row: number) => ({
     length: tileHeight,
     offset: gridPadY + row * rowStep,
     index: row,
   }), [gridPadY, rowStep, tileHeight]);
+
+  const getGalleryItemLayout = useCallback((_: ArrayLike<FireGalleryCard> | null | undefined, row: number) => ({
+    length: galleryMetrics.cardHeight,
+    offset: galleryMetrics.gridPadY + row * galleryMetrics.rowStep,
+    index: row,
+  }), [galleryMetrics.cardHeight, galleryMetrics.gridPadY, galleryMetrics.rowStep]);
 
   const renderTile = useCallback(({item, index}: {item: FirePhoto; index: number}) => (
     <PhotoTile
@@ -484,6 +753,20 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
     />
   ), [captionHeight, handleFocusRow, imageHeight, openPhoto, restoredIndex, scale, tileWidth]);
 
+  const renderGalleryCard = useCallback(({item, index}: {item: FireGalleryCard; index: number}) => (
+    <GalleryCard
+      card={item}
+      rowIndex={Math.floor(index / TV_GALLERY_COLUMNS)}
+      width={galleryMetrics.cardWidth}
+      coverHeight={galleryMetrics.coverHeight}
+      footerHeight={galleryMetrics.footerHeight}
+      scale={scale}
+      preferred={index === restoredGalleryIndex}
+      onPressCard={openGallery}
+      onFocusRow={handleFocusGalleryRow}
+    />
+  ), [galleryMetrics.cardWidth, galleryMetrics.coverHeight, galleryMetrics.footerHeight, handleFocusGalleryRow, openGallery, restoredGalleryIndex, scale]);
+
   useEffect(() => {
     if (pairingConnected && photos.length > 0) {
       closePairing();
@@ -495,7 +778,7 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
   }, [selectedId, selected, closeViewer]);
 
   useEffect(() => {
-    if (!playing || showPairing || showVoice || Boolean(liveCast) || !selected || playable.length < 2) return;
+    if (!playing || showPairing || showVoice || syncMenuOpen || Boolean(liveCast) || !selected || playable.length < 2) return;
     const timeout = setTimeout(() => {
       const next = adjacentPhotoId(playable, selected.id, 1, true);
       if (next) {
@@ -525,12 +808,14 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
         return true;
       }
       if (showVoice) {closeVoiceModal(); return true;}
+      if (syncMenuOpen) {closeSyncMenu(); return true;}
       if (showPairing) {closePairing(); return true;}
       if (selectedId !== null) {closeViewer(); return true;}
+      if (hasMultipleGalleries && activeGalleryId !== null) {returnToGalleries(); return true;}
       return false;
     });
     return () => handler.remove();
-  }, [closePairing, closeViewer, closeVoiceModal, liveCast, onRejectLiveCast, onStopLiveCast, selectedId, showPairing, showVoice]);
+  }, [activeGalleryId, closePairing, closeSyncMenu, closeViewer, closeVoiceModal, hasMultipleGalleries, liveCast, onRejectLiveCast, onStopLiveCast, returnToGalleries, selectedId, showPairing, showVoice, syncMenuOpen]);
 
   const pulseHud = useCallback(() => setHudPulse(value => value + 1), []);
   // Stable across renders so the viewer's mount-only lease effect never refires.
@@ -542,7 +827,7 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
   }, [onCloseVideoStream]);
 
   useTVEventHandler(event => {
-    if (showPairing || showVoice) return;
+    if (showPairing || showVoice || syncMenuOpen) return;
     if (liveCast) {
       if (liveCast.phase === 'live') pulseHud();
       return;
@@ -620,30 +905,48 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
     />) : <View style={{width, height, paddingHorizontal: safeX, paddingTop: safeTop, paddingBottom: safeBottom}}>
       <View style={{height: headerHeight, marginBottom: headerMarginBottom, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 * scale}}>
         <View style={{flexDirection: 'row', alignItems: 'center', gap: 14 * scale, flex: 1, minWidth: 0}}>
-          <View>
-            <Text style={{color: '#c5f5ae', fontSize: 11 * scale, fontWeight: '700', letterSpacing: 2.6 * scale}}>FOTOS / TV</Text>
+          {!showGalleriesHome && hasMultipleGalleries && photos.length > 0 && (
+            <TvButton label="← Galleries" onPress={returnToGalleries} compact scale={scale} />
+          )}
+          <View style={{flexShrink: 1, minWidth: 0}}>
+            <Text numberOfLines={1} style={{color: '#c5f5ae', fontSize: 11 * scale, fontWeight: '700', letterSpacing: 2.2 * scale}}>
+              {showGalleriesHome ? 'FOTOS / TV' : activeGalleryMeta ? `FOTOS / TV · ${activeGalleryMeta.toUpperCase()}` : 'FOTOS / TV'}
+            </Text>
             <Text numberOfLines={1} style={{color: '#f1f5f1', fontSize: 22 * scale, fontWeight: '600', marginTop: 2 * scale}}>
               {photos.length > 0
-                ? <>{filter === 'favorites' ? 'Favorites' : activeCollection ? activeCollection.name : 'Your gallery'}<Text style={{color: '#8c9ca7', fontWeight: '400'}}> · {visible.length}</Text></>
+                ? showGalleriesHome
+                  ? <>Galleries<Text style={{color: '#8c9ca7', fontWeight: '400'}}> · {collections.length}</Text></>
+                  : <>{activeGalleryTitle}<Text style={{color: '#8c9ca7', fontWeight: '400'}}> · {visible.length}</Text></>
                 : 'Your photos on the big screen'}
             </Text>
           </View>
-          {syncActivity?.active && <View style={{flexDirection: 'row', alignItems: 'center', gap: 6 * scale, paddingHorizontal: 10 * scale, paddingVertical: 5 * scale, borderRadius: 999, backgroundColor: '#183426', borderWidth: scale, borderColor: '#4d8a64'}}>
+          {(syncActivity?.active || booting) && <View style={{flexDirection: 'row', alignItems: 'center', gap: 6 * scale, paddingHorizontal: 10 * scale, paddingVertical: 5 * scale, borderRadius: 999, backgroundColor: '#183426', borderWidth: scale, borderColor: '#4d8a64'}}>
             <ActivityIndicator size="small" color="#c5f5ae" />
             <Text style={{color: '#d7f5e3', fontSize: 12 * scale, fontWeight: '600'}}>
-              {syncActivity.receivedCount > 0 ? `Syncing · ${syncActivity.receivedCount}` : 'Syncing…'}
+              {syncActivity?.active
+                ? (syncActivity.receivedCount > 0 ? `Syncing · ${syncActivity.receivedCount}` : 'Syncing…')
+                : (startupStage || 'Verifying…')}
             </Text>
           </View>}
         </View>
         <View style={{flexDirection: 'row', alignItems: 'center', gap: 10 * scale}}>
-          {peers.length > 0 && <View style={{flexDirection: 'row', alignItems: 'center', gap: 7 * scale, paddingHorizontal: 12 * scale, paddingVertical: 7 * scale, borderRadius: 999, backgroundColor: connectedPeers.length > 0 ? '#183426' : '#1b2933', borderWidth: scale, borderColor: connectedPeers.length > 0 ? '#4d8a64' : '#34414b'}}>
-            <View style={{width: 7 * scale, height: 7 * scale, borderRadius: 4 * scale, backgroundColor: connectedPeers.length > 0 ? '#c5f5ae' : '#8c9ca7'}} />
-            <Text numberOfLines={1} style={{color: connectedPeers.length > 0 ? '#d7f5e3' : '#b4c1c9', fontSize: 12 * scale, fontWeight: '600', maxWidth: 190 * scale}}>{peerStatusLabel}</Text>
-          </View>}
-          {photos.length > 0 && favorites.length > 0 && !showCollectionBar && <>
-            <TvButton label="All" onPress={() => setFilter('all')} active={filter === 'all'} compact scale={scale} />
-            <TvButton label={`★ ${favorites.length}`} onPress={() => setFilter('favorites')} active={filter === 'favorites'} compact scale={scale} />
+          {peers.length > 0 && (
+            <PeerStatusButton
+              label={peerStatusLabel}
+              connected={connectedPeers.length > 0}
+              pendingCount={availableSupplyCount}
+              disabled={status !== 'ready'}
+              scale={scale}
+              onPress={openSyncMenu}
+            />
+          )}
+          {!showGalleriesHome && photos.length > 0 && galleryFavorites.length > 0 && effectiveGalleryId !== FAVORITES_GALLERY_ID && <>
+            <TvButton label="All" onPress={() => setInGalleryFavoritesOnly(false)} active={!inGalleryFavoritesOnly} compact scale={scale} />
+            <TvButton label={`★ ${galleryFavorites.length}`} onPress={() => setInGalleryFavoritesOnly(true)} active={inGalleryFavoritesOnly} compact scale={scale} />
           </>}
+          {onRescanUsb && usbVolumes.length > 0 && (showGalleriesHome || !hasMultipleGalleries || activeCollection?.source === 'usb') && (
+            <TvButton label="Rescan USB" onPress={onRescanUsb} compact scale={scale} />
+          )}
           {onOpenVoice && <TvButton label={voice?.state === 'speaking' ? 'Listening…' : 'Talk'} onPress={openVoiceModal} active={showVoice} disabled={status !== 'ready'} compact scale={scale} />}
           {photos.length > 0 && (status === 'error'
             ? <TvButton label="Reconnect" onPress={onRetry} compact scale={scale} />
@@ -651,23 +954,31 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
           <TvButton label={peers.length > 0 ? 'Pair device' : 'Pair a device'} onPress={openPairing} disabled={status !== 'ready'} preferred={status === 'ready' && photos.length === 0} compact scale={scale} />
         </View>
       </View>
-      {showCollectionBar && <View style={{height: collectionBarHeight, marginBottom: collectionBarGap, flexDirection: 'row', alignItems: 'center', gap: 8 * scale}}>
-        <TvButton label={`All (${photos.length})`} onPress={() => setFilter('all')} active={filter === 'all'} compact scale={scale} />
-        {favorites.length > 0 && <TvButton label={`★ ${favorites.length}`} onPress={() => setFilter('favorites')} active={filter === 'favorites'} compact scale={scale} />}
-        {collections.map(col => (
-          <TvButton
-            key={col.id}
-            label={col.source === 'usb' ? `USB · ${col.name} (${col.count})` : `${col.name} (${col.count})`}
-            onPress={() => setFilter(col.id)}
-            active={filter === col.id}
-            compact
-            scale={scale}
-          />
-        ))}
-        {onRescanUsb && usbVolumes.length > 0 && <TvButton label="Rescan USB" onPress={onRescanUsb} compact scale={scale} />}
-      </View>}
-      {photos.length > 0 ? (
+      {photos.length > 0 ? (showGalleriesHome ? (
         <FlatList
+          key="galleries-home-grid"
+          ref={galleryListRef}
+          style={{height: gridViewportHeight}}
+          data={galleryCards}
+          keyExtractor={card => card.id}
+          numColumns={TV_GALLERY_COLUMNS}
+          extraData={lastGalleryId}
+          columnWrapperStyle={{gap: galleryMetrics.gap}}
+          ItemSeparatorComponent={galleryRowSeparator}
+          contentContainerStyle={{paddingVertical: galleryMetrics.gridPadY}}
+          showsVerticalScrollIndicator={false}
+          initialScrollIndex={totalGalleryRows > 0 ? Math.min(totalGalleryRows - 1, Math.floor(restoredGalleryIndex / TV_GALLERY_COLUMNS)) : 0}
+          getItemLayout={getGalleryItemLayout}
+          onScrollToIndexFailed={handleGalleryScrollToIndexFailed}
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={5}
+          removeClippedSubviews={false}
+          renderItem={renderGalleryCard}
+        />
+      ) : (
+        <FlatList
+          key={`photos-grid:${effectiveGalleryId}`}
           ref={listRef}
           style={{height: gridViewportHeight}}
           data={visible}
@@ -687,7 +998,7 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
           removeClippedSubviews={false}
           renderItem={renderTile}
         />
-      ) : <View style={[styles.empty, {height: gridViewportHeight}]}>
+      )) : <View style={[styles.empty, {height: gridViewportHeight}]}>
         {status === 'starting' ? <>
           <ActivityIndicator color="#c5f5ae" size="large" />
           <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600', marginTop: 22 * scale}}>Opening your library</Text>
@@ -719,7 +1030,16 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
                 ? 'Select photo collections to share in the Fotos app on your phone.\nYour shared photos will appear here automatically.'
                 : 'Open Fotos on your paired device and choose photo collections to share.\nThis TV will receive them automatically as soon as your device connects.'}
           </Text>
-          <Text style={{color: '#708794', fontSize: 13 * scale, marginTop: 20 * scale}}>
+          <View style={{marginTop: 22 * scale}}>
+            <TvButton
+              label={peerSync.some(p => p.items.length > 0) ? 'Choose collections to sync' : 'Sync settings'}
+              onPress={openSyncMenu}
+              disabled={status !== 'ready'}
+              preferred={status === 'ready'}
+              scale={scale}
+            />
+          </View>
+          <Text style={{color: '#708794', fontSize: 13 * scale, marginTop: 16 * scale}}>
             {syncActivity?.active
               ? (syncActivity.receivedCount > 0
                 ? `Live encrypted sync active · ${syncActivity.receivedCount} ${syncActivity.receivedCount === 1 ? 'photo' : 'photos'} synced`
@@ -732,7 +1052,16 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
           <View style={{width: 66 * scale, height: 54 * scale, borderWidth: 2 * scale, borderColor: '#51695c', borderRadius: 10 * scale, justifyContent: 'center', alignItems: 'center', marginBottom: 22 * scale}}><Text style={{color: '#c5f5ae', fontSize: 29 * scale}}>＋</Text></View>
           <Text style={{color: '#f2f5f3', fontSize: 31 * scale, fontWeight: '600'}}>Bring your photos to the big screen</Text>
           <Text style={{color: '#a9b8c0', fontSize: 17 * scale, lineHeight: 26 * scale, textAlign: 'center', maxWidth: 610 * scale, marginTop: 14 * scale}}>Pair this TV with an existing Fotos device.{"\n"}Your shared photos will appear here.</Text>
-          <Text style={{color: '#708794', fontSize: 13 * scale, marginTop: 20 * scale}}>Choose “Pair a device” above to get started.</Text>
+          <View style={{marginTop: 22 * scale}}>
+            <TvButton
+              label={peerSync.some(p => p.items.length > 0) ? 'Choose collections to sync' : 'Sync settings'}
+              onPress={openSyncMenu}
+              disabled={status !== 'ready'}
+              preferred={status === 'ready'}
+              scale={scale}
+            />
+          </View>
+          <Text style={{color: '#708794', fontSize: 13 * scale, marginTop: 16 * scale}}>Choose “Pair a device” above to get started.</Text>
         </>}
       </View>}
       <View style={{height: footerHeight, marginTop: footerMarginTop, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 24 * scale}}>
@@ -742,7 +1071,13 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
           {usbVolumes.length > 0 ? ` · USB: ${usbVolumes.map(v => v.label).join(', ')}` : ''}
           {status === 'error' && error ? ` · ${error}` : status === 'starting' && startupStage ? ` · ${startupStage}` : ''}
         </Text>
-        <Text style={{color: '#718591', fontSize: 12 * scale}}>D-pad  Explore     ·     Select  Open     ·     Play  Slideshow</Text>
+        <Text style={{color: '#718591', fontSize: 12 * scale}}>
+          {showGalleriesHome
+            ? 'D-pad  Choose gallery     ·     Select  Open     ·     Play  Slideshow'
+            : hasMultipleGalleries && photos.length > 0
+              ? 'D-pad  Explore     ·     Select  Open     ·     Back  Galleries'
+              : 'D-pad  Explore     ·     Select  Open     ·     Play  Slideshow'}
+        </Text>
       </View>
     </View>}
     <Modal visible={showVoice} transparent animationType="fade" onRequestClose={closeVoiceModal} supportedOrientations={['landscape']}>
@@ -840,6 +1175,22 @@ export function FireTvApp({status, startupStage, startupProgress, error, photos,
         </View>
       </View>
     </Modal>
+    <SyncMenuModal
+      visible={syncMenuOpen}
+      scale={scale}
+      width={width}
+      height={height}
+      peers={peers}
+      peerSync={peerSync}
+      usbCollections={usbCollections}
+      usbVolumes={usbVolumes}
+      onClose={closeSyncMenu}
+      onOpenPairing={openPairing}
+      onRescanUsb={onRescanUsb}
+      onToggleCollectionDemand={onToggleCollectionDemand}
+      onSetPeerDemandPolicy={onSetPeerDemandPolicy}
+      renderButton={props => <TvButton {...props} />}
+    />
     {liveCast && (
       <LiveCastView
         liveCast={liveCast}

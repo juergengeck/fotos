@@ -306,6 +306,7 @@ export async function discoverUsbGalleries(
           takenAt: existing.exif?.date ?? toIsoDate(file.mtime),
           contentHash: existing.contentHash || undefined,
           collectionId,
+          collectionIds: [collectionId],
           collectionName: folderName,
           source: 'usb',
         });
@@ -353,6 +354,7 @@ export async function discoverUsbGalleries(
         hdCached: true,
         takenAt,
         collectionId,
+        collectionIds: [collectionId],
         collectionName: folderName,
         source: 'usb',
       });
@@ -382,11 +384,17 @@ export async function discoverUsbGalleries(
     ].sort();
 
     if (localPhotos.length > 0) {
+      const sortedLocal = [...localPhotos].sort(
+        (a, b) => (b.takenAt ?? '').localeCompare(a.takenAt ?? '') || a.name.localeCompare(b.name),
+      );
+      const coverPhoto = sortedLocal.find(p => Boolean(p.thumbnailUri))
+        ?? sortedLocal.find(p => !p.mimeType?.startsWith('video/') && Boolean(p.mediaUri));
       collections.push({
         id: collectionId,
         name: folderName,
         source: 'usb',
         count: localPhotos.length,
+        ...(coverPhoto ? {coverUri: coverPhoto.thumbnailUri ?? coverPhoto.mediaUri} : {}),
         volumeLabel: root.volumeLabel,
         dateRangeStart: dates[0],
         dateRangeEnd: dates.length > 0 ? dates[dates.length - 1] : undefined,

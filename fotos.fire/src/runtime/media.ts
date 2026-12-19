@@ -1,6 +1,6 @@
 import type {FotosEntry, FotosMediaVariant} from '@refinio/fotos.core';
 import type {ReceivedFotosShareScope} from '@refinio/fotos.core/received-shares';
-import type {FirePhoto} from '../ui/types';
+import type {FireCollection, FirePhoto, FireTvPeerSyncOverview} from '../ui/types';
 import {
   ESTIMATED_PREVIEW_BYTES,
   ESTIMATED_THUMBNAIL_BYTES,
@@ -285,32 +285,179 @@ function knownBytes(
   return fallback;
 }
 
-export async function projectVerifiedPhotos(
-  scopes: ReceivedFotosShareScope[],
-  deps: PhotoProjectionDependencies,
-  budget?: PhotoProjectionBudget,
-): Promise<FirePhoto[]> {
-  const entries = new Map<string, {entry: FotosEntry; favorite: boolean; scopeKind: string}>();
-  for (const scope of scopes) {
-    if (scope.status !== 'active' || !scope.verified) continue;
-    for (const entry of scope.entries) {
-      if (!isShowableEntryMime(entry.mime)) continue;
-      const scopeKind = scope.scope?.kind ?? 'gallery';
-      const seen = entries.get(entry.contentHash);
-      if (!seen) {
-        entries.set(entry.contentHash, {entry, favorite: entry.favorite === true, scopeKind});
-      } else {
-        seen.favorite = seen.favorite || entry.favorite === true;
-        // Explicit collection shares outrank broader gallery/person scopes.
-        if (seen.scopeKind !== 'collection' && scopeKind === 'collection') seen.scopeKind = scopeKind;
+export interface ProjectedGalleriesResult {
+  photos: FirePhoto[];
+  collections: FireCollection[];
+  peerSync?: FireTvPeerSyncOverview[];
+}
+
+export interface ProjectVerifiedGalleriesOptions {
+  peerNames?: ReadonlyMap<string, string>;
+  /** Optional demand filter: paused scopes are excluded from display & cache budget. */
+  isScopeDemanded?: (issuer: string, scope: {kind: 'gallery' | 'collection' | 'person'; id: string}) => boolean;
+}
+
+const OPAQUE_SCOPE_ID_RE = /^(?:fotos-[a-z0-9-]+:|(?:[0-9a-f]{64})|(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))/i;
+const GENERIC_FOLDER_NAMES = new Set(['photo library', 'shared files', 'photos', '']);
+
+/**
+ * Derive a clean human-readable TV gallery title for a verified share scope.
+ * Prefers explicit `scopeName` from the manifest, then falls back cleanly for
+ * legacy shares that predate `scopeName`.
+ */
+export function deriveSharedGalleryTitle(
+  scope: Pick<ReceivedFotosShareScope, 'scope' | 'scopeName'>,
+  entries: readonly FotosEntry[],
+): string {
+  const explicitName = scope.scopeName?.trim();
+  if (explicitName) return explicitName;
+  const kind = scope.scope?.kind ?? 'gallery';
+  const rawId = scope.scope?.id?.trim() ?? '';
+  if (kind === 'gallery') {
+    if (rawId && rawId !== 'main' && !OPAQUE_SCOPE_ID_RE.test(rawId) && rawId.length <= 80) {
+      return rawId;
+    }
+    return 'Shared Library';
+  }
+  if (kind === 'person') {
+    if (rawId && !OPAQUE_SCOPE_ID_RE.test(rawId) && rawId.length <= 80) {
+      return rawId;
+    }
+    return 'Shared People';
+  }
+  if (rawId && !OPAQUE_SCOPE_ID_RE.test(rawId) && rawId.length <= 80) {
+    return rawId;
+  }
+  const folders = new Set<string>();
+  for (const entry of entries) {
+    const folder = entry.folderPath?.trim();
+    if (folder && !GENERIC_FOLDER_NAMES.has(folder.toLocaleLowerCase())) {
+      folders.add(folder.split('/').pop() ?? folder);
+    }
+  }
+  if (folders.size === 1) {
+    return [...folders][0];
+  }
+  return 'Shared Collection';
+}
+
+export function sharedGalleryId(
+  scope: Pick<ReceivedFotosShareScope, 'certificateIdHash' | 'issuer' | 'scope'>,
+  fallbackIndex = 0,
+): string {
+  const certId = scope.certificateIdHash?.trim();
+  if (certId) return `shared:${certId}`;
+  const issuer = scope.issuer?.trim() || 'peer';
+  const kind = scope.scope?.kind ?? 'gallery';
+  const id = scope.scope?.id?.trim() || `scope-${fallbackIndex}`;
+  return `shared:${issuer}:${kind}:${id}`;
+}
+
+function formatMonthYear(iso?: string): string | undefined {
+  if (!iso) return undefined;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return date.toLocaleDateString(undefined, {year: 'numeric', month: 'short'});
+}
+
+function disambiguateSharedGalleryNames(collections: FireCollection[]): void {
+  const groups = new Map<string, FireCollection[]>();
+  for (const col of collections) {
+    const key = `${col.issuerId ?? ''}::${col.name.toLocaleLowerCase()}`;
+    const list = groups.get(key) ?? [];
+    list.push(col);
+    groups.set(key, list);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const dateLabels = group.map(col => formatMonthYear(col.dateRangeEnd ?? col.dateRangeStart));
+    const uniqueDates = new Set(dateLabels.filter(Boolean));
+    if (uniqueDates.size === group.length) {
+      for (let i = 0; i < group.length; i += 1) {
+        group[i].name = `${group[i].name} · ${dateLabels[i]}`;
+      }
+    } else {
+      for (let i = 0; i < group.length; i += 1) {
+        group[i].name = `${group[i].name} ${i + 1}`;
       }
     }
   }
+}
+
+export async function projectVerifiedGalleries(
+  scopes: ReceivedFotosShareScope[],
+  deps: PhotoProjectionDependencies,
+  budget?: PhotoProjectionBudget,
+  options?: ProjectVerifiedGalleriesOptions,
+): Promise<ProjectedGalleriesResult> {
+  interface ScopeMeta {
+    galleryId: string;
+    scope: ReceivedFotosShareScope;
+    showableEntries: FotosEntry[];
+    contentHashes: Set<string>;
+    name: string;
+  }
+  const activeScopesMeta: ScopeMeta[] = [];
+  const entries = new Map<string, {
+    entry: FotosEntry;
+    favorite: boolean;
+    scopeKind: string;
+    collectionIds: string[];
+    primaryCollectionName?: string;
+  }>();
+
+  let scopeIndex = 0;
+  for (const scope of scopes) {
+    if (scope.status !== 'active' || !scope.verified) continue;
+    if (options?.isScopeDemanded && !options.isScopeDemanded(scope.issuer, scope.scope)) {
+      continue;
+    }
+    const galleryId = sharedGalleryId(scope, scopeIndex++);
+    const showableEntries: FotosEntry[] = [];
+    const contentHashes = new Set<string>();
+    for (const entry of scope.entries) {
+      if (!isShowableEntryMime(entry.mime)) continue;
+      if (!contentHashes.has(entry.contentHash)) {
+        contentHashes.add(entry.contentHash);
+        showableEntries.push(entry);
+      }
+    }
+    if (showableEntries.length === 0) continue;
+    const name = deriveSharedGalleryTitle(scope, showableEntries);
+    activeScopesMeta.push({galleryId, scope, showableEntries, contentHashes, name});
+
+    const scopeKind = scope.scope?.kind ?? 'gallery';
+    for (const entry of showableEntries) {
+      const seen = entries.get(entry.contentHash);
+      if (!seen) {
+        entries.set(entry.contentHash, {
+          entry,
+          favorite: entry.favorite === true,
+          scopeKind,
+          collectionIds: [galleryId],
+          primaryCollectionName: name,
+        });
+      } else {
+        seen.favorite = seen.favorite || entry.favorite === true;
+        if (!seen.collectionIds.includes(galleryId)) {
+          seen.collectionIds.push(galleryId);
+        }
+        // Explicit collection shares outrank broader gallery/person scopes.
+        if (seen.scopeKind !== 'collection' && scopeKind === 'collection') {
+          seen.scopeKind = scopeKind;
+          seen.primaryCollectionName = name;
+        }
+      }
+    }
+  }
+
   interface CollectedPhoto {
     id: string;
     entry: FotosEntry;
     favorite: boolean;
     scopeKind: string;
+    collectionIds: string[];
+    primaryCollectionName?: string;
     variants: FotosMediaVariant[];
   }
   const entryValues = [...entries.values()];
@@ -319,7 +466,7 @@ export async function projectVerifiedPhotos(
   // parallel batches (BLOB byte materialization below stays strictly 1-at-a-time).
   for (let offset = 0; offset < entryValues.length; offset += 8) {
     const chunk = entryValues.slice(offset, offset + 8);
-    const batch = await Promise.all(chunk.map(async ({entry, favorite, scopeKind}) => {
+    const batch = await Promise.all(chunk.map(async ({entry, favorite, scopeKind, collectionIds, primaryCollectionName}) => {
       const id = await deps.entryId(entry);
       const variantHashes = [...entry.variants ?? []];
       const loadedVariants = await Promise.all(variantHashes.map(async hash => {
@@ -335,7 +482,7 @@ export async function projectVerifiedPhotos(
         return undefined;
       }));
       const variants = loadedVariants.filter((variant): variant is FotosMediaVariant => variant !== undefined);
-      return {id, entry, favorite, scopeKind, variants};
+      return {id, entry, favorite, scopeKind, collectionIds, primaryCollectionName, variants};
     }));
     collected.push(...batch);
   }
@@ -345,10 +492,11 @@ export async function projectVerifiedPhotos(
   const byTakenAt = (left: FirePhoto, right: FirePhoto): number =>
     (right.takenAt ?? '').localeCompare(left.takenAt ?? '') || left.id.localeCompare(right.id);
 
+  let photos: FirePhoto[];
   if (!budget) {
-    const photos: FirePhoto[] = [];
+    photos = [];
     // Bound native memory to one photo's encoded bytes during materialization.
-    for (const {id, entry, favorite, variants} of collected) {
+    for (const {id, entry, favorite, collectionIds, primaryCollectionName, variants} of collected) {
       const thumbnailVariant = variants.find(variant => variant.role === 'thumbnail' && variant.blob);
       let thumbnailUri = entry.thumb
         ? await deps.mediaUri(String(entry.thumb), 'image/jpeg')
@@ -364,104 +512,186 @@ export async function projectVerifiedPhotos(
         }
         if (mediaUri) break;
       }
-      photos.push({id, name: photoName(entry), thumbnailUri, mediaUri, mimeType: entry.mime,
-        favorite, takenAt: entry.capturedAt ?? entry.exifDate, contentHash: entry.contentHash});
-    }
-    return photos.sort(byTakenAt);
-  }
-
-  // Budgeted path: plan first across every verified photo, then materialize
-  // only admitted blobs so a nearly-full stick is never written past its cap.
-  const now = budget.now ?? Date.now();
-  const indexed = budget.cache.snapshotIndex();
-  const indexedByName = new Map(indexed.map(entry => [entry.name, entry]));
-  const lastTouchByHash = new Map<string, number>();
-  for (const entry of indexed) {
-    const current = lastTouchByHash.get(entry.hash) ?? 0;
-    if (entry.lastAccessedAt > current) lastTouchByHash.set(entry.hash, entry.lastAccessedAt);
-  }
-  const touchedAt = (hashes: Array<string | undefined>): number | undefined => {
-    let max = 0;
-    for (const hash of hashes) {
-      if (hash == null) continue;
-      max = Math.max(max, lastTouchByHash.get(String(hash)) ?? 0);
-    }
-    return max > 0 ? max : undefined;
-  };
-  const candidates: FireTvMediaCandidate[] = collected.map(({id, entry, favorite, scopeKind, variants}) => {
-    const thumbnailVariant = variants.find(variant => variant.role === 'thumbnail' && variant.blob);
-    const previewVariant = variants.find(variant => variant.role === 'preview' && variant.blob);
-    const originalVariant = variants.find(variant => variant.role === 'original' && variant.blob);
-    const thumbHash = thumbnailVariant?.blob ?? entry.thumb;
-    const candidate: FireTvMediaCandidate = {entryId: id, contentHash: entry.contentHash,
-      favorite, scopeKind, takenAt: entry.capturedAt ?? entry.exifDate,
-      lastAccessedAt: touchedAt([thumbHash != null ? String(thumbHash) : undefined,
-        previewVariant?.blob != null ? String(previewVariant.blob) : undefined,
-        originalVariant?.blob != null ? String(originalVariant.blob) : undefined])};
-    if (thumbHash != null) {
-      const mime = thumbnailVariant?.mime ?? 'image/jpeg';
-      candidate.thumb = {hash: String(thumbHash), mime,
-        bytes: knownBytes(indexedByName, blobCacheName(String(thumbHash), mime),
-          thumbnailVariant?.byteSize, ESTIMATED_THUMBNAIL_BYTES) ?? ESTIMATED_THUMBNAIL_BYTES};
-    }
-    if (previewVariant?.blob != null) {
-      candidate.preview = {hash: String(previewVariant.blob), mime: previewVariant.mime,
-        bytes: knownBytes(indexedByName,
-          blobCacheName(String(previewVariant.blob), previewVariant.mime),
-          previewVariant.byteSize, ESTIMATED_PREVIEW_BYTES) ?? ESTIMATED_PREVIEW_BYTES};
-    }
-    if (originalVariant?.blob != null) {
-      const size = knownBytes(indexedByName,
-        blobCacheName(String(originalVariant.blob), originalVariant.mime),
-        originalVariant.byteSize, undefined);
-      // Unknown original size cannot prove the TV byte cap: skip, never guess.
-      if (size !== undefined) {
-        candidate.original = {hash: String(originalVariant.blob),
-          mime: originalVariant.mime, bytes: size};
-      }
-    }
-    return candidate;
-  });
-  const plan = planFireTvMaterialization(candidates, indexed, budget.budgetBytes, {now});
-  const keepByName = new Map(plan.toKeep.map(entry => [entry.name, entry]));
-
-  // Bound native memory to one photo's encoded bytes during materialization.
-  const photos: FirePhoto[] = [];
-  for (const {id, entry, favorite, variants} of collected) {
-    const thumbnailVariant = variants.find(variant => variant.role === 'thumbnail' && variant.blob);
-    const resolveKept = async (hash: string, mime: string): Promise<string | undefined> => {
-      const name = blobCacheName(hash, mime);
-      const kept = keepByName.get(name);
-      if (!kept) return undefined;
-      const uri = await deps.mediaUri(hash, mime);
-      if (!uri) return undefined;
-      budget.cache.noteResolved(name, kept.tier, kept.bytes, hash, mime, {
-        preserveAccessTime: true,
-        deferPersist: true,
+      photos.push({
+        id,
+        name: photoName(entry),
+        thumbnailUri,
+        mediaUri,
+        mimeType: entry.mime,
+        favorite,
+        takenAt: entry.capturedAt ?? entry.exifDate,
+        contentHash: entry.contentHash,
+        collectionId: collectionIds[0],
+        collectionIds,
+        collectionName: primaryCollectionName,
+        source: 'shared',
       });
-      budget.onResolvedBlob?.(id, hash);
-      return uri;
-    };
-    let thumbnailUri: string | undefined;
-    if (entry.thumb != null) thumbnailUri = await resolveKept(String(entry.thumb), 'image/jpeg');
-    if (!thumbnailUri && thumbnailVariant?.blob != null) {
-      thumbnailUri = await resolveKept(String(thumbnailVariant.blob), thumbnailVariant.mime);
     }
-    let mediaUri: string | undefined;
-    for (const role of ['preview', 'original'] as const) {
-      for (const variant of variants.filter(value => value.role === role && value.blob)) {
-        mediaUri = await resolveKept(String(variant.blob), variant.mime);
+    photos.sort(byTakenAt);
+  } else {
+    // Budgeted path: plan first across every verified photo, then materialize
+    // only admitted blobs so a nearly-full stick is never written past its cap.
+    const now = budget.now ?? Date.now();
+    const indexed = budget.cache.snapshotIndex();
+    const indexedByName = new Map(indexed.map(entry => [entry.name, entry]));
+    const lastTouchByHash = new Map<string, number>();
+    for (const entry of indexed) {
+      const current = lastTouchByHash.get(entry.hash) ?? 0;
+      if (entry.lastAccessedAt > current) lastTouchByHash.set(entry.hash, entry.lastAccessedAt);
+    }
+    const touchedAt = (hashes: Array<string | undefined>): number | undefined => {
+      let max = 0;
+      for (const hash of hashes) {
+        if (hash == null) continue;
+        max = Math.max(max, lastTouchByHash.get(String(hash)) ?? 0);
+      }
+      return max > 0 ? max : undefined;
+    };
+    const candidates: FireTvMediaCandidate[] = collected.map(({id, entry, favorite, scopeKind, variants}) => {
+      const thumbnailVariant = variants.find(variant => variant.role === 'thumbnail' && variant.blob);
+      const previewVariant = variants.find(variant => variant.role === 'preview' && variant.blob);
+      const originalVariant = variants.find(variant => variant.role === 'original' && variant.blob);
+      const thumbHash = thumbnailVariant?.blob ?? entry.thumb;
+      const candidate: FireTvMediaCandidate = {entryId: id, contentHash: entry.contentHash,
+        favorite, scopeKind, takenAt: entry.capturedAt ?? entry.exifDate,
+        lastAccessedAt: touchedAt([thumbHash != null ? String(thumbHash) : undefined,
+          previewVariant?.blob != null ? String(previewVariant.blob) : undefined,
+          originalVariant?.blob != null ? String(originalVariant.blob) : undefined])};
+      if (thumbHash != null) {
+        const mime = thumbnailVariant?.mime ?? 'image/jpeg';
+        candidate.thumb = {hash: String(thumbHash), mime,
+          bytes: knownBytes(indexedByName, blobCacheName(String(thumbHash), mime),
+            thumbnailVariant?.byteSize, ESTIMATED_THUMBNAIL_BYTES) ?? ESTIMATED_THUMBNAIL_BYTES};
+      }
+      if (previewVariant?.blob != null) {
+        candidate.preview = {hash: String(previewVariant.blob), mime: previewVariant.mime,
+          bytes: knownBytes(indexedByName,
+            blobCacheName(String(previewVariant.blob), previewVariant.mime),
+            previewVariant.byteSize, ESTIMATED_PREVIEW_BYTES) ?? ESTIMATED_PREVIEW_BYTES};
+      }
+      if (originalVariant?.blob != null) {
+        const size = knownBytes(indexedByName,
+          blobCacheName(String(originalVariant.blob), originalVariant.mime),
+          originalVariant.byteSize, undefined);
+        // Unknown original size cannot prove the TV byte cap: skip, never guess.
+        if (size !== undefined) {
+          candidate.original = {hash: String(originalVariant.blob),
+            mime: originalVariant.mime, bytes: size};
+        }
+      }
+      return candidate;
+    });
+    const plan = planFireTvMaterialization(candidates, indexed, budget.budgetBytes, {now});
+    const keepByName = new Map(plan.toKeep.map(entry => [entry.name, entry]));
+
+    // Bound native memory to one photo's encoded bytes during materialization.
+    photos = [];
+    for (const {id, entry, favorite, collectionIds, primaryCollectionName, variants} of collected) {
+      const thumbnailVariant = variants.find(variant => variant.role === 'thumbnail' && variant.blob);
+      const resolveKept = async (hash: string, mime: string): Promise<string | undefined> => {
+        const name = blobCacheName(hash, mime);
+        const kept = keepByName.get(name);
+        if (!kept) return undefined;
+        const uri = await deps.mediaUri(hash, mime);
+        if (!uri) return undefined;
+        budget.cache.noteResolved(name, kept.tier, kept.bytes, hash, mime, {
+          preserveAccessTime: true,
+          deferPersist: true,
+        });
+        budget.onResolvedBlob?.(id, hash);
+        return uri;
+      };
+      let thumbnailUri: string | undefined;
+      if (entry.thumb != null) thumbnailUri = await resolveKept(String(entry.thumb), 'image/jpeg');
+      if (!thumbnailUri && thumbnailVariant?.blob != null) {
+        thumbnailUri = await resolveKept(String(thumbnailVariant.blob), thumbnailVariant.mime);
+      }
+      let mediaUri: string | undefined;
+      for (const role of ['preview', 'original'] as const) {
+        for (const variant of variants.filter(value => value.role === role && value.blob)) {
+          mediaUri = await resolveKept(String(variant.blob), variant.mime);
+          if (mediaUri) break;
+        }
         if (mediaUri) break;
       }
-      if (mediaUri) break;
+      photos.push({
+        id,
+        name: photoName(entry),
+        thumbnailUri,
+        mediaUri,
+        mimeType: entry.mime,
+        favorite,
+        takenAt: entry.capturedAt ?? entry.exifDate,
+        contentHash: entry.contentHash,
+        collectionId: collectionIds[0],
+        collectionIds,
+        collectionName: primaryCollectionName,
+        source: 'shared',
+      });
     }
-    photos.push({id, name: photoName(entry), thumbnailUri, mediaUri, mimeType: entry.mime,
-      favorite, takenAt: entry.capturedAt ?? entry.exifDate, contentHash: entry.contentHash});
+    for (const evicted of plan.toEvict) budget.cache.deleteName(evicted.name);
+    budget.cache.reconcileAuthorized(new Set(plan.toKeep.map(entry => entry.name)));
+    budget.cache.flushIndex();
+    photos.sort(byTakenAt);
   }
-  for (const evicted of plan.toEvict) budget.cache.deleteName(evicted.name);
-  budget.cache.reconcileAuthorized(new Set(plan.toKeep.map(entry => entry.name)));
-  budget.cache.flushIndex();
-  return photos.sort(byTakenAt);
+
+  const photoByContentHash = new Map<string, FirePhoto>();
+  for (const photo of photos) {
+    if (photo.contentHash) photoByContentHash.set(photo.contentHash, photo);
+  }
+
+  const collections: FireCollection[] = activeScopesMeta.map(({galleryId, scope, contentHashes, name}) => {
+    const memberPhotos: FirePhoto[] = [];
+    for (const contentHash of contentHashes) {
+      const photo = photoByContentHash.get(contentHash);
+      if (photo) memberPhotos.push(photo);
+    }
+    memberPhotos.sort(byTakenAt);
+    const coverPhoto = memberPhotos.find(photo => Boolean(photo.thumbnailUri))
+      ?? memberPhotos.find(photo => Boolean(photo.mediaUri));
+    const dates = memberPhotos
+      .map(photo => photo.takenAt)
+      .filter((value): value is string => Boolean(value))
+      .sort();
+    const issuerId = scope.issuer?.trim() || undefined;
+    const issuerName = issuerId ? options?.peerNames?.get(issuerId) : undefined;
+    return {
+      id: galleryId,
+      name,
+      source: 'shared' as const,
+      count: memberPhotos.length,
+      ...(coverPhoto ? {coverUri: coverPhoto.thumbnailUri ?? coverPhoto.mediaUri} : {}),
+      scopeKind: scope.scope?.kind ?? 'gallery',
+      ...(issuerId ? {issuerId} : {}),
+      ...(issuerName ? {issuerName} : {}),
+      ...(dates.length > 0 ? {dateRangeStart: dates[0], dateRangeEnd: dates[dates.length - 1]} : {}),
+    };
+  });
+
+  collections.sort((left, right) =>
+    (right.dateRangeEnd ?? '').localeCompare(left.dateRangeEnd ?? '')
+    || left.name.localeCompare(right.name)
+    || left.id.localeCompare(right.id),
+  );
+  disambiguateSharedGalleryNames(collections);
+
+  const nameById = new Map(collections.map(col => [col.id, col.name]));
+  for (const photo of photos) {
+    if (photo.collectionId && nameById.has(photo.collectionId)) {
+      photo.collectionName = nameById.get(photo.collectionId);
+    }
+  }
+
+  return {photos, collections};
+}
+
+export async function projectVerifiedPhotos(
+  scopes: ReceivedFotosShareScope[],
+  deps: PhotoProjectionDependencies,
+  budget?: PhotoProjectionBudget,
+): Promise<FirePhoto[]> {
+  const result = await projectVerifiedGalleries(scopes, deps, budget);
+  return result.photos;
 }
 
 /** Map each verified active issuer to the video content hashes they share with this TV. */

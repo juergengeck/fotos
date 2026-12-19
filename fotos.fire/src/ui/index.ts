@@ -1,2 +1,2 @@
 export {FireTvApp} from './FireTvApp';
-export type {FirePhoto, FireTvAppProps} from './types';
+export type {FireCollection, FirePhoto, FireTvAppProps} from './types';

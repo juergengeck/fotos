@@ -8,7 +8,7 @@ const compiled = await build({
     resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'ts'},
   bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent',
 });
-const {RuntimeController, BlobMediaCache, blobCacheName, projectVerifiedPhotos, indexProjectedVideosByPeer,
+const {RuntimeController, BlobMediaCache, blobCacheName, projectVerifiedPhotos, projectVerifiedGalleries, deriveSharedGalleryTitle, indexProjectedVideosByPeer,
   loadDeviceIdentity, openDeviceAccount, DEVICE_IDENTITY_KEY, DEVICE_STORAGE_DIRECTORY, classifyFotosArrival, admitRuntimeSchema,
   enablePairedPeerConnections, createPeerConnectionDemander} = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
 
@@ -312,6 +312,8 @@ test('native arrivals distinguish authorization evidence from blob and variant m
   assert.equal(classifyFotosArrival({kind: 'blob', type: 'BLOB'}), 'media');
   assert.equal(classifyFotosArrival({kind: 'object', type: 'FotosMediaVariant'}), 'media');
   assert.equal(classifyFotosArrival({kind: 'object', type: 'FotosEntry'}), 'media');
+  assert.equal(classifyFotosArrival({kind: 'object', type: 'RuntimeSupply'}), 'media');
+  assert.equal(classifyFotosArrival({kind: 'object', type: 'RuntimeDemand'}), 'media');
   assert.equal(classifyFotosArrival({kind: 'object', type: 'Unrelated'}), undefined);
 });
 
@@ -1247,4 +1249,278 @@ test('indexProjectedVideosByPeer maps active verified videos only to the sharing
   assert.equal(byPeer.get('peer-b')?.has(videoB.contentHash), true);
   assert.equal(byPeer.get('peer-b')?.has(videoA.contentHash), false);
   assert.equal(byPeer.has('peer-c'), false);
+});
+
+test('projectVerifiedGalleries projects separate galleries per verified scope, tracks multi-collection membership, and resolves titles', async () => {
+  const peerAlice = 'a'.repeat(64);
+  const peerBob = 'b'.repeat(64);
+  const h1 = '1'.repeat(64);
+  const h2 = '2'.repeat(64);
+  const h3 = '3'.repeat(64);
+  const t1 = '4'.repeat(64);
+  const t2 = '5'.repeat(64);
+  const t3 = '6'.repeat(64);
+  const sharedEntry = {$type$: 'FotosEntry', contentHash: h1, streamId: 's1', mime: 'image/jpeg', size: 10, capturedAt: '2026-07-20T12:00:00Z', thumb: t1, variants: new Set()};
+  const aliceOnly = {$type$: 'FotosEntry', contentHash: h2, streamId: 's2', mime: 'image/jpeg', size: 10, capturedAt: '2026-07-10T12:00:00Z', thumb: t2, folderPath: 'Photo Library/Alps', variants: new Set()};
+  const bobEntry = {$type$: 'FotosEntry', contentHash: h3, streamId: 's3', mime: 'image/jpeg', size: 10, capturedAt: '2026-08-05T12:00:00Z', thumb: t3, variants: new Set()};
+
+  const scopes = [
+    {
+      certificateIdHash: 'cert-alice-summer',
+      issuer: peerAlice,
+      scope: {kind: 'collection', id: `fotos-gallery-collection:v1:${peerAlice}:550e8400-e29b-41d4-a716-446655440000`},
+      scopeName: 'Summer 2026',
+      status: 'active',
+      verified: true,
+      entries: [sharedEntry, aliceOnly],
+    },
+    {
+      certificateIdHash: 'cert-alice-alps',
+      issuer: peerAlice,
+      scope: {kind: 'collection', id: `fotos-gallery-collection:v1:${peerAlice}:660e8400-e29b-41d4-a716-446655440000`},
+      status: 'active',
+      verified: true,
+      // Legacy scope without scopeName falls back to common folderPath leaf.
+      entries: [aliceOnly],
+    },
+    {
+      certificateIdHash: 'cert-bob-main',
+      issuer: peerBob,
+      scope: {kind: 'gallery', id: 'main'},
+      scopeName: 'Bob Family Archive',
+      status: 'active',
+      verified: true,
+      entries: [sharedEntry, bobEntry],
+    },
+    {
+      certificateIdHash: 'cert-revoked',
+      issuer: peerBob,
+      scope: {kind: 'collection', id: 'revoked-trip'},
+      scopeName: 'Revoked Trip',
+      status: 'revoked',
+      verified: true,
+      entries: [bobEntry],
+    },
+  ];
+
+  const {photos, collections} = await projectVerifiedGalleries(scopes, {
+    entryId: async entry => entry.contentHash,
+    getVariant: async () => { throw Object.assign(new Error('missing'), {name: 'FileNotFoundError'}); },
+    mediaUri: async (blob, mime) => `file:///cache/${blobCacheName(blob, mime)}`,
+  }, undefined, {
+    peerNames: new Map([[peerAlice, 'Alice'], [peerBob, 'Bob']]),
+  });
+
+  assert.equal(photos.length, 3);
+  assert.equal(collections.length, 3);
+  assert.deepEqual(collections.map(c => ({id: c.id, name: c.name, count: c.count, issuerName: c.issuerName, hasCover: Boolean(c.coverUri)})), [
+    {id: 'shared:cert-bob-main', name: 'Bob Family Archive', count: 2, issuerName: 'Bob', hasCover: true},
+    {id: 'shared:cert-alice-summer', name: 'Summer 2026', count: 2, issuerName: 'Alice', hasCover: true},
+    {id: 'shared:cert-alice-alps', name: 'Alps', count: 1, issuerName: 'Alice', hasCover: true},
+  ]);
+
+  // Shared entry belongs to BOTH Alice's Summer 2026 and Bob's archive without duplicating the photo.
+  const photo1 = photos.find(p => p.id === h1);
+  assert.deepEqual(photo1.collectionIds, ['shared:cert-alice-summer', 'shared:cert-bob-main']);
+  const photo2 = photos.find(p => p.id === h2);
+  assert.deepEqual(photo2.collectionIds, ['shared:cert-alice-summer', 'shared:cert-alice-alps']);
+});
+
+test('deriveSharedGalleryTitle handles explicit scopeName, readable scopeId, folder fallback, and defaults', () => {
+  const opaque = 'fotos-gallery-collection:v1:' + 'a'.repeat(64) + ':550e8400-e29b-41d4-a716-446655440000';
+  assert.equal(deriveSharedGalleryTitle({scope: {kind: 'collection', id: opaque}, scopeName: 'Japan Trip'}, []), 'Japan Trip');
+  assert.equal(deriveSharedGalleryTitle({scope: {kind: 'collection', id: 'Family Favorites'}}, []), 'Family Favorites');
+  assert.equal(deriveSharedGalleryTitle({scope: {kind: 'gallery', id: 'main'}}, []), 'Shared Library');
+  assert.equal(deriveSharedGalleryTitle({scope: {kind: 'person', id: 'a'.repeat(64)}}, []), 'Shared People');
+  assert.equal(deriveSharedGalleryTitle({scope: {kind: 'collection', id: opaque}}, [
+    {contentHash: '1', folderPath: 'Trips/Italy'},
+    {contentHash: '2', folderPath: 'Trips/Italy'},
+  ]), 'Italy');
+  assert.equal(deriveSharedGalleryTitle({scope: {kind: 'collection', id: opaque}}, [
+    {contentHash: '1', folderPath: 'Photo Library'},
+  ]), 'Shared Collection');
+});
+
+test('RuntimeController projects multi-gallery collections, enriches peer names, and retires shared galleries on authorization', async () => {
+  let onPeersChanged;
+  let peers = [];
+  const issuerA = 'a'.repeat(64);
+  const sharedPhotos = [
+    {id: 's1', name: 'Beach', thumbnailUri: 'file:///s1.jpg', collectionId: 'shared:c1', collectionIds: ['shared:c1'], source: 'shared'},
+    {id: 's2', name: 'Ski', thumbnailUri: 'file:///s2.jpg', collectionId: 'shared:c2', collectionIds: ['shared:c2'], source: 'shared'},
+  ];
+  const sharedCols = [
+    {id: 'shared:c1', name: 'Summer', source: 'shared', count: 1, coverUri: 'file:///s1.jpg', issuerId: issuerA},
+    {id: 'shared:c2', name: 'Winter', source: 'shared', count: 1, coverUri: 'file:///s2.jpg', issuerId: issuerA},
+  ];
+  const usbResult = {
+    volumes: [{id: 'USB1', label: 'SanDisk', writable: true, totalBytes: 64e9, freeBytes: 32e9}],
+    collections: [{id: 'usb:USB1:Alps', name: 'Alps', source: 'usb', count: 1, coverUri: 'file:///usb-alps.jpg', volumeLabel: 'SanDisk'}],
+    photos: [{id: 'usb:USB1:Alps/peak.jpg', name: 'peak.jpg', thumbnailUri: 'file:///usb-alps.jpg', mediaUri: 'file:///peak.jpg', collectionId: 'usb:USB1:Alps', collectionIds: ['usb:USB1:Alps'], source: 'usb'}],
+  };
+
+  let pendingNext = deferred();
+  let calls = 0;
+  const port = backend({
+    projectGalleries: async () => ++calls === 1 ? {photos: sharedPhotos, collections: sharedCols} : pendingNext.promise,
+    projectUsbGalleries: async () => usbResult,
+    projectPeers: async () => peers,
+    subscribePeers: listener => { onPeersChanged = listener; return () => { onPeersChanged = undefined; }; },
+  });
+
+  const controller = new RuntimeController(port);
+  await controller.start();
+  assert.equal(controller.getSnapshot().photos.length, 3);
+  assert.deepEqual(controller.getSnapshot().collections.map(c => c.id), ['shared:c1', 'shared:c2', 'usb:USB1:Alps']);
+
+  // Peer profile arrival enriches issuerName on shared galleries without re-projecting media.
+  peers = [{id: issuerA, name: 'Elena', connected: true}];
+  onPeersChanged?.();
+  await flush();
+  assert.equal(controller.getSnapshot().collections[0].issuerName, 'Elena');
+  assert.equal(controller.getSnapshot().collections[1].issuerName, 'Elena');
+  assert.equal(calls, 1);
+
+  // Authorization arrival synchronously drops shared galleries & photos while keeping USB gallery alive.
+  port.arrival('authorization');
+  assert.deepEqual(controller.getSnapshot().collections.map(c => c.id), ['usb:USB1:Alps']);
+  assert.deepEqual(controller.getSnapshot().photos.map(p => p.id), ['usb:USB1:Alps/peak.jpg']);
+
+  pendingNext.resolve({photos: [], collections: []});
+  await flush();
+  assert.equal(controller.getSnapshot().status, 'ready');
+  assert.deepEqual(controller.getSnapshot().collections.map(c => c.id), ['usb:USB1:Alps']);
+  await controller.dispose();
+});
+
+test('projectVerifiedGalleries excludes paused scopes when isScopeDemanded returns false', async () => {
+  const peerAlice = 'a'.repeat(64);
+  const h1 = '1'.repeat(64);
+  const h2 = '2'.repeat(64);
+  const t1 = '4'.repeat(64);
+  const t2 = '5'.repeat(64);
+  const entryA = {$type$: 'FotosEntry', contentHash: h1, streamId: 's1', mime: 'image/jpeg', size: 10, thumb: t1, variants: new Set()};
+  const entryB = {$type$: 'FotosEntry', contentHash: h2, streamId: 's2', mime: 'image/jpeg', size: 10, thumb: t2, variants: new Set()};
+
+  const scopes = [
+    {
+      certificateIdHash: 'cert-active',
+      issuer: peerAlice,
+      scope: {kind: 'collection', id: 'col-active'},
+      scopeName: 'Active Trip',
+      status: 'active',
+      verified: true,
+      entries: [entryA],
+    },
+    {
+      certificateIdHash: 'cert-paused',
+      issuer: peerAlice,
+      scope: {kind: 'collection', id: 'col-paused'},
+      scopeName: 'Paused Trip',
+      status: 'active',
+      verified: true,
+      entries: [entryB],
+    },
+  ];
+
+  const {photos, collections} = await projectVerifiedGalleries(scopes, {
+    entryId: async entry => entry.contentHash,
+    getVariant: async () => { throw Object.assign(new Error('missing'), {name: 'FileNotFoundError'}); },
+    mediaUri: async (blob, mime) => `file:///cache/${blobCacheName(blob, mime)}`,
+  }, undefined, {
+    isScopeDemanded: (_issuer, scope) => scope.id !== 'col-paused',
+  });
+
+  assert.deepEqual(photos.map(p => p.id), [h1]);
+  assert.deepEqual(collections.map(c => c.name), ['Active Trip']);
+});
+
+test('RuntimeController hydrates cached boot snapshot while opening, settles on live projection, and delegates demand updates', async () => {
+  const opening = deferred();
+  const cleared = [];
+  const toggled = [];
+  const policies = [];
+  const syncItem = {
+    scopeKind: 'collection',
+    scopeId: 'col-1',
+    title: 'Summer',
+    itemCount: 3,
+    authorized: true,
+    demanded: true,
+    status: 'syncing',
+    galleryId: 'shared:cert-1',
+  };
+  let peerSyncState = [{
+    peerId: 'peer-gecko',
+    peerName: 'gecko',
+    connected: true,
+    mode: 'all',
+    hasSupplyCatalog: true,
+    items: [syncItem],
+  }];
+
+  const port = backend({
+    loadBootSnapshot: async () => ({
+      version: 1,
+      savedAt: 1700000000000,
+      photos: [{id: 'cached-1', name: 'Cached.jpg', source: 'shared', thumbnailUri: 'file:///cached-1.jpg', collectionId: 'shared:cert-1', collectionIds: ['shared:cert-1']}],
+      collections: [{id: 'shared:cert-1', name: 'Summer', source: 'shared', count: 1, coverUri: 'file:///cached-1.jpg'}],
+      peers: [{id: 'peer-gecko', name: 'gecko', connected: false}],
+      peerSync: [{peerId: 'peer-gecko', peerName: 'gecko', connected: false, mode: 'all', hasSupplyCatalog: true, items: []}],
+    }),
+    clearBootSnapshot: async () => { cleared.push(true); },
+    open: () => opening.promise,
+    projectPeers: async () => [{id: 'peer-gecko', name: 'gecko', connected: true}],
+    projectGalleries: async () => ({
+      photos: [{id: 'live-1', name: 'Live.jpg', source: 'shared', thumbnailUri: 'file:///live-1.jpg', collectionId: 'shared:cert-1', collectionIds: ['shared:cert-1']}],
+      collections: [{id: 'shared:cert-1', name: 'Summer', source: 'shared', count: 1, coverUri: 'file:///live-1.jpg'}],
+      peerSync: peerSyncState,
+    }),
+    toggleCollectionDemand: async (peerId, item) => {
+      toggled.push({peerId, scopeId: item.scopeId, nextDemanded: !item.demanded});
+      peerSyncState = [{
+        ...peerSyncState[0],
+        mode: 'selected',
+        items: [{...item, demanded: !item.demanded, status: !item.demanded ? 'syncing' : 'paused'}],
+      }];
+    },
+    setPeerDemandPolicy: async (peerId, action) => {
+      policies.push({peerId, action});
+      peerSyncState = [{...peerSyncState[0], mode: action === 'sync-all' ? 'all' : 'none'}];
+    },
+  });
+
+  const controller = new RuntimeController(port);
+  const startPromise = controller.start();
+  await flush();
+  await flush();
+
+  // While open() is still pending, cached photos & collections are visible with status='starting' + booting=true.
+  assert.equal(controller.getSnapshot().status, 'starting');
+  assert.equal(controller.getSnapshot().booting, true);
+  assert.deepEqual(controller.getSnapshot().photos.map(p => p.id), ['cached-1']);
+  assert.equal(controller.getSnapshot().peers[0].connected, false);
+
+  opening.resolve();
+  await startPromise;
+
+  assert.equal(controller.getSnapshot().status, 'ready');
+  assert.equal(controller.getSnapshot().booting, false);
+  assert.deepEqual(controller.getSnapshot().photos.map(p => p.id), ['live-1']);
+  assert.equal(controller.getSnapshot().peerSync[0].items[0].status, 'syncing');
+
+  // Demand toggle & policy delegate to backend and refresh snapshot.
+  await controller.toggleCollectionDemand('peer-gecko', syncItem);
+  assert.deepEqual(toggled, [{peerId: 'peer-gecko', scopeId: 'col-1', nextDemanded: false}]);
+  assert.equal(controller.getSnapshot().peerSync[0].items[0].status, 'paused');
+
+  await controller.setPeerDemandPolicy('peer-gecko', 'pause-all');
+  assert.deepEqual(policies, [{peerId: 'peer-gecko', action: 'pause-all'}]);
+  assert.equal(controller.getSnapshot().peerSync[0].mode, 'none');
+
+  // Authorization arrival clears boot snapshot synchronously.
+  port.arrival('authorization');
+  assert.equal(cleared.length, 1);
+
+  await controller.dispose();
 });

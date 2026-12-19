@@ -32,6 +32,8 @@ function App() {
     onGrantVoiceConsent={() => {void runtime.grantVoiceConsent();}}
     onOpenVoiceSettings={() => {void runtime.openVoiceSettings();}}
     onRescanUsb={() => {void runtime.rescanUsb();}}
+    onToggleCollectionDemand={(peerId, item) => {void runtime.toggleCollectionDemand(peerId, item);}}
+    onSetPeerDemandPolicy={(peerId, action) => {void runtime.setPeerDemandPolicy(peerId, action);}}
   />;
 }
 

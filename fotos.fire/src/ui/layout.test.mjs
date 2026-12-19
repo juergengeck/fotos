@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   TV_COLUMNS,
+  TV_GALLERY_COLUMNS,
+  computeFireTvGalleryCardMetrics,
   computeFireTvViewportMetrics,
   formatFireTvPhotoLabel,
 } from './layout.ts';
@@ -44,4 +46,19 @@ test('formatFireTvPhotoLabel hides raw SHA-256 hashes and UUIDs and cleans reada
   assert.equal(formatFireTvPhotoLabel('Photo 875d506d'), 'Photo');
   assert.equal(formatFireTvPhotoLabel('Summer_Trip_01.JPG'), 'Summer Trip 01');
   assert.equal(formatFireTvPhotoLabel('550e8400-e29b-41d4-a716-446655440000.heic'), 'Photo');
+});
+
+test('gallery card grid fits at least 2 complete unclipped rows on 1080p and 720p Fire TV screens', () => {
+  for (const [w, h] of [[960, 540], [640, 360]]) {
+    const vp = computeFireTvViewportMetrics(w, h);
+    const gm = computeFireTvGalleryCardMetrics(w, h);
+    assert.equal(gm.columns, TV_GALLERY_COLUMNS);
+    assert.equal(gm.cardHeight, gm.frameInset + gm.coverHeight + gm.footerHeight);
+    assert.equal(gm.rowStep, gm.cardHeight + gm.gap);
+    assert.ok(gm.visibleFullRows >= 2, `expected >= 2 gallery rows at ${w}x${h}, got ${gm.visibleFullRows}`);
+    const totalRowWidth = gm.cardWidth * TV_GALLERY_COLUMNS + gm.gap * (TV_GALLERY_COLUMNS - 1) + vp.safeX * 2;
+    assert.ok(totalRowWidth <= w, `3 gallery columns (${totalRowWidth}dp) must fit inside ${w}dp`);
+    const twoRowsTotal = gm.gridPadY * 2 + gm.cardHeight * 2 + gm.gap;
+    assert.ok(twoRowsTotal <= vp.gridViewportHeight, `2 gallery rows (${twoRowsTotal}dp) must fit inside ${vp.gridViewportHeight}dp`);
+  }
 });

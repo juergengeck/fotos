@@ -16,9 +16,11 @@ export interface FirePhoto {
   streamLeaseId?: string;
   /** True when the lease open failed; the poster stays with a retry hint. */
   streamFailed?: boolean;
-  /** Owning collection id (e.g. `shared` or `usb:<vol>:<folder>`). */
+  /** Primary owning gallery/collection id (e.g. `shared:<cert>` or `usb:<vol>:<folder>`). */
   collectionId?: string;
-  /** Human-readable collection name shown in the TV collection bar. */
+  /** All gallery/collection ids this photo belongs to (supports multi-collection shares). */
+  collectionIds?: string[];
+  /** Human-readable primary gallery/collection name. */
   collectionName?: string;
   /** Origin of the photo: encrypted ONE share or attached USB storage. */
   source?: 'shared' | 'usb';
@@ -29,6 +31,14 @@ export interface FireCollection {
   name: string;
   source: 'shared' | 'usb';
   count: number;
+  /** Best cover thumbnail or image URI for the gallery card. */
+  coverUri?: string;
+  /** Share scope kind when `source === 'shared'`. */
+  scopeKind?: 'gallery' | 'collection' | 'person';
+  /** Sharing peer person ID when `source === 'shared'`. */
+  issuerId?: string;
+  /** Human-readable sharing peer name when `source === 'shared'`. */
+  issuerName?: string;
   volumeLabel?: string;
   dateRangeStart?: string;
   dateRangeEnd?: string;
@@ -75,6 +85,25 @@ export interface FireTvPeerStatus {
   connected: boolean;
 }
 
+export interface FireTvPeerSyncItem {
+  scopeKey: string;
+  scopeKind: 'gallery' | 'collection' | 'person';
+  scopeId: string;
+  name: string;
+  photoCount: number;
+  authorization: 'approved' | 'revoked' | 'unapproved';
+  demandState: 'syncing' | 'paused' | 'requested' | 'available';
+  galleryId?: string;
+}
+
+export interface FireTvPeerSyncOverview {
+  peerId: string;
+  peerName: string;
+  connected: boolean;
+  hasSupplyCatalog: boolean;
+  items: FireTvPeerSyncItem[];
+}
+
 export interface FireTvSyncActivity {
   active: boolean;
   receivedCount: number;
@@ -92,6 +121,8 @@ export interface FireTvLiveCastState {
 
 export interface FireTvAppProps {
   status: 'starting' | 'ready' | 'error';
+  /** True while a persisted boot snapshot is shown before live verification completes. */
+  booting?: boolean;
   startupStage?: string;
   startupProgress?: number;
   error?: string;
@@ -100,6 +131,7 @@ export interface FireTvAppProps {
   usbVolumes?: FireUsbVolume[];
   voice?: FireVoiceStatus;
   peers?: FireTvPeerStatus[];
+  peerSync?: FireTvPeerSyncOverview[];
   deviceName: string;
   pairingUrl?: string;
   pairingBusy: boolean;
@@ -125,4 +157,6 @@ export interface FireTvAppProps {
   onGrantVoiceConsent?: () => void;
   onOpenVoiceSettings?: () => void;
   onRescanUsb?: () => void;
+  onToggleCollectionDemand?: (peerId: string, item: FireTvPeerSyncItem) => void;
+  onSetPeerDemandPolicy?: (peerId: string, action: 'sync-all' | 'pause-all') => void;
 }

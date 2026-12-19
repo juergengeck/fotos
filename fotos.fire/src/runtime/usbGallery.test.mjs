@@ -154,7 +154,9 @@ test('pre-ingested one/ folder loads thumbnails and collections with zero writes
   assert.equal(res.collections[0].name, 'Summer 2026');
   assert.equal(res.collections[0].count, 1);
   assert.equal(res.collections[0].source, 'usb');
+  assert.equal(res.collections[0].coverUri, 'file:///storage/USB1/Summer%202026/one/thumbs/12345678.jpg');
   assert.equal(res.photos.length, 1);
+  assert.deepEqual(res.photos[0].collectionIds, [res.collections[0].id]);
   assert.equal(res.photos[0].thumbnailUri, 'file:///storage/USB1/Summer%202026/one/thumbs/12345678.jpg');
   assert.equal(res.photos[0].mediaUri, 'file:///storage/USB1/Summer%202026/beach.jpg');
   assert.equal(res.photos[0].takenAt, '2026-07-15T12:00:00Z');

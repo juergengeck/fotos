@@ -1,7 +1,8 @@
-import type {FireCollection, FirePhoto, FireTvAppProps, FireTvKeyMismatchPrompt, FireTvLiveCastState, FireTvPeerStatus, FireUsbVolume, FireVoiceStatus} from '../ui/types';
+import type {FireCollection, FirePhoto, FireTvAppProps, FireTvKeyMismatchPrompt, FireTvLiveCastState, FireTvPeerStatus, FireTvPeerSyncItem, FireTvPeerSyncOverview, FireUsbVolume, FireVoiceStatus} from '../ui/types';
 import {DEVICE_NAME} from './identity';
+import type {FireTvBootSnapshot} from './bootCache';
 import type {FireTvChange} from './changes';
-import type {BlobMediaCacheStats} from './media';
+import type {BlobMediaCacheStats, ProjectedGalleriesResult} from './media';
 import type {UsbDiscoveryResult} from './usbGallery';
 import type {VoiceStreamContext} from './voiceStream';
 
@@ -27,8 +28,11 @@ export type FireTvSnapshot = Omit<
   | 'onGrantVoiceConsent'
   | 'onOpenVoiceSettings'
   | 'onRescanUsb'
+  | 'onToggleCollectionDemand'
+  | 'onSetPeerDemandPolicy'
 > & {
   peers: FireTvPeerStatus[];
+  peerSync?: FireTvPeerSyncOverview[];
   collections?: FireCollection[];
   usbVolumes?: FireUsbVolume[];
   voice?: FireVoiceStatus;
@@ -56,6 +60,7 @@ export interface FireTvBackend {
   startNetworking?(): void;
   close(): Promise<void>;
   projectPhotos(): Promise<FirePhoto[]>;
+  projectGalleries?(): Promise<ProjectedGalleriesResult>;
   projectPeers?(): Promise<FireTvPeerStatus[]>;
   subscribeChanges(listener: (change: FireTvChange) => void): () => void;
   subscribeChumEnd?(listener: () => void): () => void;
@@ -78,6 +83,11 @@ export interface FireTvBackend {
   acceptLiveCast?(sessionId: string): Promise<void>;
   rejectLiveCast?(sessionId: string): Promise<void>;
   stopLiveCast?(): Promise<void>;
+  toggleCollectionDemand?(peerId: string, item: FireTvPeerSyncItem): Promise<void>;
+  setPeerDemandPolicy?(peerId: string, action: 'sync-all' | 'pause-all'): Promise<void>;
+  loadBootSnapshot?(): Promise<FireTvBootSnapshot | null>;
+  saveBootSnapshot?(snapshot: Omit<FireTvBootSnapshot, 'version' | 'savedAt'>): Promise<void>;
+  clearBootSnapshot?(): Promise<void>;
 }
 
 export interface RuntimeControllerOptions {
@@ -128,6 +138,7 @@ export class RuntimeController {
   private unsubscribeVoice?: () => void;
   private unsubscribeLiveCast?: () => void;
   private sharedPhotos: FirePhoto[] = [];
+  private sharedCollections: FireCollection[] = [];
   private usbDiscovery: UsbDiscoveryResult = {volumes: [], collections: [], photos: []};
   private usbProjection?: Promise<void>;
   private usbDirty = false;
@@ -181,6 +192,21 @@ export class RuntimeController {
 
   private async open(): Promise<void> {
     try {
+      const bootSnapshot = await this.backend.loadBootSnapshot?.().catch(() => null);
+      if (!this.disposed && bootSnapshot && bootSnapshot.photos.length > 0) {
+        this.sharedPhotos = bootSnapshot.photos;
+        this.sharedCollections = bootSnapshot.collections;
+        this.publish({
+          status: 'starting',
+          booting: true,
+          startupStage: 'Verifying library…',
+          photos: bootSnapshot.photos,
+          collections: bootSnapshot.collections.length > 0 ? bootSnapshot.collections : undefined,
+          peers: bootSnapshot.peers,
+          peerSync: bootSnapshot.peerSync,
+          ...(bootSnapshot.cacheStats ? {cacheStats: bootSnapshot.cacheStats} : {}),
+        });
+      }
       await this.backend.open((startupStage, startupProgress) => {
         if (!this.disposed && this.snapshot.status === 'starting') {
           this.publish({startupStage, startupProgress});
@@ -198,10 +224,13 @@ export class RuntimeController {
           } finally {
             this.dropAllStreams();
             this.sharedPhotos = [];
+            this.sharedCollections = [];
+            void this.backend.clearBootSnapshot?.();
             this.publish({
               status: 'starting',
+              booting: false,
               photos: this.usbDiscovery.photos,
-              collections: this.buildCollections(this.sharedPhotos, this.usbDiscovery.collections),
+              collections: this.buildCollections(this.sharedPhotos, this.sharedCollections, this.usbDiscovery.collections),
               error: undefined,
             });
           }
@@ -294,7 +323,8 @@ export class RuntimeController {
       });
       // Hydrate cached verified photos, attached USB galleries, and paired peers FIRST so the Fire TV JS thread
       // renders the gallery before background ConnectionsModel/CHUM networking starts.
-      await Promise.all([this.refresh(), this.refreshUsb(), this.refreshPeers()]);
+      await this.refreshPeers();
+      await Promise.all([this.refresh(), this.refreshUsb()]);
       if (!this.disposed) {
         this.backend.startNetworking?.();
       }
@@ -363,22 +393,55 @@ export class RuntimeController {
       this.peersDirty = false;
       try {
         const peers = await this.backend.projectPeers?.() ?? [];
-        if (!this.peersDirty) this.publish({peers});
+        if (!this.peersDirty) {
+          const peerById = new Map(peers.map(peer => [peer.id, peer]));
+          const updatedPeerSync = this.snapshot.peerSync?.map(entry => {
+            const peer = peerById.get(entry.peerId);
+            return peer
+              ? {...entry, peerName: peer.name, connected: peer.connected}
+              : entry;
+          });
+          this.publish({
+            peers,
+            ...(updatedPeerSync ? {peerSync: updatedPeerSync} : {}),
+            ...(this.sharedCollections.length > 0
+              ? {collections: this.buildCollections(this.sharedPhotos, this.sharedCollections, this.usbDiscovery.collections, peers)}
+              : {}),
+          });
+        }
       } catch {
         // Peer projection is advisory status; keep last snapshot and never fail photo playback.
       }
     }
   }
 
-  private buildCollections(shared: FirePhoto[], usbCollections: FireCollection[]): FireCollection[] | undefined {
+  private buildCollections(
+    shared: FirePhoto[],
+    sharedCollections: FireCollection[],
+    usbCollections: FireCollection[],
+    peers: readonly FireTvPeerStatus[] = this.snapshot.peers,
+  ): FireCollection[] | undefined {
+    const peerNameById = new Map(peers.map(peer => [peer.id, peer.name]));
+    const enrichedShared = sharedCollections.map(col => {
+      const resolvedIssuerName = col.issuerId ? peerNameById.get(col.issuerId) : undefined;
+      if (resolvedIssuerName && resolvedIssuerName !== col.issuerName) {
+        return {...col, issuerName: resolvedIssuerName};
+      }
+      return col;
+    });
+    if (enrichedShared.length > 0) {
+      return [...enrichedShared, ...usbCollections];
+    }
     if (usbCollections.length === 0) return undefined;
     const result: FireCollection[] = [];
     if (shared.length > 0) {
+      const cover = shared.find(p => Boolean(p.thumbnailUri)) ?? shared.find(p => Boolean(p.mediaUri));
       result.push({
         id: 'shared',
         name: 'Shared',
         source: 'shared',
         count: shared.length,
+        ...(cover ? {coverUri: cover.thumbnailUri ?? cover.mediaUri} : {}),
       });
     }
     result.push(...usbCollections);
@@ -388,7 +451,9 @@ export class RuntimeController {
   private mergePhotos(shared: FirePhoto[], usbPhotos: FirePhoto[]): FirePhoto[] {
     if (usbPhotos.length === 0) return shared;
     const taggedShared = shared.map(photo => (
-      photo.collectionId ? photo : {...photo, collectionId: 'shared', collectionName: 'Shared', source: 'shared' as const}
+      photo.collectionId || (photo.collectionIds && photo.collectionIds.length > 0)
+        ? photo
+        : {...photo, collectionId: 'shared', collectionIds: ['shared'], collectionName: 'Shared', source: 'shared' as const}
     ));
     return [...taggedShared, ...usbPhotos];
   }
@@ -415,7 +480,7 @@ export class RuntimeController {
           const merged = this.mergePhotos(this.sharedPhotos, discovered.photos);
           this.publish({
             photos: this.reattachStreams(merged),
-            collections: this.buildCollections(this.sharedPhotos, discovered.collections),
+            collections: this.buildCollections(this.sharedPhotos, this.sharedCollections, discovered.collections),
             usbVolumes: discovered.volumes,
           });
         }
@@ -426,6 +491,22 @@ export class RuntimeController {
   }
 
   rescanUsb = (): Promise<void> => this.refreshUsb();
+
+  toggleCollectionDemand = async (peerId: string, item: FireTvPeerSyncItem): Promise<void> => {
+    if (this.disposed || !this.backend.toggleCollectionDemand) return;
+    await this.backend.toggleCollectionDemand(peerId, item);
+    if (!this.disposed) {
+      await this.refresh();
+    }
+  };
+
+  setPeerDemandPolicy = async (peerId: string, action: 'sync-all' | 'pause-all'): Promise<void> => {
+    if (this.disposed || !this.backend.setPeerDemandPolicy) return;
+    await this.backend.setPeerDemandPolicy(peerId, action);
+    if (!this.disposed) {
+      await this.refresh();
+    }
+  };
 
   openVoice = async (context?: VoiceStreamContext): Promise<void> => {
     if (this.disposed || !this.backend.openVoice) return;
@@ -578,20 +659,34 @@ export class RuntimeController {
     while (this.dirty && !this.disposed) {
       this.dirty = false;
       try {
-        const photos = await this.backend.projectPhotos();
-        this.sharedPhotos = photos;
+        const projected = this.backend.projectGalleries
+          ? await this.backend.projectGalleries()
+          : {photos: await this.backend.projectPhotos(), collections: []};
+        this.sharedPhotos = projected.photos;
+        this.sharedCollections = projected.collections;
         const cacheStats = await this.backend.getCacheStats?.() ?? undefined;
         if (!this.dirty) {
-          const merged = this.mergePhotos(photos, this.usbDiscovery.photos);
+          const merged = this.mergePhotos(projected.photos, this.usbDiscovery.photos);
+          const nextCollections = this.buildCollections(projected.photos, projected.collections, this.usbDiscovery.collections);
+          const nextPeerSync = projected.peerSync ?? this.snapshot.peerSync;
           this.publish({
             status: 'ready',
+            booting: false,
             startupStage: undefined,
             startupProgress: undefined,
             photos: this.reattachStreams(merged),
-            collections: this.buildCollections(photos, this.usbDiscovery.collections),
+            collections: nextCollections,
+            ...(projected.peerSync !== undefined ? {peerSync: projected.peerSync} : {}),
             usbVolumes: this.usbDiscovery.volumes.length > 0 ? this.usbDiscovery.volumes : this.snapshot.usbVolumes,
             cacheStats,
             error: undefined,
+          });
+          void this.backend.saveBootSnapshot?.({
+            photos: projected.photos,
+            collections: projected.collections,
+            peers: this.snapshot.peers,
+            peerSync: nextPeerSync ?? [],
+            ...(cacheStats ? {cacheStats} : {}),
           });
         }
       } catch (error) {

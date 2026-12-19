@@ -1,10 +1,23 @@
 import * as SecureStore from 'expo-secure-store';
 import {getRandomBytesAsync} from 'expo-crypto';
 import {Directory, File, Paths} from 'expo-file-system';
+import {
+  PersistedSignatureProofCache,
+  clearFireTvBootSnapshot,
+  computeSchemaDefinitionDigest,
+  isSchemaStampCurrent,
+  loadFireTvBootSnapshot,
+  saveFireTvBootSnapshot,
+  saveSchemaStamp,
+  type BootCacheStorage,
+  type FireTvBootSnapshot,
+} from './bootCache';
 import {computeEffectiveBudget} from './budget';
 import MultiUser from '@refinio/one.models/lib/models/Authenticator/MultiUser.js';
 import type {Signature} from '@refinio/one.models/lib/recipes/SignatureRecipes.js';
 import {getInstanceIdHash, getInstanceOwnerIdHash} from '@refinio/one.core/lib/instance.js';
+import {createAccess} from '@refinio/one.core/lib/access.js';
+import {SET_ACCESS_MODE} from '@refinio/one.core/lib/storage-base-common.js';
 import {getObjectByIdHash, onVersionedObj, storeVersionedObject} from '@refinio/one.core/lib/storage-versioned-objects.js';
 import {getObject, getObjectWithType, storeUnversionedObject} from '@refinio/one.core/lib/storage-unversioned-objects.js';
 import {calculateHashOfObj, calculateIdHashOfObj} from '@refinio/one.core/lib/util/object.js';
@@ -32,9 +45,23 @@ import {DeviceModule} from '@vger/vger.core/modules/DeviceModule.js';
 import {InstanceModule} from '@vger/vger.core/modules/InstanceModule.js';
 import {ExportPlan} from '@vger/vger.core/plans/ExportPlan.js';
 import {projectReceivedFotosShares} from '@refinio/fotos.core/received-shares';
+import {
+  FOTOS_COLLECTION_SYNC_DOMAIN,
+  applyBulkCollectionDemandPolicy,
+  applyCollectionDemandToggle,
+  buildFotosCollectionDemandId,
+  buildFotosCollectionRuntimeDemand,
+  buildFotosCollectionSupplyRuntimeId,
+  extractFotosCollectionDemand,
+  extractFotosCollectionSupply,
+  isFotosScopeDemanded,
+  reconcilePeerCollectionSyncState,
+  type FotosCollectionDemandPayload,
+  type FotosCollectionSupplyPayload,
+} from '@refinio/fotos.core/collection-sync';
 import type {FotosMediaVariant} from '@refinio/fotos.core';
 import {DEVICE_NAME, DEVICE_STORAGE_DIRECTORY, loadDeviceIdentity, openDeviceAccount} from './identity';
-import {BlobMediaCache, indexProjectedVideosByPeer, projectVerifiedPhotos, type BlobMediaCacheStats} from './media';
+import {BlobMediaCache, deriveSharedGalleryTitle, indexProjectedVideosByPeer, projectVerifiedGalleries, sharedGalleryId, type BlobMediaCacheStats, type ProjectedGalleriesResult} from './media';
 import {fireOneCoreConfig} from './recipes';
 import {admitRuntimeSchema} from './schema';
 import {RuntimeController, type FireTvBackend, type FireTvKeyMismatchRequest, type FireTvVideoLease} from './RuntimeController';
@@ -44,7 +71,7 @@ import {getActiveChumSyncOptions, onChumStart} from '@refinio/one.core/lib/chum-
 import {startLiveStreamSignaling} from '@vger/vger.core/services/LiveStreamSignaling.js';
 import type {NativeWebRtcRuntime} from '@vger/vger.core/services/NativeLiveConnection.js';
 import {FireTvLiveReceiver} from './liveReceiver';
-import type {FireTvLiveCastState, FireTvPeerStatus, FireVoiceStatus} from '../ui/types';
+import type {FireTvLiveCastState, FireTvPeerStatus, FireTvPeerSyncItem, FireTvPeerSyncOverview, FireVoiceStatus} from '../ui/types';
 import {classifyFotosArrival, type FireTvChange} from './changes';
 import {createPeerConnectionDemander} from './peerConnections';
 import {getFireHardwareModule, isPermissionGranted} from './hardware';
@@ -78,6 +105,7 @@ class NativeFireTvBackend implements FireTvBackend {
   });
   private readonly renewalStops = new Map<string, () => void>();
   private readonly peerNames = new Map<string, string>();
+  private lastConnectedPeerIds = new Set<string>();
   private readonly voiceListeners = new Set<(voice: FireVoiceStatus) => void>();
   private readonly liveCastListeners = new Set<(liveCast: FireTvLiveCastState | undefined) => void>();
   private liveReceiver?: FireTvLiveReceiver;
@@ -122,7 +150,31 @@ class NativeFireTvBackend implements FireTvBackend {
   private peerConnectionCleanups: Array<() => void> = [];
   private trustVerificationEpoch = 0;
   private readonly signatureVerificationCache = new Map<string, boolean>();
+  private readonly persistedSignatureProofs = new PersistedSignatureProofCache();
   private signatureVerifyQueue: Promise<unknown> = Promise.resolve();
+  private readonly bootDirectory = new Directory(Paths.cache, 'fotos.fire.boot');
+  private readonly bootStorage: BootCacheStorage = {
+    readText: async name => {
+      const file = new File(this.bootDirectory, name);
+      if (!file.exists) return undefined;
+      return file.text();
+    },
+    writeText: (name, content) => {
+      this.bootDirectory.create({idempotent: true, intermediates: true});
+      new File(this.bootDirectory, name).write(content);
+    },
+    deleteFile: name => {
+      const file = new File(this.bootDirectory, name);
+      if (file.exists) file.delete();
+    },
+    fileExistsUri: uri => {
+      try {
+        return new File(uri).exists;
+      } catch {
+        return false;
+      }
+    },
+  };
   private readonly cacheDirectory = new Directory(Paths.cache, 'fotos.fire.media');
   private readonly photoBlobs = new Map<string, Set<string>>();
   private readonly cache = new BlobMediaCache({
@@ -156,11 +208,26 @@ class NativeFireTvBackend implements FireTvBackend {
     totalDiskBytes: () => Paths.totalDiskSpace,
   }, hash => readBlobAsArrayBuffer(hash as SHA256Hash<BLOB>));
 
+  loadBootSnapshot(): Promise<FireTvBootSnapshot | null> {
+    return loadFireTvBootSnapshot(this.bootStorage);
+  }
+
+  saveBootSnapshot(snapshot: Omit<FireTvBootSnapshot, 'version' | 'savedAt'>): Promise<void> {
+    return saveFireTvBootSnapshot(this.bootStorage, snapshot);
+  }
+
+  clearBootSnapshot(): Promise<void> {
+    return clearFireTvBootSnapshot(this.bootStorage);
+  }
+
   async open(onProgress?: (stage: string, progress: number) => void): Promise<void> {
     if (this.initialized) return;
     const openStartedAt = Date.now();
     onProgress?.('Opening secure storage…', 0.12);
-    await this.cache.restore();
+    await Promise.all([
+      this.cache.restore(),
+      this.persistedSignatureProofs.load(this.bootStorage),
+    ]);
     const identity = await loadDeviceIdentity(SecureStore, getRandomBytesAsync);
     this.one = new MultiUser({
       directory: DEVICE_STORAGE_DIRECTORY,
@@ -179,15 +246,22 @@ class NativeFireTvBackend implements FireTvBackend {
     if (!instanceId || !ownerId) throw new Error('ONE did not publish the Fire TV identity');
     onProgress?.('Checking gallery schema…', 0.3);
     const schemaStartedAt = Date.now();
-    await admitRuntimeSchema((await getObjectByIdHash(instanceId)).obj, fireOneCoreConfig, {
-      hashRecipe: calculateHashOfObj,
-      publish: additions => updateInstance({
-        recipes: additions.recipes,
-        enabledReverseMapTypes: additions.enabledReverseMapTypes as Instance['enabledReverseMapTypes'],
-        enabledReverseMapTypesForIdObjects: additions.enabledReverseMapTypesForIdObjects as Instance['enabledReverseMapTypesForIdObjects'],
-      }),
-    });
-    console.log(`[FireTvRuntime][perf] admitRuntimeSchema: ${Date.now() - schemaStartedAt}ms`);
+    const storedInstance = await getObjectByIdHash(instanceId);
+    const schemaDigest = computeSchemaDefinitionDigest(fireOneCoreConfig);
+    const stampCurrent = await isSchemaStampCurrent(this.bootStorage, String(storedInstance.hash), schemaDigest);
+    if (!stampCurrent) {
+      await admitRuntimeSchema(storedInstance.obj, fireOneCoreConfig, {
+        hashRecipe: calculateHashOfObj,
+        publish: additions => updateInstance({
+          recipes: additions.recipes,
+          enabledReverseMapTypes: additions.enabledReverseMapTypes as Instance['enabledReverseMapTypes'],
+          enabledReverseMapTypesForIdObjects: additions.enabledReverseMapTypesForIdObjects as Instance['enabledReverseMapTypesForIdObjects'],
+        }),
+      });
+      const latestInstance = await getObjectByIdHash(instanceId);
+      await saveSchemaStamp(this.bootStorage, String(latestInstance.hash), schemaDigest);
+    }
+    console.log(`[FireTvRuntime][perf] admitRuntimeSchema: ${Date.now() - schemaStartedAt}ms${stampCurrent ? ' (cached)' : ''}`);
     registerBuiltInSettings();
     registerDeviceSettings();
     this.settingsPlan = new SettingsPlan(new InstanceSettingsStorage({
@@ -546,15 +620,24 @@ class NativeFireTvBackend implements FireTvBackend {
     return core;
   }
 
-  private invalidateSignatureCache(): void {
+  private invalidateSignatureCache(clearPersisted = false): void {
     this.trustVerificationEpoch += 1;
     this.signatureVerificationCache.clear();
+    if (clearPersisted) {
+      void this.persistedSignatureProofs.clear(this.bootStorage);
+    }
   }
 
   private verifyShareSignature(signature: Signature, signatureHash?: string): Promise<boolean> {
-    const cacheKey = signatureHash || `${String(signature.issuer)}:${String(signature.data)}`;
+    const issuerStr = String(signature.issuer);
+    const dataStr = String(signature.data);
+    const cacheKey = signatureHash || `${issuerStr}:${dataStr}`;
     const cached = this.signatureVerificationCache.get(cacheKey);
     if (cached !== undefined) return Promise.resolve(cached);
+    if (signatureHash && this.persistedSignatureProofs.hasVerified(signatureHash, issuerStr, dataStr)) {
+      this.signatureVerificationCache.set(cacheKey, true);
+      return Promise.resolve(true);
+    }
     const epoch = this.trustVerificationEpoch;
     const run = this.signatureVerifyQueue.then(async () => {
       const hit = this.signatureVerificationCache.get(cacheKey);
@@ -566,6 +649,9 @@ class NativeFireTvBackend implements FireTvBackend {
       const verified = await this.core.leuteModel.trust.verifySignatureWithTrustedKeys(signature);
       if (epoch === this.trustVerificationEpoch) {
         this.signatureVerificationCache.set(cacheKey, verified);
+        if (verified && signatureHash) {
+          this.persistedSignatureProofs.recordVerified(signatureHash, issuerStr, dataStr);
+        }
       }
       return verified;
     });
@@ -573,17 +659,102 @@ class NativeFireTvBackend implements FireTvBackend {
     return run;
   }
 
-  async projectPhotos() {
+  private async readPeerCollectionSupply(
+    peerId: string,
+    localPersonId: string,
+  ): Promise<FotosCollectionSupplyPayload | null> {
+    try {
+      const idHash = await calculateIdHashOfObj({
+        $type$: 'RuntimeSupply',
+        domain: FOTOS_COLLECTION_SYNC_DOMAIN,
+        supplierPersonId: peerId,
+        runtimeInstanceId: buildFotosCollectionSupplyRuntimeId(localPersonId),
+      } as never);
+      const stored = await getObjectByIdHash(idHash as never);
+      return extractFotosCollectionSupply(stored?.obj);
+    } catch {
+      return null;
+    }
+  }
+
+  private async readLocalCollectionDemand(
+    peerId: string,
+    localPersonId: string,
+  ): Promise<FotosCollectionDemandPayload | null> {
+    try {
+      const idHash = await calculateIdHashOfObj({
+        $type$: 'RuntimeDemand',
+        domain: FOTOS_COLLECTION_SYNC_DOMAIN,
+        demanderPersonId: localPersonId,
+        demandId: buildFotosCollectionDemandId(peerId),
+      } as never);
+      const stored = await getObjectByIdHash(idHash as never);
+      return extractFotosCollectionDemand(stored?.obj);
+    } catch {
+      return null;
+    }
+  }
+
+  private async writeLocalCollectionDemand(
+    peerId: string,
+    localPersonId: string,
+    demand: FotosCollectionDemandPayload,
+  ): Promise<void> {
+    const record = buildFotosCollectionRuntimeDemand({
+      demanderPersonId: localPersonId,
+      supplierPersonId: peerId,
+      defaultPolicy: demand.defaultPolicy,
+      entries: demand.entries,
+    });
+    const idHash = await calculateIdHashOfObj({
+      $type$: 'RuntimeDemand',
+      domain: record.domain,
+      demanderPersonId: record.demanderPersonId,
+      demandId: record.demandId,
+    } as never);
+    await createAccess([{
+      id: idHash as never,
+      person: [peerId as SHA256IdHash<Person>],
+      hashGroup: [],
+      mode: SET_ACCESS_MODE.ADD,
+    }]);
+    await storeVersionedObject(record as never);
+  }
+
+  async toggleCollectionDemand(peerId: string, item: FireTvPeerSyncItem): Promise<void> {
+    const localPersonId = getInstanceOwnerIdHash();
+    if (!localPersonId || !peerId) return;
+    const current = await this.readLocalCollectionDemand(peerId, String(localPersonId));
+    const next = applyCollectionDemandToggle(current, {
+      supplierPersonId: peerId,
+      item,
+    });
+    await this.writeLocalCollectionDemand(peerId, String(localPersonId), next);
+  }
+
+  async setPeerDemandPolicy(peerId: string, action: 'sync-all' | 'pause-all'): Promise<void> {
+    const localPersonId = getInstanceOwnerIdHash();
+    if (!localPersonId || !peerId) return;
+    const current = await this.readLocalCollectionDemand(peerId, String(localPersonId));
+    const next = applyBulkCollectionDemandPolicy(current, {
+      supplierPersonId: peerId,
+      action,
+    });
+    await this.writeLocalCollectionDemand(peerId, String(localPersonId), next);
+  }
+
+  async projectGalleries(): Promise<ProjectedGalleriesResult> {
     const startedAt = Date.now();
     const subject = getInstanceOwnerIdHash();
     if (!subject) throw new Error('The Fire TV photo recipient is unavailable');
+    const localPersonId = String(subject);
     const trustWaitStartedAt = Date.now();
     await this.core.leuteModel.trust.waitForPendingTrustUpdates();
     const waitTrustMs = Date.now() - trustWaitStartedAt;
     const scopesStartedAt = Date.now();
     let verifyCalls = 0;
     let verifyMs = 0;
-    const scopes = await projectReceivedFotosShares(String(subject), async (signature, signatureHash) => {
+    const scopes = await projectReceivedFotosShares(localPersonId, async (signature, signatureHash) => {
       verifyCalls += 1;
       const t0 = Date.now();
       try {
@@ -593,6 +764,7 @@ class NativeFireTvBackend implements FireTvBackend {
       }
     });
     const scopesMs = Date.now() - scopesStartedAt;
+    void this.persistedSignatureProofs.flush(this.bootStorage);
     const trustDiag = (this.core.leuteModel.trust as {getDiagnostics?: () => unknown}).getDiagnostics?.();
     console.log(`[FotosFlow][perf] T6.verify-scopes: scopes=${scopes.length} total=${scopesMs}ms verifyCalls=${verifyCalls} verifyMs=${verifyMs}ms`, trustDiag ? JSON.stringify(trustDiag) : '');
     console.log(`[FireTvRuntime][perf] projectPhotos scopes (${Date.now() - startedAt}ms):`, scopes.map(scope => ({
@@ -600,15 +772,34 @@ class NativeFireTvBackend implements FireTvBackend {
       verified: scope.verified,
       photos: scope.photoCount,
       scope: `${scope.scope.kind}:${scope.scope.id}`,
+      ...(scope.scopeName ? {scopeName: scope.scopeName} : {}),
       issuer: scope.issuer.slice(0, 8),
       ...(scope.invalidReason ? {invalidReason: scope.invalidReason} : {}),
     })));
+
+    // Read collection Supply (from peers) and local Demand (from this TV) in parallel.
+    const knownPeerIds = new Set<string>(this.peerNames.keys());
+    for (const scope of scopes) {
+      if (scope.issuer && scope.issuer !== localPersonId) knownPeerIds.add(scope.issuer);
+    }
+    const peerIds = [...knownPeerIds];
+    const supplyByPeer = new Map<string, FotosCollectionSupplyPayload | null>();
+    const demandByPeer = new Map<string, FotosCollectionDemandPayload | null>();
+    await Promise.all(peerIds.map(async peerId => {
+      const [supply, demand] = await Promise.all([
+        this.readPeerCollectionSupply(peerId, localPersonId),
+        this.readLocalCollectionDemand(peerId, localPersonId),
+      ]);
+      supplyByPeer.set(peerId, supply);
+      demandByPeer.set(peerId, demand);
+    }));
+
     const materializeStartedAt = Date.now();
     const budgetBytes = computeEffectiveBudget(
       await this.cache.freeSpaceBytes(), await this.cache.totalDiskBytes());
     this.cache.setBudgetBytes(budgetBytes);
     this.photoBlobs.clear();
-    const photos = await projectVerifiedPhotos(scopes, {
+    const result = await projectVerifiedGalleries(scopes, {
       entryId: async entry => String(await calculateIdHashOfObj({$type$: 'FotosEntry', contentHash: entry.contentHash})),
       getVariant: hash => getObjectWithType(hash as SHA256Hash<FotosMediaVariant>, 'FotosMediaVariant'),
       mediaUri: (hash, mime) => this.cache.resolve(hash, mime),
@@ -623,12 +814,49 @@ class NativeFireTvBackend implements FireTvBackend {
         }
         hashes.add(blobHash);
       },
+    }, {
+      peerNames: this.peerNames,
+      isScopeDemanded: (issuer, scope) => isFotosScopeDemanded(demandByPeer.get(issuer), scope),
     });
+
+    const peerSync: FireTvPeerSyncOverview[] = peerIds
+      .map(peerId => {
+        const supply = supplyByPeer.get(peerId) ?? null;
+        const demand = demandByPeer.get(peerId) ?? null;
+        const items = reconcilePeerCollectionSyncState({
+          peerId,
+          scopes,
+          supply,
+          demand,
+          resolveScopeTitle: scope => deriveSharedGalleryTitle(scope, scope.entries),
+          resolveGalleryId: scope => sharedGalleryId(scope),
+        });
+        return {
+          peerId,
+          peerName: this.peerNames.get(peerId) ?? 'Fotos device',
+          connected: this.lastConnectedPeerIds.has(peerId),
+          hasSupplyCatalog: supply !== null,
+          items,
+        };
+      })
+      .sort((left, right) => {
+        if (left.connected !== right.connected) return left.connected ? -1 : 1;
+        return left.peerName.localeCompare(right.peerName);
+      });
+
     const materializeMs = Date.now() - materializeStartedAt;
     const totalMs = Date.now() - startedAt;
-    console.log(`[FotosFlow][perf] T7.fire-tv-projectPhotos: waitTrust=${waitTrustMs}ms scopes=${scopesMs}ms materialize=${materializeMs}ms total=${totalMs}ms photos=${photos.length}`);
-    this.projectedVideosByPeer = indexProjectedVideosByPeer(scopes);
-    return photos;
+    console.log(`[FotosFlow][perf] T7.fire-tv-projectPhotos: waitTrust=${waitTrustMs}ms scopes=${scopesMs}ms materialize=${materializeMs}ms total=${totalMs}ms photos=${result.photos.length} galleries=${result.collections.length}`);
+    const demandedScopes = scopes.filter(scope =>
+      scope.status === 'active' && scope.verified && isFotosScopeDemanded(demandByPeer.get(scope.issuer), scope.scope),
+    );
+    this.projectedVideosByPeer = indexProjectedVideosByPeer(demandedScopes);
+    return {...result, peerSync};
+  }
+
+  async projectPhotos() {
+    const result = await this.projectGalleries();
+    return result.photos;
   }
 
   async projectPeers(): Promise<FireTvPeerStatus[]> {
@@ -683,6 +911,7 @@ class NativeFireTvBackend implements FireTvBackend {
       return left.name.localeCompare(right.name);
     });
     this.peerNames.clear();
+    this.lastConnectedPeerIds = new Set(connectedPersonIds);
     for (const peer of sorted) this.peerNames.set(peer.id, peer.name);
     return sorted;
   }
@@ -960,7 +1189,7 @@ class NativeFireTvBackend implements FireTvBackend {
       listener(change);
     };
     const notifyTrustChange = () => {
-      this.invalidateSignatureCache();
+      this.invalidateSignatureCache(true);
       listener('authorization');
     };
     const personalTrust = this.registry?.getModule<PersonalTrustModule>('PersonalTrustModule');

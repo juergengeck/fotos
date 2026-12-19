@@ -1,4 +1,5 @@
 export const TV_COLUMNS = 4;
+export const TV_GALLERY_COLUMNS = 3;
 
 export interface FireTvViewportMetrics {
   readonly scale: number;
@@ -84,6 +85,61 @@ export function computeFireTvViewportMetrics(width: number, height: number): Fir
     tileHeight,
     rowStep,
     gridViewportHeight,
+    visibleFullRows,
+  };
+}
+
+export interface FireTvGalleryCardMetrics {
+  readonly columns: number;
+  readonly gap: number;
+  readonly gridPadY: number;
+  readonly cardWidth: number;
+  readonly frameInset: number;
+  readonly coverHeight: number;
+  readonly footerHeight: number;
+  readonly cardHeight: number;
+  readonly rowStep: number;
+  readonly visibleFullRows: number;
+}
+
+/**
+ * Compute TV-safe 3-column gallery card geometry for the Fire TV Galleries
+ * home screen. Guarantees >= 2 complete, unclipped rows fit inside the
+ * viewport on both 1080p (960x540dp) and 720p (640x360dp).
+ */
+export function computeFireTvGalleryCardMetrics(
+  width: number,
+  height: number,
+): FireTvGalleryCardMetrics {
+  const base = computeFireTvViewportMetrics(width, height);
+  const {scale, safeX, gridViewportHeight} = base;
+  const safeWidth = Number.isFinite(width) && width > 0 ? width : 960;
+  const usableWidth = Math.max(320 * scale, safeWidth - 2 * safeX);
+  const gap = Math.round(16 * scale);
+  const gridPadY = Math.round(6 * scale);
+  const cardWidth = Math.floor((usableWidth - gap * (TV_GALLERY_COLUMNS - 1)) / TV_GALLERY_COLUMNS);
+  const frameInset = Math.round(10 * scale);
+  const footerHeight = Math.round(46 * scale);
+
+  const maxCardHeightForTwoRows = Math.floor((gridViewportHeight - 2 * gridPadY - gap) / 2);
+  const desiredCoverHeight = Math.floor((cardWidth - frameInset) * 0.56);
+  const maxCoverHeight = Math.max(60 * scale, maxCardHeightForTwoRows - frameInset - footerHeight);
+  const coverHeight = Math.floor(Math.min(desiredCoverHeight, maxCoverHeight));
+
+  const cardHeight = frameInset + coverHeight + footerHeight;
+  const rowStep = cardHeight + gap;
+  const visibleFullRows = Math.floor((gridViewportHeight - 2 * gridPadY + gap) / rowStep);
+
+  return {
+    columns: TV_GALLERY_COLUMNS,
+    gap,
+    gridPadY,
+    cardWidth,
+    frameInset,
+    coverHeight,
+    footerHeight,
+    cardHeight,
+    rowStep,
     visibleFullRows,
   };
 }
