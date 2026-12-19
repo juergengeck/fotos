@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
+    compactVersionHeadToCurrentMock,
     storeVersionedObjectMock,
     getObjectByIdHashMock,
     addEntryToManifestMock,
@@ -22,6 +23,7 @@ const {
     storeAnalysisVariantsMock,
     hasCurrentAnalysisVariantsMock,
 } = vi.hoisted(() => ({
+    compactVersionHeadToCurrentMock: vi.fn(async () => 'compacted-edge-hash'),
     storeVersionedObjectMock: vi.fn(async (obj: Record<string, unknown>) => ({
         hash: `${String(obj.$type$)}-hash`,
         idHash: `${String(obj.$type$)}-id-hash`,
@@ -68,6 +70,7 @@ const {
 }));
 
 vi.mock('@refinio/one.core/lib/storage-versioned-objects.js', () => ({
+    compactVersionHeadToCurrent: compactVersionHeadToCurrentMock,
     getObjectByIdHash: getObjectByIdHashMock,
     storeVersionedObject: storeVersionedObjectMock,
     onVersionedObj: {
@@ -829,5 +832,24 @@ describe('Fotos acquisition publication boundary', () => {
         await expect(syncPhotoToOneCore({hash: 'photo-hash', name: 'photo.jpg', mimeType: 'image/jpeg', size: 4} as any, null)).rejects.toThrow('evidence unavailable');
         expect(storeVersionedObjectMock.mock.calls.some(([obj]) => obj.$type$ === 'FotosEntry')).toBe(false);
         expect(addEntryToManifestMock).not.toHaveBeenCalled();
+    });
+
+    it('compacts FotosEntry version history by default and preserves history when opted in', async () => {
+        compactVersionHeadToCurrentMock.mockClear();
+        recordFotosAcquisitionMock.mockResolvedValue('acquisition-observation-hash');
+        await syncPhotoToOneCore(
+            {hash: 'photo-hash', name: 'photo.jpg', mimeType: 'image/jpeg', size: 4} as any,
+            null,
+        );
+        expect(compactVersionHeadToCurrentMock).toHaveBeenCalledWith('FotosEntry-id-hash');
+
+        compactVersionHeadToCurrentMock.mockClear();
+        await syncPhotoToOneCore(
+            {hash: 'photo-hash', name: 'photo.jpg', mimeType: 'image/jpeg', size: 4} as any,
+            null,
+            null,
+            {keepVersionHistory: true},
+        );
+        expect(compactVersionHeadToCurrentMock).not.toHaveBeenCalled();
     });
 });

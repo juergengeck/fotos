@@ -208,3 +208,71 @@ describe('reingest analysis retention', () => {
         expect(index.content).toBe('accepted metadata');
     });
 });
+
+describe('progressive ingest and cancellation', () => {
+    it('streams indexed entry batches before writing one/index.html', async () => {
+        const root = new MemoryDirectoryHandle('screenshots');
+        for (let index = 0; index < 5; index++) {
+            const name = `shot-${index}.jpg`;
+            const fileHandle = new MemoryFileHandle(name);
+            fileHandle.content = new File([`image-${index}`], name, { type: 'image/jpeg' });
+            root.files.set(name, fileHandle);
+        }
+
+        const batches: string[][] = [];
+        const indexPresentDuringBatch: boolean[] = [];
+
+        const total = await ingestDirectory(
+            root as unknown as FileSystemDirectoryHandle,
+            undefined,
+            undefined,
+            {
+                batchSize: 2,
+                onEntries: batch => {
+                    batches.push(batch.map(entry => entry.name));
+                    indexPresentDuringBatch.push(Boolean(root.directories.get('one')?.files.get('index.html')));
+                },
+            },
+        );
+
+        expect(total).toBe(5);
+        expect(batches).toEqual([
+            ['shot-0.jpg', 'shot-1.jpg'],
+            ['shot-2.jpg', 'shot-3.jpg'],
+            ['shot-4.jpg'],
+        ]);
+        expect(indexPresentDuringBatch).toEqual([false, false, false]);
+        expect(root.directories.get('one')?.files.get('index.html')?.content).toContain('shot-4.jpg');
+    });
+
+    it('stops ingesting without writing index.html when aborted', async () => {
+        const root = new MemoryDirectoryHandle('screenshots');
+        for (let index = 0; index < 4; index++) {
+            const name = `shot-${index}.jpg`;
+            const fileHandle = new MemoryFileHandle(name);
+            fileHandle.content = new File([`image-${index}`], name, { type: 'image/jpeg' });
+            root.files.set(name, fileHandle);
+        }
+
+        const controller = new AbortController();
+        const streamed: string[] = [];
+
+        const processed = await ingestDirectory(
+            root as unknown as FileSystemDirectoryHandle,
+            undefined,
+            undefined,
+            {
+                batchSize: 1,
+                signal: controller.signal,
+                onEntries: batch => {
+                    streamed.push(...batch.map(entry => entry.name));
+                    controller.abort();
+                },
+            },
+        );
+
+        expect(processed).toBe(1);
+        expect(streamed).toEqual(['shot-0.jpg']);
+        expect(root.directories.get('one')?.files.get('index.html')).toBeUndefined();
+    });
+});

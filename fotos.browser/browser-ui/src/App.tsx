@@ -578,6 +578,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
     const gallery = useGallery({
         faceAnalyticsEnabled: settings.analysis.faceAnalyticsEnabled,
         semanticSearchEnabled: settings.analysis.semanticSearchEnabled,
+        keepVersionHistory: settings.storage.keepVersionHistory,
         clusterSensitivity: settings.analysis.clusterSensitivity,
         collections: fotosCollections.collections,
         receivedEntries,
@@ -1449,6 +1450,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
 
     const commitShareAssignment = useCallback(async (params: {
         scope: FotosShareScope;
+        scopeName?: string;
         previousPersonIds: readonly string[];
         nextPersonIds: readonly string[];
         contentHashes: readonly string[];
@@ -1465,10 +1467,12 @@ export function App({ fotosModel: initialModel }: AppProps) {
         const contentHashes = [...new Set(params.contentHashes.map(hash => contentHashByGalleryHash.get(hash) ?? hash))];
 
         const scopeKey = `${params.scope.kind}:${params.scope.id}`;
+        const scopeName = params.scopeName?.trim() || undefined;
         const previousPersonIds = expandSharePersonIds(params.previousPersonIds);
         const nextPersonIds = expandSharePersonIds(params.nextPersonIds);
         const fingerprint = JSON.stringify({
             issuer: String(issuer),
+            scopeName: scopeName ?? null,
             recipients: [...nextPersonIds].sort(),
             content: [...contentHashes].sort(),
         });
@@ -1511,6 +1515,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                     () => commitFotosShareScope({
                         issuer: issuer as any,
                         scope: params.scope,
+                        ...(scopeName ? {scopeName} : {}),
                         previousPersonIds: committedPreviousPersonIds,
                         nextPersonIds,
                         entryHashes: contentHashes.map(hash => entryHashByContentHash.get(hash) as any),
@@ -1530,6 +1535,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
 
     const requestShareAssignment = useCallback((params: {
         scope: FotosShareScope;
+        scopeName?: string;
         scopeLabel: string;
         previousPersonIds: readonly string[];
         nextPersonIds: readonly string[];
@@ -1566,13 +1572,14 @@ export function App({ fotosModel: initialModel }: AppProps) {
         const previousIds = fotosCollections.sharing.galleryPersonIds;
         requestShareAssignment({
             scope: {kind: 'gallery', id: 'main'},
+            scopeName: gallery.folder.folderName ?? undefined,
             scopeLabel: 'gallery',
             previousPersonIds: previousIds,
             nextPersonIds,
             contentHashes: locallyOwnedGalleryEntries.map(photo => photo.hash),
             persist: () => fotosCollections.setGallerySharePersonIds(nextPersonIds),
         });
-    }, [fotosCollections, locallyOwnedGalleryEntries, requestShareAssignment]);
+    }, [fotosCollections, gallery.folder.folderName, locallyOwnedGalleryEntries, requestShareAssignment]);
 
     const getCollectionShareAssignment = useCallback((collectionId: string, nextPersonIds: string[]) => {
         const previousIds = fotosCollections.sharing.collectionPersonIds[collectionId] ?? [];
@@ -1582,6 +1589,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
         }
         return {
             scope: {kind: 'collection', id: collectionId},
+            scopeName: collection.name,
             scopeLabel: collection?.name ?? 'collection',
             previousPersonIds: previousIds,
             nextPersonIds,
@@ -1606,6 +1614,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
             .map(photo => photo.hash);
         requestShareAssignment({
             scope: {kind: 'person', id: clusterId},
+            scopeName: cluster?.label ?? undefined,
             scopeLabel: cluster?.label ?? 'person',
             previousPersonIds: previousIds,
             nextPersonIds,
@@ -1624,6 +1633,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
             : [...previousIds, personId];
         await commitShareAssignment({
             scope: {kind: 'gallery', id: 'main'},
+            scopeName: gallery.folder.folderName ?? undefined,
             previousPersonIds: previousIds,
             nextPersonIds,
             contentHashes: locallyOwnedGalleryEntries.map(photo => photo.hash),
@@ -1632,6 +1642,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
     }, [
         fotosCollections,
         commitShareAssignment,
+        gallery.folder.folderName,
         locallyOwnedGalleryEntries,
     ]);
 
@@ -2816,6 +2827,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
             };
             await refreshScope({
                 scope: {kind: 'gallery', id: 'main'},
+                scopeName: gallery.folder.folderName ?? undefined,
                 previousPersonIds: fotosCollections.sharing.galleryPersonIds,
                 nextPersonIds: fotosCollections.sharing.galleryPersonIds,
                 contentHashes: locallyOwnedGalleryEntries.map(photo => photo.hash),
@@ -2825,6 +2837,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
                 const personIds = fotosCollections.sharing.collectionPersonIds[collection.id] ?? [];
                 await refreshScope({
                     scope: {kind: 'collection', id: collection.id},
+                    scopeName: collection.name,
                     previousPersonIds: personIds,
                     nextPersonIds: personIds,
                     contentHashes: collection.matchedPhotoHashes.filter(hash => locallyOwnedPhotoHashes.has(hash)),
@@ -2837,11 +2850,12 @@ export function App({ fotosModel: initialModel }: AppProps) {
                 const contentHashes = locallyOwnedGalleryEntries
                     .filter(photo => (
                         photo.faces?.clusterIds?.some(memberId => memberIds.has(memberId))
-                        || (cluster.personId && photo.faces?.personIds?.includes(cluster.personId))
+                        || (cluster?.personId && photo.faces?.personIds?.includes(cluster.personId))
                     ))
                     .map(photo => photo.hash);
                 await refreshScope({
                     scope: {kind: 'person', id: cluster.clusterId},
+                    scopeName: cluster.label ?? undefined,
                     previousPersonIds: personIds,
                     nextPersonIds: personIds,
                     contentHashes,
@@ -2867,6 +2881,7 @@ export function App({ fotosModel: initialModel }: AppProps) {
         fotosCollections.sharing,
         fotosModel?.initialized,
         gallery.allClusters,
+        gallery.folder.folderName,
         locallyOwnedGalleryEntries,
         locallyOwnedPhotoHashes,
         shareManifestHash,
@@ -3870,7 +3885,11 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                                         ? 'No photos with this tag'
                                                         : gallery.activeClusterId
                                                             ? 'No photos in this cluster'
-                                                            : 'No photos found'
+                                                            : gallery.folder.folders.length > 0 && gallery.folder.folders.every(folder => !folder.selected)
+                                                                ? 'No folders selected'
+                                                                : gallery.folder.folders.some(folder => folder.selected && folder.ingesting)
+                                                                    ? 'Indexing folder…'
+                                                                    : 'No photos found'
                                     }
                                     emptyHint={
                                         trimmedSearchQuery.length > 0
@@ -3894,7 +3913,11 @@ export function App({ fotosModel: initialModel }: AppProps) {
                                                         ? 'No photos are tagged with this label yet.'
                                                         : gallery.activeClusterId
                                                             ? 'This face cluster has no associated photos.'
-                                                            : 'Open a photo folder to get started.'
+                                                            : gallery.folder.folders.length > 0 && gallery.folder.folders.every(folder => !folder.selected)
+                                                                ? 'Select one or more folders in Settings to show their photos.'
+                                                                : gallery.folder.folders.some(folder => folder.selected && folder.ingesting)
+                                                                    ? 'Photos will appear here as they are indexed.'
+                                                                    : 'Open a photo folder to get started.'
                                     }
                                 />
                             )}
@@ -4005,6 +4028,10 @@ export function App({ fotosModel: initialModel }: AppProps) {
                             clearCollectionSelection();
                             gallery.folder.selectFolder(folderId);
                         }}
+                        onToggleFolderSelected={folderId => {
+                            clearCollectionSelection();
+                            gallery.folder.toggleFolderSelected(folderId);
+                        }}
                         onRemoveFolder={handleRemoveFolder}
                         onRescan={gallery.folder.rescan}
                         onReanalyze={canReanalyze ? gallery.folder.reanalyzeFaces : undefined}
@@ -4080,6 +4107,11 @@ export function App({ fotosModel: initialModel }: AppProps) {
                         onDeleteFace={handleDeleteFace}
                         people={gallery.people}
                         onAssociateFace={handleAssociateFaceWithCluster}
+                        onUpdateMetadata={gallery.folder.updatePhotoMetadata}
+                        onRestoreVersion={gallery.folder.restorePhotoVersion}
+                        onCompactVersions={gallery.folder.compactPhotoVersions}
+                        keepVersionHistory={settings.storage.keepVersionHistory}
+                        onKeepVersionHistoryChange={(enabled) => updateStorage({ keepVersionHistory: enabled })}
                         getFileUrl={gallery.folder.getFileUrl}
                         mobile={mobile}
                     />

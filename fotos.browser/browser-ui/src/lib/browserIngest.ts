@@ -161,12 +161,15 @@ async function generateThumbBlob(file: File): Promise<Blob> {
 async function scanDirectory(
     dirHandle: FileSystemDirectoryHandle,
     relPath: string,
-    buckets: DirBucket[]
+    buckets: DirBucket[],
+    signal?: AbortSignal,
 ): Promise<void> {
+    if (signal?.aborted) return;
     const images: ImageFile[] = [];
     const children: string[] = [];
 
     for await (const [name, handle] of (dirHandle as any).entries()) {
+        if (signal?.aborted) return;
         if (name.startsWith('.')) continue;
 
         if (handle.kind === 'file') {
@@ -190,9 +193,10 @@ async function scanDirectory(
 
     // Recurse into subdirectories
     for (const childName of children) {
+        if (signal?.aborted) return;
         const childHandle = await dirHandle.getDirectoryHandle(childName);
         const childPath = relPath ? `${relPath}/${childName}` : childName;
-        await scanDirectory(childHandle, childPath, buckets);
+        await scanDirectory(childHandle, childPath, buckets, signal);
     }
 }
 
@@ -510,6 +514,24 @@ export interface FaceWorkerHandle {
     }>;
 }
 
+export interface IngestedEntry {
+    name: string;
+    size: number;
+    mtime: number;
+    mime: string;
+    contentHash: string;
+    relPath: string;
+    sourcePath: string;
+    data: Record<string, string>;
+    scannedAt: string;
+}
+
+export interface IngestDirectoryOptions {
+    signal?: AbortSignal;
+    onEntries?: (entries: IngestedEntry[]) => void;
+    batchSize?: number;
+}
+
 /**
  * Ingest a directory: scan for media, extract metadata, generate static posters,
  * write one/index.html per directory.
@@ -520,11 +542,19 @@ export async function ingestDirectory(
     rootHandle: FileSystemDirectoryHandle,
     onProgress?: (p: IngestProgress) => void,
     faceWorker?: FaceWorkerHandle,
+    options?: IngestDirectoryOptions,
 ): Promise<number> {
+    const signal = options?.signal;
+    const onEntries = options?.onEntries;
+    const batchSize = Math.max(1, options?.batchSize ?? 20);
+    const firstBatchSize = Math.min(batchSize, 6);
+    let emittedFirstBatch = false;
+
     // Phase 1: Scan
     onProgress?.({ phase: 'scanning', current: 0, total: 0 });
     const buckets: DirBucket[] = [];
-    await scanDirectory(rootHandle, '', buckets);
+    await scanDirectory(rootHandle, '', buckets, signal);
+    if (signal?.aborted) return 0;
 
     const totalImages = buckets.reduce((n, b) => n + b.images.length, 0);
     if (totalImages === 0) return 0;
@@ -533,16 +563,30 @@ export async function ingestDirectory(
     let processed = 0;
 
     for (const bucket of buckets) {
+        if (signal?.aborted) return processed;
         const oneDir = await getOrCreateDir(bucket.dirHandle, ONE_DIR);
         const thumbsDir = await getOrCreateDir(oneDir, THUMBS_DIR);
         const preservedIndexAttrs = await loadPreservedIndexAttrs(oneDir);
+        const scannedAtMs = Date.now();
+        const scannedAtIso = new Date(scannedAtMs).toISOString();
 
         const entries: FsEntry[] = [];
+        let pendingBatch: IngestedEntry[] = [];
+
+        const flushPendingBatch = () => {
+            if (!onEntries || pendingBatch.length === 0) return;
+            const batch = pendingBatch;
+            pendingBatch = [];
+            emittedFirstBatch = true;
+            onEntries(batch);
+        };
 
         for (const img of bucket.images) {
+            if (signal?.aborted) return processed;
+            processed += 1;
             onProgress?.({
                 phase: 'processing',
-                current: ++processed,
+                current: processed,
                 total: totalImages,
                 fileName: img.name,
             });
@@ -551,6 +595,7 @@ export async function ingestDirectory(
 
             // Content hash
             const bytes = new Uint8Array(await img.file.arrayBuffer());
+            if (signal?.aborted) return processed;
             const normalized = normalizeImageBytesForContentHash(bytes);
             const contentHash = await sha256(normalized.slice());
             data['content-hash'] = contentHash;
@@ -583,6 +628,7 @@ export async function ingestDirectory(
             // Thumbnail
             try {
                 const thumbBlob = await generateThumbBlob(img.file);
+                if (signal?.aborted) return processed;
                 const thumbName = `${streamId.slice(0, 8)}.jpg`;
                 await writeFile(thumbsDir, thumbName, thumbBlob);
                 data['thumb'] = `${THUMBS_DIR}/${thumbName}`;
@@ -590,7 +636,7 @@ export async function ingestDirectory(
                 console.warn(`Thumbnail failed for ${img.name}:`, err);
             }
 
-            // Face detection + recognition
+            // Face detection + recognition (optional; background pass handles faces after ingest)
             if (faceWorker && data['face-count'] === undefined && getMediaPlaybackKind(img.name, img.mime) !== 'video') {
                 onProgress?.({
                     phase: 'faces',
@@ -624,7 +670,28 @@ export async function ingestDirectory(
                 path: img.relPath,
                 data,
             });
+
+            if (onEntries) {
+                pendingBatch.push({
+                    name: img.name,
+                    size: img.file.size,
+                    mtime: img.file.lastModified,
+                    mime: img.mime,
+                    contentHash,
+                    relPath: bucket.relPath,
+                    sourcePath: img.relPath,
+                    data: { ...data },
+                    scannedAt: scannedAtIso,
+                });
+                const flushThreshold = emittedFirstBatch ? batchSize : firstBatchSize;
+                if (pendingBatch.length >= flushThreshold) {
+                    flushPendingBatch();
+                }
+            }
         }
+
+        if (signal?.aborted) return processed;
+        flushPendingBatch();
 
         // Phase 3: Write one/index.html
         onProgress?.({
@@ -639,12 +706,13 @@ export async function ingestDirectory(
             bucket.children.filter(c => buckets.some(b =>
                 b.relPath === (bucket.relPath ? `${bucket.relPath}/${c}` : c)
             )),
-            Date.now()
+            scannedAtMs
         );
 
         await writeFile(oneDir, 'index.html', html);
     }
 
+    if (signal?.aborted) return processed;
     onProgress?.({ phase: 'done', current: totalImages, total: totalImages });
     return totalImages;
 }

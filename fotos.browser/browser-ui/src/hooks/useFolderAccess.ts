@@ -18,7 +18,7 @@ import type {
     GallerySurface,
     GallerySurfaceProfile,
 } from '@refinio/fotos.core';
-import { copyFilesToDirectory, ingestDirectory, matchesOriginalContentHash, type IngestProgress, type FaceWorkerHandle } from '@/lib/browserIngest';
+import { copyFilesToDirectory, ingestDirectory, matchesOriginalContentHash, type IngestProgress, type FaceWorkerHandle, type IngestedEntry } from '@/lib/browserIngest';
 import {generateMediaThumbnail} from '@/lib/mediaThumbnail';
 import {readGalleryThumbnail, storeGalleryThumbnail} from '@/lib/galleryThumbnailCache';
 import {parseFotosEntryByteSize} from '../../../../fotos.core/src/ingest/index-html.js';
@@ -32,6 +32,12 @@ import {
     listenForFotosUpdates,
     extractThumbUrlFromEntry,
 } from '@/lib/fotos-sync';
+import {
+    compactPhotoEntryVersionHistory,
+    persistPhotoMetadataEdit,
+    restorePhotoEntryVersion,
+    type PhotoMetadataPatch,
+} from '@/lib/photoMetadata';
 import {extractRemoteAnalysis} from '@/lib/analysis-variants';
 import type {RemoteAnalysis, RemoteFaceAnalysis} from '@/lib/analysis-variants';
 import {calculateIdHashOfObj} from '@refinio/one.core/lib/util/object.js';
@@ -223,6 +229,75 @@ async function updateIndexHtmlSemanticData(
     await updateIndexHtmlData(rootHandle, photo, 'semantic', dataAttrs);
 }
 
+async function updateIndexHtmlPhotoMetadata(
+    rootHandle: FileSystemDirectoryHandle,
+    photo: PhotoEntry,
+    updatedPhoto: PhotoEntry,
+): Promise<void> {
+    if (!photo.sourcePath || photo.sourcePath.startsWith('remote:') || photo.sourcePath.startsWith('blob:') || photo.sourcePath.startsWith('data:')) {
+        return;
+    }
+
+    await queueIndexHtmlWrite(async () => {
+        const segments = photo.sourcePath!.split('/').filter(Boolean);
+        if (segments.length === 0) return;
+
+        let dirHandle = rootHandle;
+        for (let i = 0; i < segments.length - 1; i++) {
+            dirHandle = await dirHandle.getDirectoryHandle(segments[i]);
+        }
+
+        const oneDir = await dirHandle.getDirectoryHandle('one');
+        const indexHandle = await oneDir.getFileHandle('index.html');
+        const file = await indexHandle.getFile();
+        const html = await file.text();
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(html, 'text/html');
+        const photoName = segments[segments.length - 1];
+
+        const rows = Array.from(doc.querySelectorAll<HTMLTableRowElement>('tr.fs-entry'));
+        const row = rows.find(candidate => {
+            const streamId = candidate.getAttribute('data-stream-id');
+            const contentHash = candidate.getAttribute('data-content-hash') ?? candidate.getAttribute('data-hash');
+            if (photo.hash && (streamId === photo.hash || contentHash === photo.hash)) {
+                return true;
+            }
+            const linkName = candidate.querySelector('.fs-name a:last-of-type')?.textContent?.trim();
+            return linkName === photoName;
+        });
+
+        if (!row) return;
+
+        const setOrRemove = (attr: string, value: string | undefined) => {
+            if (value !== undefined && value.length > 0) {
+                row.setAttribute(attr, value);
+            } else {
+                row.removeAttribute(attr);
+            }
+        };
+
+        setOrRemove('data-display-name', updatedPhoto.name !== photoName ? updatedPhoto.name : undefined);
+        setOrRemove('data-favorite', updatedPhoto.favorite ? 'true' : undefined);
+        setOrRemove('data-tags', updatedPhoto.tags.length > 0 ? updatedPhoto.tags.join(',') : undefined);
+        setOrRemove('data-captured-at', updatedPhoto.capturedAt);
+
+        const exif = updatedPhoto.exif;
+        setOrRemove('data-exif-date', exif?.date);
+        setOrRemove('data-exif-camera', exif?.camera);
+        setOrRemove('data-exif-lens', exif?.lens);
+        setOrRemove('data-exif-focal', exif?.focalLength);
+        setOrRemove('data-exif-aperture', exif?.aperture);
+        setOrRemove('data-exif-shutter', exif?.shutter);
+        setOrRemove('data-exif-iso', exif?.iso !== undefined ? String(exif.iso) : undefined);
+        setOrRemove('data-exif-gps', exif?.gps ? `${exif.gps.lat},${exif.gps.lon}` : undefined);
+
+        const nextHtml = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+        const writable = await indexHandle.createWritable();
+        await writable.write(nextHtml);
+        await writable.close();
+    });
+}
+
 async function removeIndexHtmlPhoto(
     rootHandle: FileSystemDirectoryHandle,
     photo: PhotoEntry,
@@ -345,6 +420,181 @@ function inferFaceInfoCount({
     );
 }
 
+function parsePhotoDataAttrs(
+    getAttr: (name: string) => string | null,
+    relPath: string,
+    name: string,
+    mime: string,
+): {
+    exif: ExifData;
+    faces: FaceInfo | undefined;
+    semantic: SemanticInfo | null | undefined;
+    faceMetaRow: boolean;
+    zeroFaceRow: boolean;
+    clusteredRow: boolean;
+} {
+    const exif: ExifData = {};
+    const exifDate = getAttr('exif-date');
+    if (exifDate) exif.date = exifDate;
+    const camera = getAttr('exif-camera');
+    if (camera) exif.camera = camera;
+    const lens = getAttr('exif-lens');
+    if (lens) exif.lens = lens;
+    const focal = getAttr('exif-focal');
+    if (focal) exif.focalLength = focal;
+    const aperture = getAttr('exif-aperture');
+    if (aperture) exif.aperture = aperture;
+    const shutter = getAttr('exif-shutter');
+    if (shutter) exif.shutter = shutter;
+    const iso = getAttr('exif-iso');
+    if (iso) exif.iso = Number(iso);
+    const gps = getAttr('exif-gps');
+    if (gps) {
+        const [lat, lon] = gps.split(',').map(Number);
+        if (!isNaN(lat) && !isNaN(lon)) exif.gps = { lat, lon };
+    }
+    const w = getAttr('exif-width');
+    if (w) exif.width = Number(w);
+    const h = getAttr('exif-height');
+    if (h) exif.height = Number(h);
+
+    let faces: FaceInfo | undefined;
+    let semantic: SemanticInfo | null | undefined;
+    let faceMetaRow = false;
+    let zeroFaceRow = false;
+    let clusteredRow = false;
+
+    const faceCount = getAttr('face-count');
+    if (faceCount !== null) {
+        const parsedCount = parseInt(faceCount, 10);
+        if (!Number.isNaN(parsedCount) && parsedCount >= 0) {
+            faceMetaRow = true;
+            const clusterHashes = getAttr('face-cluster-hashes');
+            const faceNames = getAttr('face-names');
+            const facePersonIds = getAttr('face-person-ids');
+            const clusterIds = clusterHashes ? clusterHashes.split(';') : undefined;
+            const names = faceNames ? faceNames.split(';') : undefined;
+            const personIds = facePersonIds ? facePersonIds.split(';') : undefined;
+            const inferredCount = inferFaceInfoCount({
+                parsedCount,
+                detailedFaceCount: 0,
+                clusterIds,
+                names,
+                personIds,
+            });
+
+            if (inferredCount === 0) {
+                zeroFaceRow = true;
+                faces = { count: 0, bboxes: [], scores: [], embeddings: null, crops: [] };
+            } else {
+                const dataMap: Record<string, string> = {};
+                const bboxes = getAttr('face-bboxes');
+                if (bboxes) dataMap['face-bboxes'] = bboxes;
+                const scores = getAttr('face-scores');
+                if (scores) dataMap['face-scores'] = scores;
+                const embeddings = getAttr('face-embeddings');
+                if (embeddings) dataMap['face-embeddings'] = embeddings;
+                const crops = getAttr('face-crops');
+                if (crops) dataMap['face-crops'] = crops;
+
+                const detailedFaceCount = bboxes
+                    ? bboxes.split(';').filter(Boolean).length
+                    : 0;
+                dataMap['face-count'] = String(detailedFaceCount);
+
+                const result = dataAttrsToFaces(dataMap);
+                const count = inferFaceInfoCount({
+                    parsedCount: inferredCount,
+                    detailedFaceCount: result.faces.length,
+                    clusterIds,
+                    names,
+                    personIds,
+                });
+
+                const detailedEmbeddings = result.faces.some(face => face.embedding.some(value => value !== 0))
+                    ? (() => {
+                        const flat = new Float32Array(count * EMBEDDING_DIM);
+                        for (let i = 0; i < result.faces.length; i++) {
+                            flat.set(result.faces[i].embedding, i * EMBEDDING_DIM);
+                        }
+                        return flat;
+                    })()
+                    : null;
+
+                faces = {
+                    count,
+                    bboxes: Array.from({length: count}, (_, i) => result.faces[i]?.detection.bbox ?? [0, 0, 0, 0]),
+                    scores: Array.from({length: count}, (_, i) => result.faces[i]?.detection.score ?? 0),
+                    embeddings: detailedEmbeddings,
+                    crops: Array.from({length: count}, (_, i) => result.faces[i]?.cropPath ?? ''),
+                    clusterIds,
+                    names,
+                    personIds,
+                };
+                if ((faces.clusterIds?.length ?? 0) > 0) {
+                    clusteredRow = true;
+                }
+            }
+        }
+    }
+
+    if (mime.startsWith('image/')) {
+        try {
+            const semanticInfo = dataAttrsToSemanticInfo({
+                'semantic-model-id': getAttr('semantic-model-id') ?? '',
+                'semantic-embedding': getAttr('semantic-embedding') ?? '',
+            });
+            if (semanticInfo) {
+                semantic = semanticInfo;
+            }
+        } catch (error) {
+            console.warn('[fotos-semantic-meta] failed to parse semantic embedding', {
+                photo: relPath ? `${relPath}/${name}` : name,
+                error,
+            });
+        }
+    } else {
+        semantic = null;
+    }
+
+    if (faces) {
+        const prefix = relPath ? `${relPath}/one/` : 'one/';
+        faces.crops = faces.crops.map(c => c ? `${prefix}${c}` : '');
+    }
+
+    return { exif, faces, semantic, faceMetaRow, zeroFaceRow, clusteredRow };
+}
+
+function ingestedEntryToPhotoEntry(ingested: IngestedEntry): PhotoEntry {
+    const { exif, faces, semantic } = parsePhotoDataAttrs(
+        key => ingested.data[key] ?? null,
+        ingested.relPath,
+        ingested.name,
+        ingested.mime,
+    );
+    const streamId = ingested.data['stream-id'] ?? '';
+    const thumb = ingested.data['thumb'];
+
+    return {
+        hash: streamId || ingested.contentHash,
+        ...(ingested.contentHash ? { contentHash: ingested.contentHash } : {}),
+        name: ingested.name,
+        managed: 'metadata',
+        sourcePath: ingested.sourcePath,
+        folderPath: ingested.relPath || undefined,
+        mimeType: ingested.mime || undefined,
+        thumb: thumb ? (ingested.relPath ? `${ingested.relPath}/one/${thumb}` : `one/${thumb}`) : undefined,
+        tags: ingested.relPath ? [ingested.relPath.split('/')[0]] : [],
+        capturedAt: exif.date ?? ingested.scannedAt,
+        updatedAt: ingested.scannedAt,
+        exif: Object.keys(exif).length > 0 ? exif : undefined,
+        addedAt: exif.date ?? ingested.scannedAt,
+        size: ingested.size,
+        faces,
+        semantic,
+    };
+}
+
 /**
  * Parse a one/index.html DOM to extract photo entries from data-* attributes.
  */
@@ -365,150 +615,48 @@ function parseOneIndex(html: string, relPath: string): PhotoEntry[] {
         const streamId = row.getAttribute('data-stream-id') ?? '';
         const contentHash = row.getAttribute('data-content-hash') ?? row.getAttribute('data-hash') ?? '';
         const thumb = row.getAttribute('data-thumb');
-        const exif: ExifData = {};
-        const exifDate = row.getAttribute('data-exif-date');
-        if (exifDate) exif.date = exifDate;
-        const camera = row.getAttribute('data-exif-camera');
-        if (camera) exif.camera = camera;
-        const lens = row.getAttribute('data-exif-lens');
-        if (lens) exif.lens = lens;
-        const focal = row.getAttribute('data-exif-focal');
-        if (focal) exif.focalLength = focal;
-        const aperture = row.getAttribute('data-exif-aperture');
-        if (aperture) exif.aperture = aperture;
-        const shutter = row.getAttribute('data-exif-shutter');
-        if (shutter) exif.shutter = shutter;
-        const iso = row.getAttribute('data-exif-iso');
-        if (iso) exif.iso = Number(iso);
-        const gps = row.getAttribute('data-exif-gps');
-        if (gps) {
-            const [lat, lon] = gps.split(',').map(Number);
-            if (!isNaN(lat) && !isNaN(lon)) exif.gps = { lat, lon };
-        }
-        const w = row.getAttribute('data-exif-width');
-        if (w) exif.width = Number(w);
-        const h = row.getAttribute('data-exif-height');
-        if (h) exif.height = Number(h);
-
-        // Parse face data
-        let faces: FaceInfo | undefined;
-        let semantic: SemanticInfo | null | undefined;
-        const faceCount = row.getAttribute('data-face-count');
-        if (faceCount !== null) {
-            const parsedCount = parseInt(faceCount, 10);
-            if (!Number.isNaN(parsedCount) && parsedCount >= 0) {
-                faceMetaRows += 1;
-                const clusterHashes = row.getAttribute('data-face-cluster-hashes');
-                const faceNames = row.getAttribute('data-face-names');
-                const facePersonIds = row.getAttribute('data-face-person-ids');
-                const clusterIds = clusterHashes ? clusterHashes.split(';') : undefined;
-                const names = faceNames ? faceNames.split(';') : undefined;
-                const personIds = facePersonIds ? facePersonIds.split(';') : undefined;
-                const inferredCount = inferFaceInfoCount({
-                    parsedCount,
-                    detailedFaceCount: 0,
-                    clusterIds,
-                    names,
-                    personIds,
-                });
-
-                if (inferredCount === 0) {
-                    zeroFaceRows += 1;
-                    faces = { count: 0, bboxes: [], scores: [], embeddings: null, crops: [] };
-                } else {
-                    const dataMap: Record<string, string> = {};
-                    const bboxes = row.getAttribute('data-face-bboxes');
-                    if (bboxes) dataMap['face-bboxes'] = bboxes;
-                    const scores = row.getAttribute('data-face-scores');
-                    if (scores) dataMap['face-scores'] = scores;
-                    const embeddings = row.getAttribute('data-face-embeddings');
-                    if (embeddings) dataMap['face-embeddings'] = embeddings;
-                    const crops = row.getAttribute('data-face-crops');
-                    if (crops) dataMap['face-crops'] = crops;
-
-                    const detailedFaceCount = bboxes
-                        ? bboxes.split(';').filter(Boolean).length
-                        : 0;
-                    dataMap['face-count'] = String(detailedFaceCount);
-
-                    const result = dataAttrsToFaces(dataMap);
-                    const count = inferFaceInfoCount({
-                        parsedCount: inferredCount,
-                        detailedFaceCount: result.faces.length,
-                        clusterIds,
-                        names,
-                        personIds,
-                    });
-
-                    const detailedEmbeddings = result.faces.some(face => face.embedding.some(value => value !== 0))
-                        ? (() => {
-                            const flat = new Float32Array(count * EMBEDDING_DIM);
-                            for (let i = 0; i < result.faces.length; i++) {
-                                flat.set(result.faces[i].embedding, i * EMBEDDING_DIM);
-                            }
-                            return flat;
-                        })()
-                        : null;
-
-                    faces = {
-                        count,
-                        bboxes: Array.from({length: count}, (_, i) => result.faces[i]?.detection.bbox ?? [0, 0, 0, 0]),
-                        scores: Array.from({length: count}, (_, i) => result.faces[i]?.detection.score ?? 0),
-                        embeddings: detailedEmbeddings,
-                        crops: Array.from({length: count}, (_, i) => result.faces[i]?.cropPath ?? ''),
-                        clusterIds,
-                        names,
-                        personIds,
-                    };
-                    if ((faces.clusterIds?.length ?? 0) > 0) {
-                        clusteredRows += 1;
-                    }
-                }
-            }
-        }
-
-        if (mime.startsWith('image/')) {
-            try {
-                const semanticInfo = dataAttrsToSemanticInfo({
-                    'semantic-model-id': row.getAttribute('data-semantic-model-id') ?? '',
-                    'semantic-embedding': row.getAttribute('data-semantic-embedding') ?? '',
-                });
-                if (semanticInfo) {
-                    semantic = semanticInfo;
-                }
-            } catch (error) {
-                console.warn('[fotos-semantic-meta] failed to parse semantic embedding', {
-                    photo: relPath ? `${relPath}/${name}` : name,
-                    error,
-                });
-            }
-        } else {
-            semantic = null;
-        }
+        const {
+            exif,
+            faces,
+            semantic,
+            faceMetaRow,
+            zeroFaceRow,
+            clusteredRow,
+        } = parsePhotoDataAttrs(
+            key => row.getAttribute(`data-${key}`),
+            relPath,
+            name,
+            mime,
+        );
+        if (faceMetaRow) faceMetaRows += 1;
+        if (zeroFaceRow) zeroFaceRows += 1;
+        if (clusteredRow) clusteredRows += 1;
 
         const size = parseFotosEntryByteSize(
             row.getAttribute('data-size-bytes') ?? undefined,
         );
 
         const scannedAt = doc.querySelector('.fs-node')?.getAttribute('data-scanned') ?? new Date().toISOString();
-
-        // Prefix face crop paths with folder context
-        if (faces) {
-            const prefix = relPath ? `${relPath}/one/` : 'one/';
-            faces.crops = faces.crops.map(c => c ? `${prefix}${c}` : '');
-        }
+        const displayName = row.getAttribute('data-display-name')?.trim() || name;
+        const favorite = row.getAttribute('data-favorite') === 'true';
+        const rawTags = row.getAttribute('data-tags');
+        const parsedTags = rawTags !== null
+            ? rawTags.split(',').map(tag => tag.trim()).filter(Boolean)
+            : (relPath ? [relPath.split('/')[0]] : []);
+        const capturedAtAttr = row.getAttribute('data-captured-at')?.trim() || undefined;
 
         entries.push({
             hash: streamId || contentHash,
             ...(contentHash ? {contentHash} : {}),
-            name,
+            name: displayName,
             managed: 'metadata',
             sourcePath: relPath ? `${relPath}/${name}` : name,
             folderPath: relPath || undefined,
             mimeType: mime || undefined,
             thumb: thumb ? (relPath ? `${relPath}/one/${thumb}` : `one/${thumb}`) : undefined,
-            tags: relPath ? [relPath.split('/')[0]] : [],
-            capturedAt: exif.date ?? scannedAt,
+            tags: parsedTags,
+            ...(favorite ? {favorite: true} : {}),
+            capturedAt: capturedAtAttr ?? exif.date ?? scannedAt,
             updatedAt: scannedAt,
             exif: Object.keys(exif).length > 0 ? exif : undefined,
             addedAt: exif.date ?? scannedAt,
@@ -617,7 +765,7 @@ async function materializeRemoteFotosEntry(
     const folderPath = typeof entry.folderPath === 'string'
         ? entry.folderPath
         : dirnameFromPath(originalSourcePath);
-    const remoteName = basenameFromPath(originalSourcePath) ?? `${entry.contentHash.slice(0, 12)}.photo`;
+    const remoteName = entry.originalFilename ?? basenameFromPath(originalSourcePath) ?? `${entry.contentHash.slice(0, 12)}.photo`;
 
     return {
         photo: {
@@ -630,6 +778,7 @@ async function materializeRemoteFotosEntry(
             ...(entry.mime ? { mimeType: entry.mime } : {}),
             ...(entry.thumb ? {thumb: `remote-thumb:${entry.thumb}`} : {}),
             tags: [...new Set([...(entry.tags ?? []), ...(folderPath ? [folderPath.split('/')[0]!] : [])])],
+            ...(entry.favorite ? { favorite: true } : {}),
             capturedAt,
             updatedAt,
             exif: buildExifFromFotosEntry(entry),
@@ -1176,6 +1325,8 @@ export interface FolderAccess {
     openFolder: () => void;
     /** Make a maintained folder the current target for folder-scoped actions. */
     selectFolder: (folderId: string) => void;
+    /** Toggle whether a maintained folder's photos are shown in the gallery. */
+    toggleFolderSelected: (folderId: string) => void;
     /** Forget a maintained folder without deleting files from disk. */
     removeFolder: (folderId: string) => (() => void) | null;
     /** Choose a writable local destination folder for an incoming shared gallery. */
@@ -1197,6 +1348,12 @@ export interface FolderAccess {
     ensureSemanticEmbeddings: () => Promise<void>;
     /** Ensure the current gallery entries are represented in ONE.core for sharing */
     ensureSyncedToOneCore: (contentHashes?: readonly string[]) => Promise<void>;
+    /** Persist edited photo metadata to ONE.core (and local index.html when open). */
+    updatePhotoMetadata?: (hash: string, patch: PhotoMetadataPatch) => Promise<PhotoEntry>;
+    /** Restore an earlier FotosEntry version as the current latest version. */
+    restorePhotoVersion?: (hash: string, targetEntryHash: string) => Promise<PhotoEntry>;
+    /** Compact version history for a photo down to the latest version only. */
+    compactPhotoVersions?: (hash: string) => Promise<boolean>;
     /** Get an object URL for a file (for display). Caller must revoke. */
     getFileUrl: (relativePath: string) => Promise<string>;
     /** Synchronously read a cached thumbnail object URL from the in-memory Map. */
@@ -1224,6 +1381,10 @@ export interface ManagedFolder {
     name: string;
     entryCount: number;
     isCurrent: boolean;
+    /** Whether this folder's photos are currently included in the gallery view. */
+    selected: boolean;
+    /** Whether this folder is currently scanning or indexing files. */
+    ingesting?: boolean;
 }
 
 // ── Persist last-opened folder handle via IndexedDB ──────────────────
@@ -1261,11 +1422,14 @@ interface ManagedFolderRecord {
     preference: PersistedFolderPreference;
     entries: PhotoEntry[];
     isCurrent: boolean;
+    selected?: boolean;
+    ingesting?: boolean;
 }
 
 interface PersistedManagedFolder {
     id: string;
     preference: PersistedFolderPreference;
+    selected?: boolean;
 }
 
 function openPrefsDB(): Promise<IDBDatabase> {
@@ -1377,8 +1541,14 @@ function collectEntryPaths(entry: PhotoEntry): string[] {
     ].filter((path): path is string => Boolean(path));
 }
 
+function isFolderSelected(record: Pick<ManagedFolderRecord, 'selected'>): boolean {
+    return record.selected !== false;
+}
+
 function buildLocalEntries(records: readonly ManagedFolderRecord[]): PhotoEntry[] {
-    return records.flatMap(record => record.entries);
+    return records
+        .filter(isFolderSelected)
+        .flatMap(record => record.entries);
 }
 
 async function isSameDirectoryHandle(
@@ -1422,7 +1592,7 @@ function normalizeManagedFolder(value: unknown): PersistedManagedFolder | null {
         return null;
     }
 
-    const candidate = value as { id?: unknown; preference?: unknown };
+    const candidate = value as { id?: unknown; preference?: unknown; selected?: unknown };
     const preference = normalizeFolderPreference(candidate.preference);
     if (!preference) {
         return null;
@@ -1433,6 +1603,7 @@ function normalizeManagedFolder(value: unknown): PersistedManagedFolder | null {
             ? candidate.id
             : createManagedFolderId(),
         preference,
+        ...(typeof candidate.selected === 'boolean' ? { selected: candidate.selected } : {}),
     };
 }
 
@@ -1459,6 +1630,7 @@ async function saveManagedFolderPreferences(records: readonly ManagedFolderRecor
                 ...record.preference,
                 label: record.label,
             },
+            selected: isFolderSelected(record),
         })),
     );
 }
@@ -1637,6 +1809,7 @@ export interface UseFolderAccessOptions {
     clusterSensitivity?: number;
     faceAnalyticsEnabled?: boolean;
     semanticSearchEnabled?: boolean;
+    keepVersionHistory?: boolean;
     receivedEntries?: readonly FotosEntry[];
     onReceivedPhotoError?: (message: string) => void;
 }
@@ -1646,6 +1819,7 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
     const clusterSensitivity = options.clusterSensitivity ?? DEFAULT_CLUSTER_SENSITIVITY;
     const faceAnalyticsEnabled = options.faceAnalyticsEnabled ?? false;
     const semanticSearchEnabled = options.semanticSearchEnabled ?? false;
+    const keepVersionHistory = options.keepVersionHistory ?? false;
     const clusterThreshold = clusterSensitivityToThreshold(clusterSensitivity);
     const [isOpen, setIsOpen] = useState(false);
     const [folderName, setFolderName] = useState<string | null>(null);
@@ -1698,15 +1872,30 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
     receivedScopeRef.current = useMemo(() => options.receivedEntries
         ? new Map(options.receivedEntries.map(entry => [entry.contentHash, entry]))
         : null, [options.receivedEntries]);
+    const ingestControllersRef = useRef<Map<string, AbortController>>(new Map());
+    const facePassQueueRef = useRef<Array<{
+        handle: FileSystemDirectoryHandle;
+        photos: PhotoEntry[];
+        folderId?: string;
+    }>>([]);
+    const activeFacePassFolderIdRef = useRef<string | null>(null);
+    const drainFacePassQueueRef = useRef<(() => void) | null>(null);
     const managedFolders = useMemo<ManagedFolder[]>(() => folders.map(folder => ({
         id: folder.id,
         name: folder.label,
         entryCount: folder.entries.length,
         isCurrent: folder.isCurrent,
+        selected: isFolderSelected(folder),
+        ...(folder.ingesting ? { ingesting: true } : {}),
     })), [folders]);
 
     useEffect(() => {
         return () => {
+            for (const controller of ingestControllersRef.current.values()) {
+                controller.abort();
+            }
+            ingestControllersRef.current.clear();
+            facePassQueueRef.current = [];
             faceWorkerRef.current?.terminate();
             semanticWorkerRef.current?.terminate();
             thumbnailRequestsRef.current.clear();
@@ -1865,10 +2054,13 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
                 : photo.faces;
             const nextPhoto: PhotoEntry = {
                 ...photo,
+                name: entry.originalFilename ?? photo.name,
+                favorite: entry.favorite !== undefined ? entry.favorite : photo.favorite,
+                tags: entry.tags !== undefined ? [...entry.tags] : photo.tags,
                 contentHash: photo.contentHash ?? materialized.photo.contentHash,
-                capturedAt: photo.capturedAt ?? materialized.photo.capturedAt,
+                capturedAt: entry.capturedAt ?? photo.capturedAt ?? materialized.photo.capturedAt,
                 updatedAt: entry.updatedAt ?? photo.updatedAt ?? materialized.photo.updatedAt,
-                exif: photo.exif ?? materialized.photo.exif,
+                exif: materialized.photo.exif ?? photo.exif,
                 folderPath: photo.folderPath ?? materialized.photo.folderPath,
                 mimeType: photo.mimeType ?? materialized.photo.mimeType,
                 thumb: isRemoteGalleryEntry(photo) ? materialized.photo.thumb : photo.thumb,
@@ -1877,7 +2069,10 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
                 semantic: photo.semantic ?? materialized.photo.semantic,
             };
 
-            const changed = nextPhoto.contentHash !== photo.contentHash
+            const changed = nextPhoto.name !== photo.name
+                || nextPhoto.favorite !== photo.favorite
+                || nextPhoto.tags.join('\u0000') !== photo.tags.join('\u0000')
+                || nextPhoto.contentHash !== photo.contentHash
                 || nextPhoto.capturedAt !== photo.capturedAt
                 || nextPhoto.updatedAt !== photo.updatedAt
                 || nextPhoto.exif !== photo.exif
@@ -2220,8 +2415,20 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         handle: FileSystemDirectoryHandle,
         photos: PhotoEntry[],
         force = false,
+        folderId?: string,
     ): Promise<void> => {
-        if (facePassPromiseRef.current) return facePassPromiseRef.current;
+        if (facePassPromiseRef.current) {
+            if (!force && folderId && activeFacePassFolderIdRef.current !== folderId) {
+                const existingIndex = facePassQueueRef.current.findIndex(item => item.folderId === folderId);
+                if (existingIndex >= 0) {
+                    facePassQueueRef.current[existingIndex] = { handle, photos, folderId };
+                } else {
+                    facePassQueueRef.current.push({ handle, photos, folderId });
+                }
+            }
+            return facePassPromiseRef.current;
+        }
+        activeFacePassFolderIdRef.current = folderId ?? null;
         const promise = (async () => {
             const pending = photos.filter(photo => (force || photo.faces === undefined)
                 && photo.sourcePath && (!photo.mimeType || photo.mimeType.startsWith('image/')));
@@ -2230,9 +2437,14 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
             setIngestProgress({phase: 'preparing-faces', current: 0, total: pending.length, statusLabel: 'Starting face analytics...'});
             try {
                 const worker = await getFaceWorker();
-                let dim = clusterDimRef.current ?? (await ensureClusterDimension(handle, photos, clusterThreshold)).dim;
+                let dim = rootHandleRef.current === handle && clusterDimRef.current
+                    ? clusterDimRef.current
+                    : (await ensureClusterDimension(handle, photos, clusterThreshold)).dim;
                 const failures: string[] = [];
                 for (let index = 0; index < pending.length; index++) {
+                    if (folderId && !foldersRef.current.some(record => record.id === folderId)) {
+                        break;
+                    }
                     const photo = pending[index];
                     facePassProgressRef.current = {total: pending.length, current: index, fileName: photo.name};
                     setIngestProgress({phase: 'faces', current: index, total: pending.length, fileName: photo.name});
@@ -2266,7 +2478,9 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
                             persist: attrs => updateIndexHtmlFaceData(handle, photo, attrs),
                             publish: (faces, nextDimension) => {
                                 dim = nextDimension;
-                                clusterDimRef.current = dim;
+                                if (rootHandleRef.current === handle) {
+                                    clusterDimRef.current = dim;
+                                }
                                 publishAnalysis(photo, {faces});
                             },
                         });
@@ -2279,7 +2493,9 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
                     facePassProgressRef.current = {total: pending.length, current: index + 1, fileName: photo.name};
                     setIngestProgress({phase: 'faces', current: index + 1, total: pending.length, fileName: photo.name});
                 }
-                await queueFaceMetadataMutation(() => saveClusterState(handle, rootHandleRef.current === handle ? clusterDimRef.current ?? dim : dim));
+                if (!folderId || foldersRef.current.some(record => record.id === folderId)) {
+                    await queueFaceMetadataMutation(() => saveClusterState(handle, rootHandleRef.current === handle ? clusterDimRef.current ?? dim : dim));
+                }
                 if (failures.length) throw new Error(`Face analysis failed for ${failures.length} photo(s). ${failures.join(' ')}`);
             } catch (cause) {
                 setError(cause instanceof Error ? cause.message : String(cause));
@@ -2291,11 +2507,32 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
                 setIngestProgress(null);
             }
         })().finally(() => {
-            if (facePassPromiseRef.current === promise) facePassPromiseRef.current = null;
+            if (facePassPromiseRef.current === promise) {
+                facePassPromiseRef.current = null;
+                activeFacePassFolderIdRef.current = null;
+                if (facePassQueueRef.current.length > 0) {
+                    setTimeout(() => drainFacePassQueueRef.current?.(), 0);
+                }
+            }
         });
         facePassPromiseRef.current = promise;
         return promise;
     }, [clusterThreshold, currentAnalysisPhoto, ensureClusterDimension, getFaceWorker, publishAnalysis]);
+
+    drainFacePassQueueRef.current = () => {
+        if (facePassPromiseRef.current) return;
+        while (facePassQueueRef.current.length > 0) {
+            const next = facePassQueueRef.current.shift()!;
+            if (next.folderId) {
+                const record = foldersRef.current.find(candidate => candidate.id === next.folderId);
+                if (!record) continue;
+                void runBackgroundFacePass(next.handle, record.entries, false, next.folderId);
+                return;
+            }
+            void runBackgroundFacePass(next.handle, next.photos, false);
+            return;
+        }
+    };
 
     const runBackgroundSemanticPass = useCallback(async (
         handle: FileSystemDirectoryHandle,
@@ -2361,6 +2598,35 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         semanticPassPromiseRef.current = promise;
         return promise;
     }, [entries, runBackgroundSemanticPass]);
+
+    const clearFolderUrlCache = useCallback((folderId: string) => {
+        const record = foldersRef.current.find(candidate => candidate.id === folderId);
+        if (record) {
+            for (const entry of record.entries) {
+                for (const key of collectEntryPaths(entry)) {
+                    for (const cacheKey of [key, `${folderId}:${key}`]) {
+                        const cachedUrl = urlCacheRef.current.get(cacheKey);
+                        if (cachedUrl) {
+                            URL.revokeObjectURL(cachedUrl);
+                            urlCacheRef.current.delete(cacheKey);
+                            thumbnailUrlKeysRef.current.delete(cacheKey);
+                        }
+                    }
+                }
+            }
+        }
+        for (const [key, url] of Array.from(urlCacheRef.current.entries())) {
+            if (!key.startsWith(`${folderId}:`)) continue;
+            URL.revokeObjectURL(url);
+            urlCacheRef.current.delete(key);
+            thumbnailUrlKeysRef.current.delete(key);
+        }
+        for (const key of Array.from(thumbnailRequestsRef.current.keys())) {
+            if (key.startsWith(`${folderId}:`)) {
+                thumbnailRequestsRef.current.delete(key);
+            }
+        }
+    }, []);
 
     const clearUrlCache = useCallback(() => {
         thumbnailRequestsRef.current.clear();
@@ -2458,7 +2724,7 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         return null;
     }, [mobile]);
 
-    /** Open a directory handle: scan, ingest if needed, background face pass, sync */
+    /** Open a directory handle: register immediately, scan/ingest progressively, then run background face pass & sync */
     const openFromHandle = useCallback(async (
         handle: FileSystemDirectoryHandle,
         options: {
@@ -2466,6 +2732,7 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
             id?: string;
             label?: string | null;
             preference?: PersistedFolderPreference;
+            selected?: boolean;
         } = {},
     ) => {
         const forceIngest = options.forceIngest ?? false;
@@ -2479,62 +2746,6 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
             folderName: nextFolderName,
             forceIngest,
         });
-        rootHandleRef.current = handle;
-        currentFolderIdRef.current = options.id ?? currentFolderIdRef.current;
-        clusterDimRef.current = null;
-        clusterThresholdRef.current = null;
-        semanticPassPromiseRef.current = null;
-        setFolderName(nextFolderName);
-        setIsOpen(true);
-        clearUrlCache();
-
-        const found = forceIngest ? [] : await scan(handle);
-
-        let nextEntries: PhotoEntry[];
-        if (forceIngest || found.length === 0) {
-            traceHang('open-folder-ingest', {
-                folderName: nextFolderName,
-                forceIngest,
-            });
-            setIngestProgress({ phase: 'scanning', current: 0, total: 0 });
-            let faceHandle: FaceWorkerHandle | undefined;
-            if (allowsLocalFaceEnrichment) {
-                try {
-                    faceHandle = await getFaceWorker();
-                } catch (err) {
-                    console.warn('Face detection unavailable:', err);
-                }
-            }
-            await ingestDirectory(handle, setIngestProgress, faceHandle);
-            setIngestProgress(null);
-            let ingested = await scan(handle);
-            if (allowsLocalFaceEnrichment) {
-                const ensured = await ensureClusterDimension(handle, ingested, clusterThreshold);
-                ingested = ensured.entries;
-                void runBackgroundFacePass(handle, ingested);
-            }
-            nextEntries = ingested;
-            syncPhotosToOneCore(ingested, handle, {
-                claimAuthorship: claimAuthorshipOnIngest,
-            }).catch(err =>
-                console.warn('[fotos-sync]', err));
-        } else {
-            traceHang('open-folder-existing-gallery', {
-                folderName: nextFolderName,
-                entryCount: found.length,
-            });
-            let currentEntries = found;
-            if (allowsLocalFaceEnrichment) {
-                const ensured = await ensureClusterDimension(handle, currentEntries, clusterThreshold);
-                currentEntries = ensured.entries;
-                void runBackgroundFacePass(handle, currentEntries);
-            }
-            nextEntries = currentEntries;
-            syncPhotosToOneCore(currentEntries, handle, {
-                claimAuthorship: claimAuthorshipOnIngest,
-            }).catch(err =>
-                console.warn('[fotos-sync]', err));
-        }
 
         const previousRecords = foldersRef.current;
         const matchingRecord = options.id
@@ -2548,7 +2759,25 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
                 return null;
             })());
         const id = matchingRecord?.id ?? options.id ?? createManagedFolderId();
-        const nextRecord: ManagedFolderRecord = {
+        const initialSelected = options.selected ?? matchingRecord?.selected ?? true;
+
+        // Abort any prior in-flight ingest for this same folder.
+        ingestControllersRef.current.get(id)?.abort();
+        const controller = new AbortController();
+        ingestControllersRef.current.set(id, controller);
+        const { signal } = controller;
+
+        clusterDimRef.current = null;
+        clusterThresholdRef.current = null;
+        semanticPassPromiseRef.current = null;
+
+        if (forceIngest && matchingRecord) {
+            clearFolderUrlCache(id);
+        }
+
+        // Register the folder immediately so it appears in FOLDERS and can be
+        // selected, deselected, or removed while scanning/indexing runs.
+        const initialRecord: ManagedFolderRecord = {
             id,
             label: nextFolderName,
             handle,
@@ -2556,27 +2785,142 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
                 ...preference,
                 label: nextFolderName,
             },
-            entries: nextEntries,
+            entries: matchingRecord?.entries ?? [],
             isCurrent: true,
+            selected: initialSelected,
+            ingesting: true,
         };
-        const nextRecords = [
-            ...previousRecords.filter(record => record.id !== id).map(record => ({
-                ...record,
-                isCurrent: false,
-            })),
-            nextRecord,
+        const initialRecords = [
+            ...foldersRef.current
+                .filter(record => record.id !== id)
+                .map(record => ({ ...record, isCurrent: false })),
+            initialRecord,
         ];
-        applyManagedFolders(nextRecords);
-        void saveManagedFolderPreferences(nextRecords).catch(() => {});
-        void saveLastFolderPreference(nextRecord.preference).catch(() => {});
+        applyManagedFolders(initialRecords);
+        void saveManagedFolderPreferences(initialRecords).catch(() => {});
+        void saveLastFolderPreference(initialRecord.preference).catch(() => {});
+
+        const updateFolderRecord = (
+            updater: (record: ManagedFolderRecord) => ManagedFolderRecord,
+        ): boolean => {
+            const currentRecords = foldersRef.current;
+            if (!currentRecords.some(record => record.id === id)) {
+                return false;
+            }
+            const nextRecords = currentRecords.map(record => (
+                record.id === id ? updater(record) : record
+            ));
+            applyManagedFolders(nextRecords);
+            return true;
+        };
+
+        const scheduleBackgroundFaceEnrichment = (finalEntries: PhotoEntry[]) => {
+            if (!allowsLocalFaceEnrichment) {
+                return;
+            }
+            void (async () => {
+                try {
+                    if (signal.aborted || !foldersRef.current.some(record => record.id === id)) {
+                        return;
+                    }
+                    const ensured = await ensureClusterDimension(handle, finalEntries, clusterThreshold);
+                    if (signal.aborted || !foldersRef.current.some(record => record.id === id)) {
+                        return;
+                    }
+                    const enrichedEntries = ensured.entries;
+                    if (enrichedEntries !== finalEntries) {
+                        updateFolderRecord(record => ({ ...record, entries: enrichedEntries }));
+                    }
+                    await runBackgroundFacePass(handle, enrichedEntries, false, id);
+                } catch (cause) {
+                    console.warn('[FacePass] Background face enrichment failed:', cause);
+                }
+            })();
+        };
+
+        try {
+            const found = forceIngest ? [] : await scan(handle);
+            if (signal.aborted || !foldersRef.current.some(record => record.id === id)) {
+                return;
+            }
+
+            if (forceIngest || found.length === 0) {
+                traceHang('open-folder-ingest', {
+                    folderName: nextFolderName,
+                    forceIngest,
+                });
+                setIngestProgress({ phase: 'scanning', current: 0, total: 0 });
+                const streamedEntries: PhotoEntry[] = [];
+                await ingestDirectory(handle, setIngestProgress, undefined, {
+                    signal,
+                    onEntries: batch => {
+                        if (signal.aborted) return;
+                        streamedEntries.push(...batch.map(ingestedEntryToPhotoEntry));
+                        const snapshot = [...streamedEntries];
+                        updateFolderRecord(record => ({
+                            ...record,
+                            entries: snapshot,
+                            ingesting: true,
+                        }));
+                    },
+                });
+                if (!facePassProgressRef.current) {
+                    setIngestProgress(null);
+                }
+                if (signal.aborted || !foldersRef.current.some(record => record.id === id)) {
+                    return;
+                }
+                const ingested = await scan(handle);
+                if (signal.aborted || !foldersRef.current.some(record => record.id === id)) {
+                    return;
+                }
+                updateFolderRecord(record => ({
+                    ...record,
+                    entries: ingested,
+                    ingesting: false,
+                }));
+                scheduleBackgroundFaceEnrichment(ingested);
+                syncPhotosToOneCore(ingested, handle, {
+                    claimAuthorship: claimAuthorshipOnIngest,
+                    keepVersionHistory,
+                }).catch(err =>
+                    console.warn('[fotos-sync]', err));
+            } else {
+                traceHang('open-folder-existing-gallery', {
+                    folderName: nextFolderName,
+                    entryCount: found.length,
+                });
+                updateFolderRecord(record => ({
+                    ...record,
+                    entries: found,
+                    ingesting: false,
+                }));
+                scheduleBackgroundFaceEnrichment(found);
+                syncPhotosToOneCore(found, handle, {
+                    claimAuthorship: claimAuthorshipOnIngest,
+                    keepVersionHistory,
+                }).catch(err =>
+                    console.warn('[fotos-sync]', err));
+            }
+        } finally {
+            if (ingestControllersRef.current.get(id) === controller) {
+                ingestControllersRef.current.delete(id);
+            }
+            if (!facePassProgressRef.current) {
+                setIngestProgress(null);
+            }
+            const existing = foldersRef.current.find(record => record.id === id);
+            if (existing?.ingesting) {
+                updateFolderRecord(record => ({ ...record, ingesting: false }));
+            }
+        }
     }, [
         applyManagedFolders,
         allowsLocalFaceEnrichment,
         claimAuthorshipOnIngest,
-        clearUrlCache,
+        clearFolderUrlCache,
         clusterThreshold,
         ensureClusterDimension,
-        getFaceWorker,
         runBackgroundFacePass,
         scan,
     ]);
@@ -2639,6 +2983,7 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
                         id: managed.id,
                         label: managed.preference.label ?? handle.name,
                         preference: managed.preference,
+                        selected: managed.selected,
                     });
                 }
                 return;
@@ -2833,6 +3178,7 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
                     await openFromHandle(handle, {
                         label: preference.label ?? handle.name,
                         preference,
+                        selected: true,
                     });
                 } catch (cause) {
                     if (cause instanceof DOMException && cause.name === 'AbortError') return;
@@ -2873,6 +3219,22 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         void saveLastFolderPreference(target.preference).catch(() => {});
     }, [applyManagedFolders]);
 
+    const toggleFolderSelected = useCallback((folderId: string) => {
+        const target = foldersRef.current.find(record => record.id === folderId);
+        if (!target) {
+            return;
+        }
+
+        const nextSelected = !isFolderSelected(target);
+        const nextRecords = foldersRef.current.map(record => (
+            record.id === folderId
+                ? { ...record, selected: nextSelected }
+                : record
+        ));
+        applyManagedFolders(nextRecords);
+        void saveManagedFolderPreferences(nextRecords).catch(() => {});
+    }, [applyManagedFolders]);
+
     const removeFolder = useCallback((folderId: string) => {
         const previousRecords = foldersRef.current;
         const removedIndex = previousRecords.findIndex(record => record.id === folderId);
@@ -2880,6 +3242,10 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         if (!removed) {
             return null;
         }
+
+        ingestControllersRef.current.get(folderId)?.abort();
+        ingestControllersRef.current.delete(folderId);
+        facePassQueueRef.current = facePassQueueRef.current.filter(item => item.folderId !== folderId);
 
         for (const entry of removed.entries) {
             for (const key of collectEntryPaths(entry)) {
@@ -2948,33 +3314,99 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         const handle = rootHandleRef.current;
         const currentFolderId = currentFolderIdRef.current;
         semanticPassPromiseRef.current = null;
-        clearUrlCache();
+        if (currentFolderId) {
+            clearFolderUrlCache(currentFolderId);
+            ingestControllersRef.current.get(currentFolderId)?.abort();
+        } else {
+            clearUrlCache();
+        }
+        const controller = new AbortController();
+        if (currentFolderId) {
+            ingestControllersRef.current.set(currentFolderId, controller);
+            const marking = foldersRef.current.map(record => (
+                record.id === currentFolderId ? { ...record, ingesting: true } : record
+            ));
+            applyManagedFolders(marking);
+        }
+        const { signal } = controller;
         try {
-            await ingestDirectory(handle, setIngestProgress);
-            let found = await scan(handle);
-            if (allowsLocalFaceEnrichment) {
-                const ensured = await ensureClusterDimension(handle, found, clusterThreshold);
-                found = ensured.entries;
-                void runBackgroundFacePass(handle, found);
+            const streamedEntries: PhotoEntry[] = [];
+            await ingestDirectory(handle, setIngestProgress, undefined, {
+                signal,
+                onEntries: batch => {
+                    if (signal.aborted || !currentFolderId) return;
+                    if (!foldersRef.current.some(record => record.id === currentFolderId)) return;
+                    streamedEntries.push(...batch.map(ingestedEntryToPhotoEntry));
+                    const snapshot = [...streamedEntries];
+                    applyManagedFolders(foldersRef.current.map(record => (
+                        record.id === currentFolderId
+                            ? { ...record, entries: snapshot, ingesting: true }
+                            : record
+                    )));
+                },
+            });
+            if (signal.aborted || (currentFolderId && !foldersRef.current.some(record => record.id === currentFolderId))) {
+                return;
+            }
+            const found = await scan(handle);
+            if (signal.aborted || (currentFolderId && !foldersRef.current.some(record => record.id === currentFolderId))) {
+                return;
             }
             const nextRecords = foldersRef.current.map(record => (
                 record.id === currentFolderId
-                    ? { ...record, entries: found }
+                    ? { ...record, entries: found, ingesting: false }
                     : record
             ));
             applyManagedFolders(nextRecords);
             void saveManagedFolderPreferences(nextRecords).catch(() => {});
             syncPhotosToOneCore(found, handle, {
                 claimAuthorship: claimAuthorshipOnIngest,
+                keepVersionHistory,
             }).catch(err =>
                 console.warn('[fotos-sync]', err));
+            if (allowsLocalFaceEnrichment) {
+                void (async () => {
+                    try {
+                        if (signal.aborted || (currentFolderId && !foldersRef.current.some(record => record.id === currentFolderId))) {
+                            return;
+                        }
+                        const ensured = await ensureClusterDimension(handle, found, clusterThreshold);
+                        if (signal.aborted || (currentFolderId && !foldersRef.current.some(record => record.id === currentFolderId))) {
+                            return;
+                        }
+                        const enriched = ensured.entries;
+                        if (enriched !== found && currentFolderId) {
+                            applyManagedFolders(foldersRef.current.map(record => (
+                                record.id === currentFolderId ? { ...record, entries: enriched } : record
+                            )));
+                        }
+                        await runBackgroundFacePass(handle, enriched, false, currentFolderId ?? undefined);
+                    } catch (cause) {
+                        console.warn('[FacePass] Background face enrichment failed after rescan:', cause);
+                    }
+                })();
+            }
         } finally {
-            setIngestProgress(null);
+            if (currentFolderId && ingestControllersRef.current.get(currentFolderId) === controller) {
+                ingestControllersRef.current.delete(currentFolderId);
+            }
+            if (currentFolderId) {
+                const existing = foldersRef.current.find(record => record.id === currentFolderId);
+                if (existing?.ingesting) {
+                    applyManagedFolders(foldersRef.current.map(record => (
+                        record.id === currentFolderId ? { ...record, ingesting: false } : record
+                    )));
+                }
+            }
+            if (!facePassProgressRef.current) {
+                setIngestProgress(null);
+            }
         }
     }, [
         applyManagedFolders,
         allowsLocalFaceEnrichment,
         claimAuthorshipOnIngest,
+        clearFolderUrlCache,
         clearUrlCache,
         clusterThreshold,
         ensureClusterDimension,
@@ -3094,13 +3526,16 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
 
         // Await the current owner before forcing a replacement; resetting its
         // promise would admit overlapping writers over the same saved results.
+        if (currentFolder) {
+            facePassQueueRef.current = facePassQueueRef.current.filter(item => item.folderId !== currentFolder.id);
+        }
         await Promise.all([facePassPromiseRef.current, semanticPassPromiseRef.current]);
         setError(null);
         const currentEntries = targetEntries.map(currentAnalysisPhoto);
         const failures: unknown[] = [];
         if (shouldReanalyzeFaces) {
             try {
-                await runBackgroundFacePass(handle, currentEntries, true);
+                await runBackgroundFacePass(handle, currentEntries, true, currentFolder?.id);
             } catch (cause) {
                 failures.push(cause);
             }
@@ -3497,9 +3932,77 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
             await syncPhotosToOneCore(localEntries, folder.handle, {
                 claimAuthorship: claimAuthorshipOnIngest,
                 requireOriginalBlob: true,
+                keepVersionHistory,
             });
         }
-    }, [claimAuthorshipOnIngest, entries, isOpen]);
+    }, [claimAuthorshipOnIngest, entries, isOpen, keepVersionHistory]);
+
+    const applyPhotoMetadataLocally = useCallback(async (
+        originalPhoto: PhotoEntry,
+        nextPhoto: PhotoEntry,
+    ): Promise<void> => {
+        const ownerFolder = findFolderForEntry(originalPhoto);
+        const handle = ownerFolder?.handle ?? rootHandleRef.current;
+        if (handle && !isRemoteGalleryEntry(originalPhoto)) {
+            await updateIndexHtmlPhotoMetadata(handle, originalPhoto, nextPhoto).catch(err => {
+                console.warn('[fotos-meta] Failed to update local index.html metadata:', err);
+            });
+        }
+        publishAnalysis(originalPhoto, {
+            name: nextPhoto.name,
+            favorite: nextPhoto.favorite,
+            tags: nextPhoto.tags,
+            capturedAt: nextPhoto.capturedAt,
+            updatedAt: nextPhoto.updatedAt,
+            exif: nextPhoto.exif,
+        });
+    }, [findFolderForEntry, publishAnalysis]);
+
+    const updatePhotoMetadata = useCallback(async (
+        hash: string,
+        patch: PhotoMetadataPatch,
+    ): Promise<PhotoEntry> => {
+        const currentPhoto = entriesRef.current.find(
+            entry => entry.hash === hash || (entry.contentHash ?? entry.hash) === hash,
+        );
+        if (!currentPhoto) {
+            throw new Error('Photo not found.');
+        }
+
+        const { photo: nextPhoto } = await persistPhotoMetadataEdit(currentPhoto, patch, {
+            keepVersionHistory,
+        });
+        await applyPhotoMetadataLocally(currentPhoto, nextPhoto);
+        return nextPhoto;
+    }, [applyPhotoMetadataLocally, keepVersionHistory]);
+
+    const restorePhotoVersion = useCallback(async (
+        hash: string,
+        targetEntryHash: string,
+    ): Promise<PhotoEntry> => {
+        const currentPhoto = entriesRef.current.find(
+            entry => entry.hash === hash || (entry.contentHash ?? entry.hash) === hash,
+        );
+        if (!currentPhoto) {
+            throw new Error('Photo not found.');
+        }
+
+        const { photo: restoredPhoto } = await restorePhotoEntryVersion(currentPhoto, targetEntryHash, {
+            keepVersionHistory,
+        });
+        await applyPhotoMetadataLocally(currentPhoto, restoredPhoto);
+        return restoredPhoto;
+    }, [applyPhotoMetadataLocally, keepVersionHistory]);
+
+    const compactPhotoVersions = useCallback(async (hash: string): Promise<boolean> => {
+        const currentPhoto = entriesRef.current.find(
+            entry => entry.hash === hash || (entry.contentHash ?? entry.hash) === hash,
+        );
+        if (!currentPhoto) {
+            return false;
+        }
+        return compactPhotoEntryVersionHistory(currentPhoto);
+    }, []);
 
     const commitFaceMetadataEdits = useCallback(async (handle: FileSystemDirectoryHandle, affected: PhotoEntry[]) => {
         for (const photo of affected) {
@@ -4021,6 +4524,7 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         setClaimAuthorshipOnIngest,
         openFolder,
         selectFolder,
+        toggleFolderSelected,
         removeFolder,
         chooseSharedGalleryDestination,
         openLocalFiles,
@@ -4030,6 +4534,9 @@ export function useFolderAccess(options: UseFolderAccessOptions = {}): FolderAcc
         reanalyzeFaces,
         ensureSemanticEmbeddings,
         ensureSyncedToOneCore,
+        updatePhotoMetadata,
+        restorePhotoVersion,
+        compactPhotoVersions,
         getFileUrl,
         getCachedThumbUrl,
         getThumbUrl,

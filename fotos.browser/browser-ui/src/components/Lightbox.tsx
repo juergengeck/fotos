@@ -1,10 +1,18 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCw, RotateCcw, FlipHorizontal, FlipVertical, Trash2, Maximize, Minimize, X, Download, Info } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCw, RotateCcw, FlipHorizontal, FlipVertical, Trash2, Maximize, Minimize, X, Download, Info, Star } from 'lucide-react';
 import type { PhotoEntry } from '@/types/fotos';
 import type { FaceClusterSummary } from '@/lib/cluster-gallery';
 import { EMBEDDING_DIM } from '@refinio/fotos.core';
 import {getMediaPlaybackKind} from '@refinio/media.core/media-types';
+import {
+    loadPhotoContentVersions,
+    resolveVariantPreviewUrl,
+    type PhotoContentVersions,
+    type PhotoMediaVariantInfo,
+    type PhotoMetadataPatch,
+} from '@/lib/photoMetadata';
 import { InlineRenameField } from './InlineRenameField';
+import { LightboxMetadataPanel } from './LightboxMetadataPanel';
 import {TimedMediaPlayer} from './TimedMediaPlayer.js';
 
 const MIN_SCALE = 0.05;
@@ -25,6 +33,13 @@ interface LightboxProps {
     people?: FaceClusterSummary[];
     /** Assign the face at faceIndex in the photo to an existing person's identity. */
     onAssociateFace?: (photoHash: string, faceIndex: number, targetClusterId: string) => void;
+    onUpdateMetadata?: (hash: string, patch: PhotoMetadataPatch) => Promise<PhotoEntry | void> | void;
+    onRestoreVersion?: (hash: string, targetEntryHash: string) => Promise<PhotoEntry | void> | void;
+    onCompactVersions?: (hash: string) => Promise<boolean | void> | void;
+    keepVersionHistory?: boolean;
+    onKeepVersionHistoryChange?: (enabled: boolean) => void;
+    loadContentVersions?: (photo: PhotoEntry) => Promise<PhotoContentVersions>;
+    resolveVariantUrl?: (variant: PhotoMediaVariantInfo) => Promise<string | null>;
     getFileUrl: (relativePath: string) => Promise<string>;
     mobile?: boolean;
 }
@@ -58,14 +73,47 @@ function clampPan(
     };
 }
 
-export function Lightbox({ photos, index, onIndexChange, onClose, onDelete, onExport, onFaceSearch, onRenameFace, onDeleteFace, people, onAssociateFace, getFileUrl, mobile }: LightboxProps) {
+export function Lightbox({
+    photos,
+    index,
+    onIndexChange,
+    onClose,
+    onDelete,
+    onExport,
+    onFaceSearch,
+    onRenameFace,
+    onDeleteFace,
+    people,
+    onAssociateFace,
+    onUpdateMetadata,
+    onRestoreVersion,
+    onCompactVersions,
+    keepVersionHistory = false,
+    onKeepVersionHistoryChange,
+    loadContentVersions = loadPhotoContentVersions,
+    resolveVariantUrl = resolveVariantPreviewUrl,
+    getFileUrl,
+    mobile,
+}: LightboxProps) {
     const photo = photos[index];
-    const mediaKind = getMediaPlaybackKind(photo.name, photo.mimeType);
     const [fullscreen, setFullscreen] = useState(false);
     const [chevronVisible, setChevronVisible] = useState(false);
     const chevronTimer = useRef<ReturnType<typeof setTimeout>>(null);
 
     const [sidebarOpen, setSidebarOpen] = useState(!mobile);
+    const [editingMetadata, setEditingMetadata] = useState(false);
+    const [versions, setVersions] = useState<PhotoContentVersions | null>(null);
+    const [versionsLoading, setVersionsLoading] = useState(false);
+    const [versionsError, setVersionsError] = useState<string | null>(null);
+    const [versionsRevision, setVersionsRevision] = useState(0);
+    const [activeVariant, setActiveVariant] = useState<PhotoMediaVariantInfo | null>(null);
+    const [activeVariantUrl, setActiveVariantUrl] = useState<string | null>(null);
+    const [favoriteBusy, setFavoriteBusy] = useState(false);
+    const activeVariantObjectUrlRef = useRef<string | null>(null);
+
+    const mediaKind = activeVariant
+        ? getMediaPlaybackKind(activeVariant.label ?? photo.name, activeVariant.mime)
+        : getMediaPlaybackKind(photo.name, photo.mimeType);
 
     // Crossfade transition state
     const [previousImgSrc, setPreviousImgSrc] = useState<string | null>(null);
@@ -137,7 +185,82 @@ export function Lightbox({ photos, index, onIndexChange, onClose, onDelete, onEx
         setRotation(0);
         setFlipH(false);
         setFlipV(false);
+        setEditingMetadata(false);
+        setActiveVariant(null);
     }, [index]);
+
+    // Load content versions (ONE.core metadata versions + media variants)
+    const refreshVersions = useCallback(() => {
+        setVersionsRevision(rev => rev + 1);
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+        setVersionsLoading(true);
+        setVersionsError(null);
+        void loadContentVersions(photo).then(loaded => {
+            if (!cancelled) {
+                setVersions(loaded);
+            }
+        }).catch(error => {
+            if (!cancelled) {
+                setVersionsError(error instanceof Error ? error.message : String(error));
+            }
+        }).finally(() => {
+            if (!cancelled) {
+                setVersionsLoading(false);
+            }
+        });
+        return () => { cancelled = true; };
+    }, [photo, loadContentVersions, versionsRevision]);
+
+    // Resolve preview URL when inspecting a non-original media variant
+    useEffect(() => {
+        let cancelled = false;
+        const revokePrevious = () => {
+            if (activeVariantObjectUrlRef.current?.startsWith('blob:')) {
+                URL.revokeObjectURL(activeVariantObjectUrlRef.current);
+            }
+            activeVariantObjectUrlRef.current = null;
+        };
+
+        if (!activeVariant) {
+            revokePrevious();
+            setActiveVariantUrl(null);
+            return;
+        }
+
+        void resolveVariantUrl(activeVariant).then(url => {
+            if (cancelled) {
+                if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
+                return;
+            }
+            revokePrevious();
+            activeVariantObjectUrlRef.current = url;
+            setActiveVariantUrl(url);
+        }).catch(() => {
+            if (!cancelled) {
+                revokePrevious();
+                setActiveVariantUrl(null);
+            }
+        });
+
+        return () => {
+            cancelled = true;
+            revokePrevious();
+        };
+    }, [activeVariant, resolveVariantUrl]);
+
+    const handleToggleFavorite = useCallback(async () => {
+        if (!onUpdateMetadata || favoriteBusy) return;
+        setFavoriteBusy(true);
+        try {
+            await onUpdateMetadata(photo.hash, { favorite: !photo.favorite });
+            refreshVersions();
+        } finally {
+            setFavoriteBusy(false);
+        }
+    }, [favoriteBusy, onUpdateMetadata, photo.favorite, photo.hash, refreshVersions]);
 
     // Navigate
     const goPrev = useCallback(() => { if (index > 0) onIndexChange(index - 1); }, [index, onIndexChange]);
@@ -198,7 +321,8 @@ export function Lightbox({ photos, index, onIndexChange, onClose, onDelete, onEx
             if (e.key !== 'Escape' && e.target instanceof Element && e.target.closest('input, select, textarea, video, [contenteditable="true"], [data-media-controls]')) return;
             switch (e.key) {
                 case 'Escape':
-                    if (fullscreen) { setFullscreen(false); setChevronVisible(false); }
+                    if (editingMetadata) { setEditingMetadata(false); }
+                    else if (fullscreen) { setFullscreen(false); setChevronVisible(false); }
                     else onClose();
                     break;
                 case 'ArrowLeft': goPrev(); break;
@@ -220,7 +344,7 @@ export function Lightbox({ photos, index, onIndexChange, onClose, onDelete, onEx
         };
         window.addEventListener('keydown', handler);
         return () => window.removeEventListener('keydown', handler);
-    }, [index, fullscreen, photo, onClose, goPrev, goNext, zoomFit, zoom1to1, zoomBy, rotate90, onDelete]);
+    }, [index, fullscreen, editingMetadata, photo, onClose, goPrev, goNext, zoomFit, zoom1to1, zoomBy, rotate90, onDelete]);
 
     // Mouse drag (only when zoomed/panned)
     const onMouseDown = useCallback((e: React.MouseEvent) => {
@@ -509,6 +633,7 @@ export function Lightbox({ photos, index, onIndexChange, onClose, onDelete, onEx
     }, [previousImgSrc, crossfadeKey]);
 
     // Build image style
+    const displayedSrc = activeVariantUrl ?? imgSrc;
     const isFit = scale === null;
     const effectiveScale = getEffectiveScale();
     const scaleX = flipH ? -effectiveScale : effectiveScale;
@@ -571,13 +696,13 @@ export function Lightbox({ photos, index, onIndexChange, onClose, onDelete, onEx
                 />
             )}
 
-            {sourceError ? (
+            {sourceError && !activeVariantUrl ? (
                 <div className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm text-red-200/80" style={{zIndex: 2}}>
                     {sourceError}
                 </div>
-            ) : imgSrc && mediaKind === 'image' ? (
+            ) : displayedSrc && mediaKind === 'image' ? (
                 <img
-                    src={imgSrc}
+                    src={displayedSrc}
                     alt={photo.name}
                     className="select-none"
                     draggable={false}
@@ -591,30 +716,30 @@ export function Lightbox({ photos, index, onIndexChange, onClose, onDelete, onEx
                     onError={() => setSourceError(`Unable to display “${photo.name}” as an image.`)}
                     style={{
                         ...imgStyle,
-                        opacity: previousImgSrc ? 0 : 1,
-                        transition: previousImgSrc ? 'opacity 300ms ease' : undefined,
+                        opacity: previousImgSrc && !activeVariantUrl ? 0 : 1,
+                        transition: previousImgSrc && !activeVariantUrl ? 'opacity 300ms ease' : undefined,
                         zIndex: 1,
                     }}
                     ref={el => {
-                        if (el && previousImgSrc) {
+                        if (el && previousImgSrc && !activeVariantUrl) {
                             el.style.opacity = '0';
                             requestAnimationFrame(() => { el.style.opacity = '1'; });
                         }
                     }}
                 />
-            ) : imgSrc && mediaKind === 'gif' ? (
+            ) : displayedSrc && mediaKind === 'gif' ? (
                 <TimedMediaPlayer
-                    key={`${photo.hash}:${imgSrc}`}
-                    src={imgSrc}
+                    key={`${photo.hash}:${displayedSrc}`}
+                    src={displayedSrc}
                     name={photo.name}
                     mediaStyle={imgStyle}
                     onReady={handleMediaReady}
                     onLoadStateChange={setImgLoaded}
                 />
-            ) : imgSrc && mediaKind === 'video' ? (
+            ) : displayedSrc && mediaKind === 'video' ? (
                 <video
-                    key={`${photo.hash}:${imgSrc}`}
-                    src={imgSrc}
+                    key={`${photo.hash}:${displayedSrc}`}
+                    src={displayedSrc}
                     aria-label={`Video: ${photo.name}`}
                     controls
                     playsInline
@@ -654,9 +779,25 @@ export function Lightbox({ photos, index, onIndexChange, onClose, onDelete, onEx
             )}
 
             {/* Spinner overlay while full image is decoding (src set but not yet loaded) */}
-            {imgSrc && mediaKind !== 'gif' && !imgLoaded && !sourceError && (
+            {displayedSrc && mediaKind !== 'gif' && !imgLoaded && !sourceError && (
                 <div className="absolute inset-0 flex items-center justify-center z-[2] pointer-events-none">
                     <div className="w-8 h-8 border-2 border-white/10 border-t-white/40 rounded-full animate-spin" />
+                </div>
+            )}
+
+            {activeVariant && (
+                <div
+                    className="absolute top-4 left-4 z-30 flex items-center gap-2 rounded-full border border-white/15 bg-black/75 px-3 py-1.5 text-xs text-white/85 backdrop-blur-sm"
+                    onClick={event => event.stopPropagation()}
+                >
+                    <span>Viewing {activeVariant.role} variant</span>
+                    <button
+                        type="button"
+                        onClick={() => setActiveVariant(null)}
+                        className="text-accent hover:underline"
+                    >
+                        Back to original
+                    </button>
                 </div>
             )}
         </div>
@@ -747,7 +888,7 @@ export function Lightbox({ photos, index, onIndexChange, onClose, onDelete, onEx
                     ref={sidebarRef}
                     className={mobile 
                         ? "absolute inset-y-0 right-0 z-40 w-full h-full flex flex-col bg-panel text-ink"
-                        : "w-72 h-full min-h-0 overflow-hidden flex flex-col bg-panel text-ink border-l border-line-subtle shrink-0 max-md:w-64"
+                        : "w-80 h-full min-h-0 overflow-hidden flex flex-col bg-panel text-ink border-l border-line-subtle shrink-0 max-md:w-72"
                     }
                     style={!mobile && frozenSidebarWidth !== null ? { width: `${frozenSidebarWidth}px` } : undefined}
                 >
@@ -763,36 +904,42 @@ export function Lightbox({ photos, index, onIndexChange, onClose, onDelete, onEx
                             </button>
                         )}
                         <div className="flex-1 px-3 py-2 min-w-0">
-                            <div className="text-xs font-medium tracking-wide uppercase text-ink truncate">{photo.name}</div>
+                            <div className="text-xs font-medium tracking-wide uppercase text-ink truncate" title={photo.name}>{photo.name}</div>
                             <div className="text-xs text-ink-muted tabular-nums mt-0.5">{index + 1} of {photos.length}</div>
                         </div>
+                        {onUpdateMetadata && (
+                            <button
+                                type="button"
+                                disabled={favoriteBusy}
+                                onClick={() => { void handleToggleFavorite(); }}
+                                aria-label={photo.favorite ? 'Remove from favorites' : 'Add to favorites'}
+                                title={photo.favorite ? 'Remove from favorites' : 'Add to favorites'}
+                                className="p-2.5 mr-1 text-ink-muted hover:text-ink transition-colors disabled:opacity-40 shrink-0"
+                            >
+                                <Star className={`w-4 h-4 ${photo.favorite ? 'fill-amber-400 text-amber-400' : ''}`} />
+                            </button>
+                        )}
                     </div>
 
                 {/* Scrollable content */}
                 <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-5">
-                    {/* EXIF */}
-                    {photo.exif && (
-                        <Section label="Details">
-                            <div className="space-y-1">
-                                {photo.exif.date && <DetailRow label="Date" value={photo.exif.date} />}
-                                {photo.exif.camera && <DetailRow label="Camera" value={photo.exif.camera} />}
-                                {photo.exif.aperture && <DetailRow label="Aperture" value={photo.exif.aperture} />}
-                                {photo.exif.iso && <DetailRow label="ISO" value={String(photo.exif.iso)} />}
-                                {photo.exif.width && photo.exif.height && <DetailRow label="Size" value={`${photo.exif.width}\u00d7${photo.exif.height}`} />}
-                            </div>
-                        </Section>
-                    )}
-
-                    {/* Tags */}
-                    {photo.tags.length > 0 && (
-                        <Section label="Tags">
-                            <div className="flex flex-wrap gap-1">
-                                {photo.tags.map(t => (
-                                    <span key={t} className="bg-subtle text-xs text-ink-secondary px-2 py-0.5 rounded-full border border-line-subtle">{t}</span>
-                                ))}
-                            </div>
-                        </Section>
-                    )}
+                    <LightboxMetadataPanel
+                        photo={photo}
+                        mediaSize={mediaSize}
+                        versions={versions}
+                        versionsLoading={versionsLoading}
+                        versionsError={versionsError}
+                        activeVariantHash={activeVariant?.variantHash ?? null}
+                        onSelectVariant={setActiveVariant}
+                        onUpdateMetadata={onUpdateMetadata}
+                        onRestoreVersion={onRestoreVersion}
+                        onCompactVersions={onCompactVersions}
+                        keepVersionHistory={keepVersionHistory}
+                        onKeepVersionHistoryChange={onKeepVersionHistoryChange}
+                        editing={editingMetadata}
+                        onEditingChange={setEditingMetadata}
+                        onRefreshVersions={refreshVersions}
+                    />
 
                     {/* Faces */}
                     {photo.faces && photo.faces.count > 0 && (
@@ -866,15 +1013,6 @@ function Section({ label, children }: { label: string; children: React.ReactNode
         <div>
             <div className="text-xs text-ink-muted uppercase tracking-wider font-medium mb-1.5">{label}</div>
             {children}
-        </div>
-    );
-}
-
-function DetailRow({ label, value }: { label: string; value: string }) {
-    return (
-        <div className="flex justify-between gap-2 text-xs">
-            <span className="text-ink-muted">{label}</span>
-            <span className="font-mono text-ink-secondary">{value}</span>
         </div>
     );
 }

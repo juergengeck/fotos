@@ -31,6 +31,7 @@ export interface FotosSettingsSectionValues extends SectionValues {
   thumbSize: number;
   quotaMb: number;
   minCopies: number;
+  keepVersionHistory: boolean;
   deviceName: string;
   gridSize: 'small' | 'large';
   thumbScale: number;
@@ -51,6 +52,7 @@ export const DEFAULT_FOTOS_SECTION_VALUES: FotosSettingsSectionValues = {
   thumbSize: DEFAULT_SETTINGS.storage.thumbSize,
   quotaMb: DEFAULT_SETTINGS.storage.quotaMb,
   minCopies: DEFAULT_SETTINGS.storage.minCopies,
+  keepVersionHistory: DEFAULT_SETTINGS.storage.keepVersionHistory,
   deviceName: DEFAULT_SETTINGS.device.name,
   gridSize: DEFAULT_SETTINGS.display.gridSize,
   thumbScale: DEFAULT_SETTINGS.display.thumbScale,
@@ -146,6 +148,13 @@ export const FotosSettingsSection = defineSection({
       min: 1,
       max: 10,
       step: 1,
+    }),
+    defineField({
+      key: 'keepVersionHistory',
+      type: 'boolean',
+      label: 'Keep Version History',
+      description: 'Retain previous metadata versions of photos in ONE storage instead of keeping only the latest version.',
+      default: DEFAULT_FOTOS_SECTION_VALUES.keepVersionHistory,
     }),
     defineField({
       key: 'deviceName',
@@ -248,6 +257,7 @@ export function serializeFotosSettings(
     thumbSize: settings.storage.thumbSize,
     quotaMb: settings.storage.quotaMb,
     minCopies: settings.storage.minCopies,
+    keepVersionHistory: settings.storage.keepVersionHistory,
     deviceName: settings.device.name,
     gridSize: settings.display.gridSize,
     thumbScale: settings.display.thumbScale,
@@ -271,6 +281,9 @@ export function deserializeFotosSettings(
       ...(values?.thumbSize !== undefined ? { thumbSize: values.thumbSize } : {}),
       ...(values?.quotaMb !== undefined ? { quotaMb: values.quotaMb } : {}),
       ...(values?.minCopies !== undefined ? { minCopies: values.minCopies } : {}),
+      ...(values?.keepVersionHistory !== undefined
+        ? { keepVersionHistory: values.keepVersionHistory === true }
+        : {}),
     },
     device: {
       ...DEFAULT_SETTINGS.device,

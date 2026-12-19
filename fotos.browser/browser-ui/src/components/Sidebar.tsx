@@ -9,6 +9,7 @@ import { useDeviceSettings, type FotosDeviceSettings } from '@/hooks/useDeviceSe
 import { ConnectionInfoSyncSettings } from '@vger/vger.ui/components/device/ConnectionInfoSyncSettings';
 import { writeStoredSidebarTab } from '@/lib/authFlowState';
 import { FotosSettings as FotosSettingsPanel } from './FotosSettings';
+import { AmazonDataSettings } from './AmazonDataSettings';
 import { FotosTestRunnerPanel } from './FotosTestRunnerPanel';
 import { InlineRenameField } from './InlineRenameField';
 import { LLMComparisonPanel } from './LLMComparisonPanel';
@@ -57,6 +58,7 @@ interface SidebarProps {
     folders?: ManagedFolder[];
     onOpenFolder?: () => void;
     onSelectFolder?: (folderId: string) => void;
+    onToggleFolderSelected?: (folderId: string) => void;
     onRemoveFolder?: (folderId: string) => void;
     onRescan?: () => void;
     onReanalyze?: () => void;
@@ -135,7 +137,7 @@ export function Sidebar({
     historyEnabled, historyReady, historyCurrentEventId, historyBranchTree,
     historyVisibleEntryCount, historyBranchCount,
     onHistoryEnabledChange, onHistoryNavigate, onHistoryDelete, currentFolderName,
-    folderName, folders, onOpenFolder, onSelectFolder, onRemoveFolder, onRescan, onReanalyze,
+    folderName, folders, onOpenFolder, onSelectFolder, onToggleFolderSelected, onRemoveFolder, onRescan, onReanalyze,
     canClaimAuthorshipOnIngest, claimAuthorshipOnIngest, onClaimAuthorshipOnIngestChange,
     llmComparisonPhoto, llmComparisonPhotoLabel,
     faceSearchActive, onClearFaceSearch,
@@ -404,6 +406,7 @@ export function Sidebar({
                             folders={folders}
                             onOpenFolder={onOpenFolder}
                             onSelectFolder={onSelectFolder}
+                            onToggleFolderSelected={onToggleFolderSelected}
                             onRemoveFolder={onRemoveFolder}
                             onRescan={onRescan}
                             onReanalyze={onReanalyze}
@@ -568,6 +571,7 @@ export function Sidebar({
                         folders={folders}
                         onOpenFolder={onOpenFolder}
                         onSelectFolder={onSelectFolder}
+                        onToggleFolderSelected={onToggleFolderSelected}
                         onRemoveFolder={onRemoveFolder}
                         onRescan={onRescan}
                         onReanalyze={onReanalyze}
@@ -1481,6 +1485,7 @@ function FolderManagementPanel({
     folders,
     onOpenFolder,
     onSelectFolder,
+    onToggleFolderSelected,
     onRemoveFolder,
     onRescan,
     onReanalyze,
@@ -1489,6 +1494,7 @@ function FolderManagementPanel({
     folders?: ManagedFolder[];
     onOpenFolder?: () => void;
     onSelectFolder?: (folderId: string) => void;
+    onToggleFolderSelected?: (folderId: string) => void;
     onRemoveFolder?: (folderId: string) => void;
     onRescan?: () => void;
     onReanalyze?: () => void;
@@ -1508,19 +1514,38 @@ function FolderManagementPanel({
                 <div className="space-y-2">
                     {managedFolders.length > 0 ? (
                         <div className="space-y-1">
-                            {managedFolders.map(folder => (
-                                <div key={folder.id} className={`flex min-h-11 items-center gap-1.5 rounded-md border px-2 text-xs ${folder.isCurrent ? 'border-line bg-subtle text-ink' : 'border-line-subtle bg-subtle text-ink-muted'}`}>
-                                    <button type="button" onClick={() => onSelectFolder?.(folder.id)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left" title={folder.name} aria-current={folder.isCurrent ? 'true' : undefined}>
-                                        <FolderOpen className="h-4 w-4 shrink-0 text-ink-muted" />
-                                        <span className="min-w-0 flex-1 truncate">{folder.name}</span>
-                                    </button>
-                                    {folder.entryCount > 0 ? <span className="tabular-nums text-ink-muted">{folder.entryCount}</span> : null}
-                                    {folder.isCurrent ? <span className="uppercase tracking-wider text-ink-muted">current</span> : null}
-                                    {onRemoveFolder ? (
-                                        <button type="button" onClick={() => onRemoveFolder(folder.id)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-danger-soft hover:text-danger" aria-label={`Remove ${folder.name}`} title={`Remove ${folder.name}`}><Trash2 className="h-4 w-4" /></button>
-                                    ) : null}
-                                </div>
-                            ))}
+                            {managedFolders.map(folder => {
+                                const selected = folder.selected !== false;
+                                return (
+                                    <div key={folder.id} className={`flex min-h-11 items-center gap-1.5 rounded-md border px-2 text-xs transition-opacity ${folder.isCurrent ? 'border-line bg-subtle text-ink' : 'border-line-subtle bg-subtle text-ink-muted'} ${selected ? '' : 'opacity-60'}`}>
+                                        {onToggleFolderSelected ? (
+                                            <button
+                                                type="button"
+                                                role="checkbox"
+                                                aria-checked={selected}
+                                                onClick={() => onToggleFolderSelected(folder.id)}
+                                                className="flex h-11 w-9 shrink-0 items-center justify-center rounded-md text-ink-muted hover:text-ink"
+                                                aria-label={selected ? `Hide ${folder.name} from gallery` : `Show ${folder.name} in gallery`}
+                                                title={selected ? `Hide ${folder.name} from gallery` : `Show ${folder.name} in gallery`}
+                                            >
+                                                <span className={`flex h-4 w-4 items-center justify-center rounded border transition-colors ${selected ? 'border-accent bg-accent text-ink-on-accent' : 'border-line-strong bg-field text-transparent'}`}>
+                                                    <Check className="h-3 w-3" />
+                                                </span>
+                                            </button>
+                                        ) : null}
+                                        <button type="button" onClick={() => onSelectFolder?.(folder.id)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left" title={folder.name} aria-current={folder.isCurrent ? 'true' : undefined}>
+                                            <FolderOpen className="h-4 w-4 shrink-0 text-ink-muted" />
+                                            <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+                                        </button>
+                                        {folder.ingesting ? <span className="uppercase tracking-wider text-accent">indexing</span> : null}
+                                        {folder.entryCount > 0 ? <span className="tabular-nums text-ink-muted">{folder.entryCount}</span> : null}
+                                        {folder.isCurrent ? <span className="uppercase tracking-wider text-ink-muted">current</span> : null}
+                                        {onRemoveFolder ? (
+                                            <button type="button" onClick={() => onRemoveFolder(folder.id)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-danger-soft hover:text-danger" aria-label={`Remove ${folder.name}`} title={`Remove ${folder.name}`}><Trash2 className="h-4 w-4" /></button>
+                                        ) : null}
+                                    </div>
+                                );
+                            })}
                         </div>
                     ) : folderName ? (
                         <div className="flex min-h-11 items-center gap-2 rounded-md border border-line-subtle bg-subtle px-3 text-xs text-ink-secondary"><FolderOpen className="h-4 w-4 shrink-0 text-ink-muted" /><span className="min-w-0 flex-1 truncate">{folderName}</span><span className="uppercase tracking-wider text-ink-muted">current</span></div>
@@ -1939,6 +1964,7 @@ function SettingsTab({
         { id: 'settings-appearance', label: 'Appearance' },
         { id: 'settings-identity', label: 'Identity' },
         { id: 'settings-storage', label: 'Storage' },
+        { id: 'settings-data', label: 'Data' },
         { id: 'settings-imageai', label: 'Image AI' },
         { id: 'settings-history', label: 'Saved places' },
         { id: 'settings-devices', label: 'Devices' },
@@ -2096,6 +2122,29 @@ function SettingsTab({
                                 min={1} max={10}
                             />
                         </SmallField>
+
+                        <label className="flex items-start gap-2 rounded-md border border-line-subtle bg-subtle px-2.5 py-2">
+                            <input
+                                type="checkbox"
+                                checked={settings.storage.keepVersionHistory}
+                                onChange={event => onUpdateStorage({ keepVersionHistory: event.target.checked })}
+                                className="mt-0.5 h-3.5 w-3.5 accent-accent"
+                            />
+                            <div className="space-y-1">
+                                <div className="text-xs text-ink">Keep version history</div>
+                                <p className="text-xs leading-relaxed text-ink-muted">
+                                    Only the latest metadata version is kept by default. Enable to retain edit history in ONE storage.
+                                </p>
+                            </div>
+                        </label>
+                    </CollapsibleSection>
+                </div>
+
+                <div id="settings-data" ref={el => setSectionRef('settings-data', el)}>
+                    <CollapsibleSection label="Data" defaultOpen={false}>
+                        <CollapsibleSection label="Amazon" defaultOpen>
+                            <AmazonDataSettings />
+                        </CollapsibleSection>
                     </CollapsibleSection>
                 </div>
 

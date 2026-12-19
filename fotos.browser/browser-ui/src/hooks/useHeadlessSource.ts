@@ -252,6 +252,10 @@ export function useHeadlessSource(headlessUrl: string | null): FolderAccess {
         // Headless source exposes a single remote folder.
     }, []);
 
+    const toggleFolderSelected = useCallback((_folderId: string) => {
+        // Headless source exposes a single remote folder.
+    }, []);
+
     const removeFolder = useCallback((_folderId: string) => {
         // Headless source exposes a single remote folder.
         return null;
@@ -317,6 +321,7 @@ export function useHeadlessSource(headlessUrl: string | null): FolderAccess {
             name: folderName,
             entryCount: entries.length,
             isCurrent: true,
+            selected: true,
         }] : [],
         entries,
         loading,
@@ -329,6 +334,7 @@ export function useHeadlessSource(headlessUrl: string | null): FolderAccess {
         setClaimAuthorshipOnIngest,
         openFolder,
         selectFolder,
+        toggleFolderSelected,
         removeFolder,
         chooseSharedGalleryDestination,
         openLocalFiles,

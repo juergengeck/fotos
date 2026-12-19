@@ -12,6 +12,7 @@
 import type {SHA256Hash, SHA256IdHash} from '@refinio/one.core/lib/util/type-checks.js';
 import type {BLOB, Person} from '@refinio/one.core/lib/recipes.js';
 import {
+    compactVersionHeadToCurrent,
     getObjectByIdHash,
     storeVersionedObject,
     onVersionedObj,
@@ -64,6 +65,8 @@ export interface SyncPhotosToOneCoreOptions {
     claimAuthorship?: boolean;
     /** Fail the sync when a local original cannot be published as a portable BLOB. */
     requireOriginalBlob?: boolean;
+    /** Keep previous FotosEntry versions in ONE version history; defaults to false (latest only). */
+    keepVersionHistory?: boolean;
 }
 
 let syncQueueTail: Promise<void> = Promise.resolve();
@@ -87,6 +90,7 @@ function createFotosEntryMetadata(photo: PhotoEntry): FotosEntry {
     if (photo.updatedAt) entry.updatedAt = photo.updatedAt;
     if (photo.sourcePath) entry.sourcePath = photo.sourcePath;
     if (photo.folderPath) entry.folderPath = photo.folderPath;
+    if (photo.favorite) entry.favorite = true;
 
     const exif = photo.exif;
     if (exif) {
@@ -132,6 +136,7 @@ function hasMatchingEntryMetadata(current: FotosEntry, expected: FotosEntry): bo
         'exifGpsLon',
         'exifWidth',
         'exifHeight',
+        'favorite',
         'faceCount',
     ];
     return keys.every(key => current[key] === expected[key]);
@@ -768,6 +773,9 @@ export async function syncPhotoToOneCore(
 
     // Store the versioned object (idempotent — same contentHash isId = same object)
     const result = await storeVersionedObject(entry as unknown as FotosEntry);
+    if (options.keepVersionHistory !== true && typeof compactVersionHeadToCurrent === 'function') {
+        await compactVersionHeadToCurrent(result.idHash as SHA256IdHash<FotosEntry>);
+    }
     const sourceState = await storeBrowserSourceState(photo);
 
     let authenticityHash: SHA256Hash<FotosAuthenticityAttestation> | undefined;

@@ -44,6 +44,11 @@ vi.mock('@/lib/fotos-sync', () => ({
     listenForFotosUpdates: (receive: (entry: unknown) => void) => {runtime.receive = receive; return () => {};},
     extractThumbUrlFromEntry: runtime.extract,
 }));
+vi.mock('@/lib/photoMetadata', () => ({
+    compactPhotoEntryVersionHistory: vi.fn(async () => true),
+    persistPhotoMetadataEdit: vi.fn(async (photo: PhotoEntry) => ({photo, entryHash: null})),
+    restorePhotoEntryVersion: vi.fn(async (photo: PhotoEntry) => ({photo, entryHash: 'restored-hash'})),
+}));
 vi.mock('@/lib/mediaThumbnail', () => ({generateMediaThumbnail: runtime.generate}));
 vi.mock('@/lib/galleryThumbnailCache', () => ({
     readGalleryThumbnail: async (key: string) => runtime.persisted.get(key) ?? null,

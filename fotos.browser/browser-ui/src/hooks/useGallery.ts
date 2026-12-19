@@ -16,6 +16,7 @@ export interface UseGalleryOptions {
     clusterSensitivity?: number;
     faceAnalyticsEnabled?: boolean;
     semanticSearchEnabled?: boolean;
+    keepVersionHistory?: boolean;
     collections?: FotosCollectionDefinition[];
     receivedEntries?: readonly FotosEntry[];
     onReceivedPhotoError?: (message: string) => void;
@@ -30,6 +31,7 @@ export function useGallery(options: UseGalleryOptions = {}) {
         onReceivedPhotoError: options.onReceivedPhotoError,
         faceAnalyticsEnabled: options.faceAnalyticsEnabled,
         semanticSearchEnabled: options.semanticSearchEnabled,
+        keepVersionHistory: options.keepVersionHistory,
     });
     const folder = options.folder ?? localFolder;
     const [galleryMode, setGalleryMode] = useState<FotosGalleryMode>('images');
