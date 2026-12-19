@@ -1,13 +1,13 @@
 export const palette = {
-  accent: '#17825f',
-  accentSoft: '#dff4ec',
-  accentStrong: '#0d6a4c',
-  background: '#f4f5f2',
+  accent: '#dc2626',
+  accentSoft: '#fee2e2',
+  accentStrong: '#b91c1c',
+  background: '#f5f5f5',
   surface: '#ffffff',
-  surfaceMuted: '#eef1ec',
+  surfaceMuted: '#efefef',
   text: '#171717',
-  textMuted: '#5f655f',
-  border: '#d7ddd6',
+  textMuted: '#616161',
+  border: '#dcdcdc',
   danger: '#b84a2c',
   warning: '#b46c11',
   info: '#2d6aa1',
@@ -15,8 +15,8 @@ export const palette = {
   darkSurface: '#1d1d1d',
   darkSurfaceMuted: '#282828',
   darkText: '#f5f5f5',
-  darkTextMuted: '#b8bcb7',
-  darkBorder: '#363a36',
+  darkTextMuted: '#b8b8b8',
+  darkBorder: '#383838',
 };
 
 export function screenBackground(isDark: boolean): string {

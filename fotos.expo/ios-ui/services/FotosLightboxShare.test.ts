@@ -157,12 +157,14 @@ describe('FotosLightboxShare', () => {
         }));
         const shareCollection = vi.fn(async () => {});
 
+        const statuses: string[] = [];
         const result = await addCurrentPhotoToSharedCollection(
             {syncAssetById, addPhotosToCollection, shareCollection},
             {
                 activeAssetId: 'asset-42',
                 target: {name: 'TV Wall'},
                 recipients: [{id: FIRE_PEER, name: 'Fotos Fire TV', isFireTv: true, online: true}],
+                onStatus: status => statuses.push(status),
             },
         );
 
@@ -171,9 +173,17 @@ describe('FotosLightboxShare', () => {
         expect(shareCollection).toHaveBeenCalledWith(
             created.id,
             FIRE_PEER,
-            {snapshotBlobPolicy: 'exclude-video-originals'},
+            {
+                snapshotBlobPolicy: 'exclude-video-originals',
+                assetIdHints: {[PHOTO_2]: 'asset-42'},
+            },
         );
         expect(result.contentHash).toBe(PHOTO_2);
+        expect(statuses).toEqual([
+            'Downloading & indexing photo…',
+            'Creating collection…',
+            'Syncing to Fotos Fire TV…',
+        ]);
     });
 
     it('uses default snapshot blob policy for non-Fire-TV peers and reports partial failures', async () => {

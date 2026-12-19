@@ -1215,4 +1215,78 @@ describe('Zero-copy full-image CHUM sharing (Camera Roll + Favorites + manual)',
         expect(mocks.inspect).not.toHaveBeenCalled();
         await service.dispose();
     });
+
+    it('shares a manual collection in a single manifest/entry pass without hydrating SourceEntry or FotosDeviceBook when assetIdHints is supplied', async () => {
+        const rawBytes = Uint8Array.from([1, 2, 3, 4]);
+        const rawBlobHash = createHash('sha256').update(rawBytes).digest('hex');
+        const {service, deps, stored, writes} = fixture();
+        // Legacy index without original blobHash so shareCollectionWithPeer needs both original backfill and preview.
+        await service.syncAssetIds(['asset-1']);
+        const {collection} = await service.addPhotosToCollection([CONTENT], {name: 'xmas'});
+        await service.dispose();
+
+        // Simulate a cold service instance where neither FotosDeviceBook nor SourceEntry index is hydrated.
+        const readIdHashes: string[] = [];
+        const trackedDeps = {
+            ...deps,
+            getObjectByIdHash: async (idHash: string) => {
+                readIdHashes.push(idHash);
+                return deps.getObjectByIdHash(idHash);
+            },
+        };
+        const restarted = new FotosMediaLibrarySync(trackedDeps);
+        writes.length = 0;
+        mocks.inspect.mockClear();
+        mocks.preview.mockClear();
+        mocks.inspect.mockResolvedValue({
+            status: 'available',
+            contentHash: CONTENT,
+            blobHash: rawBlobHash,
+            byteSize: rawBytes.length,
+            asset: asset('asset-1'),
+        });
+
+        const peer = 'b'.repeat(64);
+        await restarted.shareCollectionWithPeer(collection.id, peer, async () => {}, {
+            allowNetworkAccess: true,
+            snapshotBlobPolicy: 'exclude-video-originals',
+            assetIdHints: {[CONTENT]: 'asset-1'},
+        });
+
+        // Must never hydrate MediaBook/SourceEntry or FotosDeviceBook locators during a hinted manual share.
+        expect(readIdHashes.some(id => id.startsWith('Book:') || id.startsWith('Source:'))).toBe(false);
+        // Combined pass: at most one FotosEntry write and one FotosManifest write for both original backfill and preview.
+        expect(writes.filter(obj => obj.$type$ === 'FotosEntry')).toHaveLength(1);
+        expect(writes.filter(obj => obj.$type$ === 'FotosManifest')).toHaveLength(1);
+        expect(stored.get(`entry:${CONTENT}`).variants.size).toBe(3);
+        expect(mocks.inspect).toHaveBeenCalledExactlyOnceWith('asset-1', true);
+        expect(mocks.preview).toHaveBeenCalledExactlyOnceWith('asset-1', 1920, true);
+        await restarted.dispose();
+    });
+
+    it('skips original BLOB backfill on videos when sharing with exclude-video-originals policy', async () => {
+        mocks.nativeOriginal.mockReturnValueOnce(Uint8Array.of(7, 7, 7));
+        mocks.asset.mockResolvedValueOnce(
+            asset('video-1', {filename: 'clip.mov', mediaType: 'video', mimeType: 'video/quicktime'}));
+        const {service, writes} = fixture();
+        await service.syncAssetIds(['video-1']);
+        const videoHash = createHash('sha256')
+            .update(normalizeImageBytesForContentHash(Uint8Array.of(7, 7, 7))).digest('hex');
+        const {collection} = await service.addPhotosToCollection([videoHash], {name: 'Clips'});
+        writes.length = 0;
+        mocks.inspect.mockClear();
+        mocks.preview.mockClear();
+
+        const peer = 'b'.repeat(64);
+        await service.shareCollectionWithPeer(collection.id, peer, async () => {}, {
+            allowNetworkAccess: true,
+            snapshotBlobPolicy: 'exclude-video-originals',
+            assetIdHints: {[videoHash]: 'video-1'},
+        });
+
+        expect(mocks.inspect).not.toHaveBeenCalled();
+        expect(mocks.preview).not.toHaveBeenCalled();
+        expect(writes.filter(obj => obj.$type$ === 'FotosManifest')).toHaveLength(0);
+        await service.dispose();
+    });
 });

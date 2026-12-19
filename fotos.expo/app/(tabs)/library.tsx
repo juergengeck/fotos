@@ -164,13 +164,20 @@ export default function LibraryScreen() {
     const [sharedCollectionIdsByPeer, setSharedCollectionIdsByPeer] = useState<Map<string, Set<string>>>(() => new Map());
     const [nativeAlbums, setNativeAlbums] = useState<ReadonlyMap<string, FotosNativeAlbumSummary>>(() => new Map());
     const [loadingSharingOverview, setLoadingSharingOverview] = useState(false);
+    const hasLoadedSharingOverviewRef = useRef(false);
     const [sharingRefreshTick, setSharingRefreshTick] = useState(0);
     const searchPeople = filter === 'People' || (Boolean(search.trim()) && !(filter === 'Shared' && !activeShare));
     const gallery = useFotosMobileGallery(model, searchPeople);
 
-    const collectionIdsKey = useMemo(
-        () => gallery.library.collections.map(collection => collection.id).sort().join('\0'),
+    const collectionIds = useMemo(
+        () => gallery.library.collections.map(collection => collection.id),
         [gallery.library.collections],
+    );
+    const collectionIdsRef = useRef(collectionIds);
+    collectionIdsRef.current = collectionIds;
+    const collectionIdsKey = useMemo(
+        () => [...collectionIds].sort().join('\0'),
+        [collectionIds],
     );
 
     useFocusEffect(useCallback(() => {
@@ -199,34 +206,55 @@ export default function LibraryScreen() {
     useEffect(() => {
         if (filter !== 'Shared') return;
         let cancelled = false;
-        const collectionIds = gallery.library.collections.map(collection => collection.id);
-        setLoadingSharingOverview(true);
+        const currentCollectionIds = collectionIdsRef.current;
+        if (!hasLoadedSharingOverviewRef.current) {
+            setLoadingSharingOverview(true);
+        }
         void (async () => {
             try {
-                const [peers, albums] = await Promise.all([
-                    model.listTrustedFotosPeers().catch(() => [] as Array<{id: string; name: string}>),
-                    model.getNativeFotosAlbumSummaries().catch(() => new Map<string, FotosNativeAlbumSummary>()),
-                ]);
+                const peers = await model.listTrustedFotosPeers().catch(() => [] as Array<{id: string; name: string}>);
                 const perPeer = await Promise.all(
                     peers.map(async peer => {
-                        const sharedIds = collectionIds.length > 0
-                            ? await model.listSharedFotosCollectionsForPeer(collectionIds, peer.id).catch(() => new Set<string>())
+                        const sharedIds = currentCollectionIds.length > 0
+                            ? await model.listSharedFotosCollectionsForPeer(currentCollectionIds, peer.id).catch(() => new Set<string>())
                             : new Set<string>();
                         return [peer.id, sharedIds] as const;
                     }),
                 );
                 if (cancelled) return;
+                const nextSharedByPeer = new Map(perPeer);
+                hasLoadedSharingOverviewRef.current = true;
                 setTrustedPeers(peers);
-                setNativeAlbums(albums);
-                setSharedCollectionIdsByPeer(new Map(perPeer));
+                setSharedCollectionIdsByPeer(nextSharedByPeer);
+                setLoadingSharingOverview(false);
+
+                // Resolve PhotoKit native album counts/covers in the background for shared collections only
+                // so the Shared tab never blocks on enumerating every album in Apple Photos.
+                const sharedCollectionIds = new Set<string>();
+                for (const ids of nextSharedByPeer.values()) {
+                    for (const id of ids) sharedCollectionIds.add(id);
+                }
+                if (sharedCollectionIds.size > 0) {
+                    const albums = await model
+                        .getNativeFotosAlbumSummaries([...sharedCollectionIds])
+                        .catch(() => new Map<string, FotosNativeAlbumSummary>());
+                    if (!cancelled) {
+                        setNativeAlbums(albums);
+                    }
+                } else {
+                    setNativeAlbums(current => (current.size === 0 ? current : new Map()));
+                }
             } finally {
-                if (!cancelled) setLoadingSharingOverview(false);
+                if (!cancelled) {
+                    hasLoadedSharingOverviewRef.current = true;
+                    setLoadingSharingOverview(false);
+                }
             }
         })();
         return () => {
             cancelled = true;
         };
-    }, [filter, model, collectionIdsKey, gallery.library.collections, sharingRefreshTick]);
+    }, [filter, model, collectionIdsKey, sharingRefreshTick]);
 
     const unfilteredSharingOverview = useMemo(
         () => filter === 'Shared' ? buildFotosSharingOverview({
@@ -297,7 +325,10 @@ export default function LibraryScreen() {
         [rowsIndex, gallery.projection, rowOptions],
     );
     const error = gallery.localError ?? gallery.entryError;
-    const indexingEmpty = !isSharedDrilldown && librarySync.running && (filter === 'Albums' || filter === 'People' || gallery.items.length === 0);
+    const indexingEmpty = !isSharedDrilldown
+        && librarySync.running
+        && ((filter === 'Albums' && gallery.library.collections.length === 0)
+            || (filter !== 'People' && filter !== 'Albums' && gallery.items.length === 0));
     const waitingForLocalPhotos = (filter === 'All' || filter === 'Local') && gallery.loadingPhotos;
     const loading = isSharedDrilldown
         ? (gallery.loadingEntries || (searchPeople && !gallery.people))
@@ -511,7 +542,7 @@ export default function LibraryScreen() {
             {showSharedOverview && sharingOverview ? (
                 <FotosSharedOverview
                     overview={sharingOverview}
-                    loading={loadingSharingOverview || gallery.loadingEntries}
+                    loading={loadingSharingOverview}
                     search={search}
                     acceptSharingEnabled={runtime.snapshot.fotosSettings.acceptSharing}
                     onSelectShare={handleSelectShare}
@@ -560,7 +591,9 @@ export default function LibraryScreen() {
                                                 ? 'No photos match your search'
                                                 : isSharedDrilldown
                                                     ? 'No synced photos in this shared collection yet'
-                                                    : 'No photos to show'}
+                                                    : filter === 'People'
+                                                        ? 'No detected people yet'
+                                                        : 'No photos to show'}
                                 </Text>
                             </View>
                         )}

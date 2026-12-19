@@ -61,7 +61,7 @@ function SettingToggleRow({
         value={value}
         disabled={disabled}
         onValueChange={onValueChange}
-        trackColor={{ false: isDark ? '#444a44' : '#cfd5cf', true: palette.accent }}
+        trackColor={{ false: isDark ? '#444444' : '#d4d4d4', true: palette.accent }}
         thumbColor="#ffffff"
       />
     </View>

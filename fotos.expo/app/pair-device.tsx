@@ -94,6 +94,8 @@ export default function PairDeviceScreen() {
 
   const [initialSharedIds, setInitialSharedIds] = useState<Set<string>>(() => new Set());
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [requestedByPeerIds, setRequestedByPeerIds] = useState<Set<string>>(() => new Set());
+  const [pausedByPeerIds, setPausedByPeerIds] = useState<Set<string>>(() => new Set());
   const [nativeAlbums, setNativeAlbums] = useState<ReadonlyMap<string, FotosNativeAlbumSummary>>(() => new Map());
   const [loadingShares, setLoadingShares] = useState(false);
   const [loadingNativeAlbums, setLoadingNativeAlbums] = useState(false);
@@ -229,9 +231,15 @@ export default function PairDeviceScreen() {
     [library.collections],
   );
 
+  const collectionsRef = useRef(library.collections);
+  collectionsRef.current = library.collections;
+  const nativeAlbumsRef = useRef(nativeAlbums);
+  nativeAlbumsRef.current = nativeAlbums;
+
   useEffect(() => {
     if (!activePeerId || stage.kind !== 'select-collections') return;
-    const ids = library.collections.map(collection => collection.id);
+    const currentCollections = collectionsRef.current;
+    const ids = currentCollections.map(collection => collection.id);
     if (ids.length === 0) {
       // Wait for library collections to load before hydrating selection state;
       // otherwise we lock in an empty selection before existing shares can be read.
@@ -239,20 +247,41 @@ export default function PairDeviceScreen() {
       return;
     }
     let cancelled = false;
-    setLoadingShares(true);
-    void model
-      .listSharedFotosCollectionsForPeer(ids, activePeerId)
-      .then(shared => {
+    if (initializedPeerRef.current !== activePeerId) {
+      setLoadingShares(true);
+    }
+    void Promise.all([
+      model.listSharedFotosCollectionsForPeer(ids, activePeerId),
+      model.getPeerFotosCollectionDemand(activePeerId).catch(() => null),
+    ])
+      .then(([shared, peerDemand]) => {
         if (cancelled) return;
         setInitialSharedIds(shared);
+        const requested = new Set<string>();
+        const paused = new Set<string>();
+        for (const entry of peerDemand?.entries ?? []) {
+          if (entry.scopeKind !== 'collection') continue;
+          if (entry.mode === 'request') requested.add(entry.scopeId);
+          else if (entry.mode === 'pause') paused.add(entry.scopeId);
+        }
+        setRequestedByPeerIds(requested);
+        setPausedByPeerIds(paused);
         if (initializedPeerRef.current !== activePeerId || !userEditedSelectionRef.current) {
           initializedPeerRef.current = activePeerId;
           setSelectedIds(new Set(shared));
         }
+        // Advertise this library's available collections to the paired TV as canonical RuntimeSupply.
+        const nativeCounts = new Map<string, number>();
+        for (const [colId, summary] of nativeAlbumsRef.current.entries()) {
+          nativeCounts.set(colId, summary.assetCount);
+        }
+        void model.publishFotosCollectionSupplyForPeer(activePeerId, currentCollections, nativeCounts);
       })
       .catch(() => {
         if (!cancelled) {
           setInitialSharedIds(new Set());
+          setRequestedByPeerIds(new Set());
+          setPausedByPeerIds(new Set());
         }
       })
       .finally(() => {
@@ -261,7 +290,7 @@ export default function PairDeviceScreen() {
     return () => {
       cancelled = true;
     };
-  }, [activePeerId, collectionIdsKey, library.collections, loadingLibrary, model, stage.kind]);
+  }, [activePeerId, collectionIdsKey, loadingLibrary, model, stage.kind]);
 
   useEffect(() => {
     if (stage.kind !== 'select-collections') return;
@@ -815,15 +844,21 @@ export default function PairDeviceScreen() {
               <View style={{ gap: 10 }}>
                 {selectableCollections.map(item => {
                   const selected = selectedIds.has(item.id);
+                  const requestedOnTv = requestedByPeerIds.has(item.id) && !item.alreadyShared;
+                  const pausedOnTv = pausedByPeerIds.has(item.id) && item.alreadyShared;
                   const photoLabel = `${item.photoCount} ${item.photoCount === 1 ? 'photo' : 'photos'}`;
                   const tvEstimate = `${formatEstimatedBytes(estimateCollectionTvBytes(item.photoCount))} on TV`;
                   const subtitle = !item.canShare
                     ? (item.photoCount === 0
                       ? 'No photos yet'
                       : `${item.availableCount} of ${item.photoCount} synced`)
-                    : item.alreadyShared
-                      ? `${photoLabel} · Currently on TV`
-                      : `${photoLabel} · ${tvEstimate}`;
+                    : requestedOnTv
+                      ? `${photoLabel} · Requested on TV`
+                      : pausedOnTv
+                        ? `${photoLabel} · Paused on TV`
+                        : item.alreadyShared
+                          ? `${photoLabel} · Currently on TV`
+                          : `${photoLabel} · ${tvEstimate}`;
 
                   return (
                     <Pressable

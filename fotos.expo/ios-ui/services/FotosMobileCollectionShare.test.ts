@@ -48,7 +48,7 @@ describe('mobile collection sharing', () => {
     it('adds a recipient to the existing scoped grant using exact authorized entries', async () => {
         await shareFotosMobileCollection(owner, root, 'summer', recipient);
         expect(mocks.publish).toHaveBeenCalledExactlyOnceWith({
-            issuer: owner, scope: {kind: 'collection', id: 'summer'}, recipient, entryHashes: [entryHash],
+            issuer: owner, scope: {kind: 'collection', id: 'summer'}, scopeName: 'Summer', recipient, entryHashes: [entryHash],
         }, {});
     });
 
@@ -78,7 +78,7 @@ describe('mobile collection sharing', () => {
         await shareFotosMobileCollection(owner, root, 'summer', recipient,
             {snapshotBlobPolicy: 'exclude-video-originals'});
         expect(mocks.publish).toHaveBeenCalledExactlyOnceWith({
-            issuer: owner, scope: {kind: 'collection', id: 'summer'}, recipient, entryHashes: [entryHash],
+            issuer: owner, scope: {kind: 'collection', id: 'summer'}, scopeName: 'Summer', recipient, entryHashes: [entryHash],
             snapshotBlobPolicy: 'exclude-video-originals',
         }, {});
     });
@@ -113,6 +113,7 @@ describe('mobile collection sharing', () => {
         expect(mocks.commit).toHaveBeenCalledExactlyOnceWith({
             issuer: owner,
             scope: {kind: 'collection', id: 'summer'},
+            scopeName: 'Summer',
             previousPersonIds: [previous, recipient],
             nextPersonIds: [previous],
             entryHashes: [entryHash],

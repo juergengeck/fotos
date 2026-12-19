@@ -192,7 +192,10 @@ export interface AddPhotoToSharedCollectionDeps {
     shareCollection: (
         collectionId: string,
         peerId: string,
-        options: {snapshotBlobPolicy?: FotosShareSnapshotBlobPolicy},
+        options: {
+            snapshotBlobPolicy?: FotosShareSnapshotBlobPolicy;
+            assetIdHints?: Readonly<Record<string, string>>;
+        },
     ) => Promise<void>;
 }
 
@@ -201,6 +204,7 @@ export interface AddPhotoToSharedCollectionParams {
     activeAssetId?: string;
     target: {id: string} | {name: string};
     recipients: readonly FotosSharePeer[];
+    onStatus?: (status: string) => void;
 }
 
 export interface AddPhotoToSharedCollectionResult {
@@ -226,6 +230,7 @@ export async function addCurrentPhotoToSharedCollection(
         if (!params.activeAssetId) {
             throw new Error('This photo cannot be added to a collection.');
         }
+        params.onStatus?.('Downloading & indexing photo…');
         const summary = await deps.syncAssetById(params.activeAssetId);
         const synced = summary.syncedEntries.find(item => item.assetId === params.activeAssetId);
         if (!synced) {
@@ -237,6 +242,7 @@ export async function addCurrentPhotoToSharedCollection(
         contentHash = synced.contentHash;
     }
 
+    params.onStatus?.('name' in params.target ? 'Creating collection…' : 'Adding to collection…');
     const result = await deps.addPhotosToCollection([contentHash], params.target);
 
     const uniquePeers: FotosSharePeer[] = [];
@@ -251,15 +257,22 @@ export async function addCurrentPhotoToSharedCollection(
         ? 'exclude-video-originals'
         : undefined;
 
+    const assetIdHints = params.activeAssetId ? {[contentHash]: params.activeAssetId} : undefined;
+    const shareOptions = {
+        ...(snapshotBlobPolicy ? {snapshotBlobPolicy} : {}),
+        ...(assetIdHints ? {assetIdHints} : {}),
+    };
+
     const publishedPeers: FotosSharePeer[] = [];
     const failedPeers: Array<{peer: FotosSharePeer; error: string}> = [];
 
     for (const peer of uniquePeers) {
+        params.onStatus?.(`Syncing to ${peer.name}…`);
         try {
             await deps.shareCollection(
                 result.collection.id,
                 peer.id,
-                snapshotBlobPolicy ? {snapshotBlobPolicy} : {},
+                shareOptions,
             );
             publishedPeers.push(peer);
         } catch (error) {

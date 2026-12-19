@@ -81,6 +81,7 @@ interface ModelObjectCaches {
     lastProjected?: {owned: FotosEntry[]; collections: FotosCollection[]};
     /** Older snapshots may have been written before every child arrived. */
     restoredSnapshot?: OwnedGalleryCacheSnapshot;
+    cacheWriteTimer?: ReturnType<typeof setTimeout>;
 }
 
 type OwnedGalleryProjection = {owned: FotosEntry[]; collections: FotosCollection[]};
@@ -494,17 +495,22 @@ async function readOwnedGallery(
                 collectionsByHash[key] = collections[index];
                 collectionHashes.push(key);
             }
-            setTimeout(() => {
-                writeOwnedGalleryCache({
-                    v: 3,
-                    owner,
-                    manifestHash,
-                    entriesByHash,
-                    collectionsByHash,
-                    projectedRefs,
-                    collectionHashes,
-                });
-            }, 0);
+            if (caches.cacheWriteTimer !== undefined) {
+                clearTimeout(caches.cacheWriteTimer);
+            }
+            const nextSnapshot: OwnedGalleryCacheSnapshot = {
+                v: 3,
+                owner,
+                manifestHash,
+                entriesByHash,
+                collectionsByHash,
+                projectedRefs,
+                collectionHashes,
+            };
+            caches.cacheWriteTimer = setTimeout(() => {
+                caches.cacheWriteTimer = undefined;
+                writeOwnedGalleryCache(nextSnapshot);
+            }, 1000);
         }
         return projected;
     } catch (error) {

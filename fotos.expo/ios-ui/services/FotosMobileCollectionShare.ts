@@ -28,18 +28,43 @@ async function resolveCollectionEntries(
     owned: FotosManifest,
     collectionId: string,
     allowEmpty = false,
-): Promise<SHA256Hash<FotosEntry>[]> {
+): Promise<{entryHashes: SHA256Hash<FotosEntry>[]; name?: string}> {
     if (owned.id !== getOwnedFotosManifestId(owner)) throw new Error('Your Fotos library changed.');
     let members: Set<string> | undefined;
-    for (const ref of owned.collections ?? []) {
-        const collection = await getObjectWithType(ref, 'FotosCollection');
-        if (collection.id === collectionId) {
-            members = collection.photoHashes;
-            break;
+    let collectionName: string | undefined;
+    if (owned.collections?.size) {
+        try {
+            const collectionIdHash = await calculateIdHashOfObj({$type$: 'FotosCollection', id: collectionId});
+            const storedCollection = await getObjectByIdHash(collectionIdHash as any);
+            if (
+                storedCollection?.obj?.$type$ === 'FotosCollection'
+                && storedCollection.obj.id === collectionId
+                && storedCollection.hash
+                && owned.collections.has(storedCollection.hash as any)
+            ) {
+                members = storedCollection.obj.photoHashes;
+                if (typeof storedCollection.obj.name === 'string' && storedCollection.obj.name.trim()) {
+                    collectionName = storedCollection.obj.name.trim();
+                }
+            }
+        } catch {
+            // Fall back to manifest collection scan when the referenced version is not head.
+        }
+    }
+    if (!members) {
+        for (const ref of owned.collections ?? []) {
+            const collection = await getObjectWithType(ref, 'FotosCollection');
+            if (collection.id === collectionId) {
+                members = collection.photoHashes;
+                if (typeof collection.name === 'string' && collection.name.trim()) {
+                    collectionName = collection.name.trim();
+                }
+                break;
+            }
         }
     }
     if (!members?.size) {
-        if (allowEmpty) return [];
+        if (allowEmpty) return {entryHashes: [], ...(collectionName ? {name: collectionName} : {})};
         throw new Error('Choose a collection with photos from your library.');
     }
 
@@ -94,7 +119,10 @@ async function resolveCollectionEntries(
     if (!allowEmpty && selected.length !== members.size) {
         throw new Error('Some collection photos are unavailable in your library.');
     }
-    return selected.map(({hash}) => hash as SHA256Hash<FotosEntry>);
+    return {
+        entryHashes: selected.map(({hash}) => hash as SHA256Hash<FotosEntry>),
+        ...(collectionName ? {name: collectionName} : {}),
+    };
 }
 
 /**
@@ -111,9 +139,11 @@ export async function shareFotosMobileCollection(
     recipient: SHA256IdHash<Person>,
     options: {snapshotBlobPolicy?: FotosShareSnapshotBlobPolicy} = {},
 ): Promise<void> {
-    const entryHashes = await resolveCollectionEntries(owner, owned, collectionId, false);
+    const {entryHashes, name} = await resolveCollectionEntries(owner, owned, collectionId, false);
     await grantFotosShareScopeToPerson({
-        issuer: owner, scope: {kind: 'collection', id: collectionId}, recipient,
+        issuer: owner, scope: {kind: 'collection', id: collectionId},
+        ...(name ? {scopeName: name} : {}),
+        recipient,
         entryHashes, snapshotBlobPolicy: options.snapshotBlobPolicy,
     }, publicationDeps);
 }
@@ -187,7 +217,7 @@ export async function revokeFotosMobileCollectionForPeer(
     recipient: SHA256IdHash<Person>,
     reason = 'Collection removed from shared device',
 ): Promise<void> {
-    const entryHashes = await resolveCollectionEntries(owner, owned, collectionId, true);
+    const {entryHashes, name} = await resolveCollectionEntries(owner, owned, collectionId, true);
     const scope = {kind: 'collection' as const, id: collectionId};
     const manifestId = buildFotosShareManifestId(String(owner), scope);
     let existingPersons: string[] = [];
@@ -208,6 +238,7 @@ export async function revokeFotosMobileCollectionForPeer(
     await commitFotosShareScope({
         issuer: owner,
         scope,
+        ...(name ? {scopeName: name} : {}),
         previousPersonIds,
         nextPersonIds,
         entryHashes,

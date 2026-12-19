@@ -80,6 +80,7 @@ export function FotosLightboxShareMenu({
         () => new Map(),
     );
     const [activeActionKey, setActiveActionKey] = useState<string | null>(null);
+    const [actionStatus, setActionStatus] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [showCreateForm, setShowCreateForm] = useState(false);
     const [showUnshared, setShowUnshared] = useState(false);
@@ -87,6 +88,10 @@ export function FotosLightboxShareMenu({
     const [selectedPeerIds, setSelectedPeerIds] = useState<Set<string>>(() => new Set());
     const pendingNativeShareRef = useRef(false);
     const mountedRef = useRef(true);
+    const actionGenerationRef = useRef(0);
+    const wasVisibleRef = useRef(false);
+    const busyRef = useRef(false);
+    busyRef.current = activeActionKey !== null;
 
     useEffect(() => {
         mountedRef.current = true;
@@ -95,28 +100,36 @@ export function FotosLightboxShareMenu({
         };
     }, []);
 
-    // Pause background full-library indexing while publishing to a shared collection
-    // so Fire TV preview generation and CHUM publication run immediately.
+    // Pause background full-library indexing whenever the share menu is open or
+    // publishing so Fire TV collection creation and preview generation never
+    // wait behind background library chunks.
     useEffect(() => {
-        if (!activeActionKey) return;
+        if (!visible && !activeActionKey) return;
         return getFotosLibraryAutoSync(model).suspend();
-    }, [activeActionKey, model]);
+    }, [activeActionKey, model, visible]);
 
     const collectionIds = useMemo(
         () => collections.map(collection => collection.id),
         [collections],
     );
+    const collectionIdsRef = useRef(collectionIds);
+    collectionIdsRef.current = collectionIds;
     const collectionIdsKey = useMemo(
         () => [...collectionIds].sort().join('\0'),
         [collectionIds],
     );
 
     useEffect(() => {
+        const justOpened = visible && !wasVisibleRef.current;
+        wasVisibleRef.current = visible;
         if (!visible) return;
-        setError(null);
-        setShowCreateForm(false);
-        setShowUnshared(false);
-        setNewCollectionName('');
+        if (!justOpened && busyRef.current) return;
+        if (justOpened) {
+            setError(null);
+            setShowCreateForm(false);
+            setShowUnshared(false);
+            setNewCollectionName('');
+        }
 
         if (!canAddToCollection) {
             setLoadingPeers(false);
@@ -131,10 +144,11 @@ export function FotosLightboxShareMenu({
                 if (cancelled) return;
                 setTrustedPeers(peers);
 
+                const currentCollectionIds = collectionIdsRef.current;
                 const entries = await Promise.all(
                     peers.map(async peer => {
-                        const shared = collectionIds.length > 0
-                            ? await model.listSharedFotosCollectionsForPeer(collectionIds, peer.id).catch(() => new Set<string>())
+                        const shared = currentCollectionIds.length > 0
+                            ? await model.listSharedFotosCollectionsForPeer(currentCollectionIds, peer.id).catch(() => new Set<string>())
                             : new Set<string>();
                         return [peer.id, shared] as const;
                     }),
@@ -155,7 +169,7 @@ export function FotosLightboxShareMenu({
         return () => {
             cancelled = true;
         };
-    }, [canAddToCollection, collectionIds, collectionIdsKey, model, visible]);
+    }, [canAddToCollection, collectionIdsKey, model, visible]);
 
     const shareModel = useMemo(
         () => buildFotosLightboxShareModel({
@@ -189,9 +203,11 @@ export function FotosLightboxShareMenu({
     const busy = activeActionKey !== null;
 
     const handleClose = useCallback(() => {
-        if (busy) return;
+        actionGenerationRef.current += 1;
+        setActiveActionKey(null);
+        setActionStatus(null);
         onClose();
-    }, [busy, onClose]);
+    }, [onClose]);
 
     const handleModalDismiss = useCallback(() => {
         if (pendingNativeShareRef.current) {
@@ -232,24 +248,49 @@ export function FotosLightboxShareMenu({
         recipients: readonly FotosSharePeer[],
     ) => {
         if (busy) return;
+        const generation = ++actionGenerationRef.current;
+        const releaseSuspend = getFotosLibraryAutoSync(model).suspend();
         setActiveActionKey(actionKey);
+        setActionStatus('Preparing…');
         setError(null);
         try {
             const result = await addCurrentPhotoToSharedCollection(
                 {
-                    syncAssetById: assetId => model.syncPhotoLibraryAssetsById([assetId], true),
+                    syncAssetById: assetId => model.syncPhotoLibraryAssetsById([assetId], true, {skipAlbumSync: true}),
                     addPhotosToCollection: (hashes, nextTarget) => model.addPhotosToCollection(hashes, nextTarget),
                     shareCollection: (collectionId, peerId, options) =>
-                        model.shareFotosCollection(collectionId, peerId, undefined, options),
+                        model.shareFotosCollection(collectionId, peerId, progress => {
+                            if (!mountedRef.current || actionGenerationRef.current !== generation) return;
+                            const peerName = recipients.find(peer => peer.id === peerId)?.name ?? 'device';
+                            if (progress.phase === 'previews') {
+                                setActionStatus(
+                                    progress.totalCount > 1
+                                        ? `Preparing previews (${progress.processedCount}/${progress.totalCount})…`
+                                        : 'Preparing preview…',
+                                );
+                            } else if (progress.phase === 'publishing') {
+                                setActionStatus(`Syncing to ${peerName}…`);
+                            }
+                        }, options),
                 },
                 {
                     ownedContentHash,
                     activeAssetId,
                     target,
                     recipients,
+                    onStatus: status => {
+                        if (mountedRef.current && actionGenerationRef.current === generation) {
+                            setActionStatus(status);
+                        }
+                    },
                 },
             );
-            if (!mountedRef.current) return;
+            onLibraryChanged();
+            const notice = formatAddPhotoToSharedCollectionNotice(result);
+            if (!mountedRef.current || actionGenerationRef.current !== generation) {
+                if (mountedRef.current) onNotice(notice);
+                return;
+            }
 
             if (result.publishedPeers.length > 0) {
                 setSharedCollectionIdsByPeer(current => {
@@ -263,8 +304,6 @@ export function FotosLightboxShareMenu({
                 });
             }
 
-            onLibraryChanged();
-            const notice = formatAddPhotoToSharedCollectionNotice(result);
             if (result.failedPeers.length > 0) {
                 setError(notice);
             } else {
@@ -272,12 +311,14 @@ export function FotosLightboxShareMenu({
                 onClose();
             }
         } catch (err) {
-            if (mountedRef.current) {
+            if (mountedRef.current && actionGenerationRef.current === generation) {
                 setError(err instanceof Error ? err.message : String(err));
             }
         } finally {
-            if (mountedRef.current) {
+            releaseSuspend();
+            if (mountedRef.current && actionGenerationRef.current === generation) {
                 setActiveActionKey(null);
+                setActionStatus(null);
             }
         }
     }, [activeAssetId, busy, model, onClose, onLibraryChanged, onNotice, ownedContentHash]);
@@ -392,7 +433,7 @@ export function FotosLightboxShareMenu({
                         <ActivityIndicator size="small" color={palette.accent} />
                     ) : alreadyIn ? (
                         <View style={styles.addedBadge}>
-                            <Check size={13} color="#0f172a" strokeWidth={3} />
+                            <Check size={13} color="#ffffff" strokeWidth={3} />
                         </View>
                     ) : (
                         <Plus size={18} color="#d4d4d8" />
@@ -421,9 +462,9 @@ export function FotosLightboxShareMenu({
                             ]}
                         >
                             {peer.isFireTv ? (
-                                <Tv size={12} color={selected ? '#0f172a' : '#d4d4d8'} />
+                                <Tv size={12} color={selected ? '#ffffff' : '#d4d4d8'} />
                             ) : (
-                                <Users size={12} color={selected ? '#0f172a' : '#d4d4d8'} />
+                                <Users size={12} color={selected ? '#ffffff' : '#d4d4d8'} />
                             )}
                             <Text
                                 numberOfLines={1}
@@ -479,7 +520,6 @@ export function FotosLightboxShareMenu({
                         <Pressable
                             accessibilityRole="button"
                             accessibilityLabel="Close share menu"
-                            disabled={busy}
                             onPress={handleClose}
                             hitSlop={8}
                             style={styles.closeButton}
@@ -645,7 +685,14 @@ export function FotosLightboxShareMenu({
                                                         ]}
                                                     >
                                                         {activeActionKey === 'create' ? (
-                                                            <ActivityIndicator size="small" color="#ffffff" />
+                                                            <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
+                                                                <ActivityIndicator size="small" color="#ffffff" />
+                                                                {actionStatus ? (
+                                                                    <Text numberOfLines={1} style={styles.primaryButtonText}>
+                                                                        {actionStatus}
+                                                                    </Text>
+                                                                ) : null}
+                                                            </View>
                                                         ) : (
                                                             <Text style={styles.primaryButtonText}>
                                                                 Create &amp; Share
@@ -822,7 +869,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     rowIconBoxFire: {
-        backgroundColor: 'rgba(13, 148, 136, 0.16)',
+        backgroundColor: 'rgba(220, 38, 38, 0.16)',
     },
     rowTextBlock: {
         flex: 1,
@@ -858,7 +905,7 @@ const styles = StyleSheet.create({
         width: 22,
         height: 22,
         borderRadius: 11,
-        backgroundColor: '#34d399',
+        backgroundColor: palette.accent,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -914,8 +961,8 @@ const styles = StyleSheet.create({
         maxWidth: '100%',
     },
     peerChipSelected: {
-        backgroundColor: '#5eead4',
-        borderColor: '#5eead4',
+        backgroundColor: palette.accent,
+        borderColor: palette.accent,
     },
     peerChipText: {
         color: '#e4e4e7',
@@ -923,7 +970,7 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
     peerChipTextSelected: {
-        color: '#0f172a',
+        color: '#ffffff',
     },
     primaryButton: {
         minHeight: 40,

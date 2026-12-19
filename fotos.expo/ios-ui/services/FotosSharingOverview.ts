@@ -81,6 +81,8 @@ function formatRecipientList(recipients: ReadonlyArray<{name: string}>): string 
 }
 
 function deriveInboundScopeTitle(scope: ReceivedFotosShareScope, entries: readonly FotosEntry[]): string {
+    const manifestName = scope.scopeName?.trim();
+    if (manifestName) return manifestName;
     if (scope.scope.kind === 'gallery') return 'Shared Library';
     if (scope.scope.kind === 'person') return 'Shared People';
     const rawId = scope.scope.id.trim();

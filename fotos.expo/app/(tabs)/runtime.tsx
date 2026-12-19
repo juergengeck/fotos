@@ -158,7 +158,7 @@ export default function RuntimeScreen() {
         }}
       >
         <Text style={{ color: textColor(isDark), fontSize: 17, fontWeight: '700' }}>
-          Bootstrap phases
+          Runtime capabilities
         </Text>
         {fotosFoundationPhases.map((phase) => (
           <View
@@ -171,19 +171,22 @@ export default function RuntimeScreen() {
               gap: 6,
             }}
           >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
               <Text style={{ color: textColor(isDark), fontSize: 15, fontWeight: '700', flex: 1 }}>
                 {phase.title}
               </Text>
               <View
                 style={{
+                  alignSelf: 'flex-start',
                   borderRadius: 999,
                   backgroundColor: phase.status === 'wired' ? palette.accentSoft : '#f5ead6',
                   paddingHorizontal: 10,
                   paddingVertical: 4,
+                  flexShrink: 0,
                 }}
               >
                 <Text
+                  numberOfLines={1}
                   style={{
                     color: phase.status === 'wired' ? palette.accentStrong : palette.warning,
                     fontSize: 12,
@@ -212,7 +215,7 @@ export default function RuntimeScreen() {
         }}
       >
         <Text style={{ color: textColor(isDark), fontSize: 17, fontWeight: '700' }}>
-          Planned fotos runs
+          Fotos pipelines
         </Text>
         {fotosPlannedRuns.map((run) => (
           <View
@@ -225,9 +228,32 @@ export default function RuntimeScreen() {
               gap: 6,
             }}
           >
-            <Text style={{ color: textColor(isDark), fontSize: 15, fontWeight: '700' }}>
-              {run.title}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+              <Text style={{ color: textColor(isDark), fontSize: 15, fontWeight: '700', flex: 1 }}>
+                {run.title}
+              </Text>
+              <View
+                style={{
+                  alignSelf: 'flex-start',
+                  borderRadius: 999,
+                  backgroundColor: run.status === 'active' ? palette.accentSoft : '#f5ead6',
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  flexShrink: 0,
+                }}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    color: run.status === 'active' ? palette.accentStrong : palette.warning,
+                    fontSize: 12,
+                    fontWeight: '700',
+                  }}
+                >
+                  {run.status}
+                </Text>
+              </View>
+            </View>
             <Text style={{ color: mutedTextColor(isDark), fontSize: 14, lineHeight: 20 }}>
               {run.summary}
             </Text>

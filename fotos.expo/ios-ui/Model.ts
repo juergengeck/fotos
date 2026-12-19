@@ -12,7 +12,11 @@ import type { SHA256IdHash } from '@refinio/one.core/lib/util/type-checks.js';
 import type { Instance, Keys, Person } from '@refinio/one.core/lib/recipes.js';
 import { getActiveChumSyncOptions, onChumEnd, onChumImportBatch, onChumStart } from '@refinio/one.core/lib/chum-sync.js';
 import type {FotosShareSnapshotBlobPolicy} from '@refinio/fotos.core/share-publication';
-import type {FotosEntry, FotosManifest} from '@refinio/fotos.core';
+import type {FotosCollection, FotosCollectionDemandPayload, FotosEntry, FotosManifest} from '@refinio/fotos.core';
+import {
+    publishFotosCollectionSupplyForPeer,
+    readPeerFotosCollectionDemand,
+} from './services/FotosCollectionSyncPublisher';
 import {requireOptionalNativeModule} from 'expo-modules-core';
 import { getInstanceIdHash, getInstanceOwnerIdHash } from '@refinio/one.core/lib/instance.js';
 import { createCryptoApiFromDefaultKeys, getDefaultKeys } from '@refinio/one.core/lib/keychain/keychain.js';
@@ -1177,7 +1181,7 @@ export default class Model {
     async syncPhotoLibraryAssetsById(
         assetIds: string[],
         allowNetworkAccess = false,
-        options?: { ensureOriginals?: boolean; ensurePreviews?: boolean },
+        options?: { ensureOriginals?: boolean; ensurePreviews?: boolean; skipAlbumSync?: boolean },
     ): Promise<FotosPhotoLibrarySyncSummary> {
         const service = this.fotosMediaLibrarySync;
         if (!service) {
@@ -1335,7 +1339,10 @@ export default class Model {
         collectionId: string,
         peerId: string,
         onProgress?: (progress: FotosCollectionPreviewProgress) => void,
-        options: {snapshotBlobPolicy?: FotosShareSnapshotBlobPolicy} = {},
+        options: {
+            snapshotBlobPolicy?: FotosShareSnapshotBlobPolicy;
+            assetIdHints?: Readonly<Record<string, string>>;
+        } = {},
     ): Promise<void> {
         const service = this.fotosMediaLibrarySync;
         if (!service) throw new Error('Your Fotos library is unavailable.');
@@ -1343,15 +1350,73 @@ export default class Model {
             if (!(await this.listTrustedFotosPeers()).some(peer => peer.id === peerId)) {
                 throw new Error('This peer is no longer trusted to sync.');
             }
-        }, {allowNetworkAccess: true, ...(onProgress ? {onProgress} : {}),
-            ...(options.snapshotBlobPolicy ? {snapshotBlobPolicy: options.snapshotBlobPolicy} : {})});
-        await this.ensureFotosPeerConnection(peerId);
+        }, {
+            allowNetworkAccess: true,
+            ...(onProgress ? {onProgress} : {}),
+            ...(options.snapshotBlobPolicy ? {snapshotBlobPolicy: options.snapshotBlobPolicy} : {}),
+            ...(options.assetIdHints ? {assetIdHints: options.assetIdHints} : {}),
+        });
+        // Route activation runs in the background so the UI never blocks once
+        // the share certificate and manifest are durably committed.
+        void this.publishFotosCollectionSupplyForPeer(peerId);
+        void this.ensureFotosPeerConnection(peerId);
     }
 
-    async getNativeFotosAlbumSummaries(): Promise<ReadonlyMap<string, FotosNativeAlbumSummary>> {
+    async publishFotosCollectionSupplyForPeer(
+        peerId: string,
+        collectionsOverride?: readonly Pick<FotosCollection, 'id' | 'name' | 'photoHashes'>[],
+        nativeCounts?: ReadonlyMap<string, number>,
+    ): Promise<void> {
+        const owner = this.ownerId;
+        const service = this.fotosMediaLibrarySync;
+        if (!owner || !service || !/^[a-f0-9]{64}$/.test(peerId) || peerId === owner) return;
+        try {
+            let collections: readonly Pick<FotosCollection, 'id' | 'name' | 'photoHashes'>[] = collectionsOverride ?? [];
+            if (!collectionsOverride) {
+                const manifest = await service.getOwnedFotosManifest(owner);
+                const loaded: FotosCollection[] = [];
+                for (const ref of manifest.collections ?? []) {
+                    try {
+                        const obj = await getObject(ref) as FotosCollection | undefined;
+                        if (obj?.$type$ === 'FotosCollection' && typeof obj.id === 'string') {
+                            loaded.push(obj);
+                        }
+                    } catch {
+                        // Ignore unreadable collection refs.
+                    }
+                }
+                collections = loaded;
+            }
+            const approvedIds = collections.length > 0
+                ? await service.listSharedCollectionIdsForPeer(collections.map(c => c.id), peerId)
+                : new Set<string>();
+            await publishFotosCollectionSupplyForPeer({
+                ownerPersonId: owner,
+                recipientPersonId: peerId,
+                collections,
+                approvedCollectionIds: approvedIds,
+                nativeCounts,
+            });
+        } catch (error) {
+            console.warn(`[Model] Failed to publish Fotos collection supply for peer ${peerId.substring(0, 8)}:`, error);
+        }
+    }
+
+    async getPeerFotosCollectionDemand(peerId: string): Promise<FotosCollectionDemandPayload | null> {
+        const owner = this.ownerId;
+        if (!owner || !/^[a-f0-9]{64}$/.test(peerId) || peerId === owner) return null;
+        return readPeerFotosCollectionDemand({
+            ownerPersonId: owner,
+            peerPersonId: peerId,
+        });
+    }
+
+    async getNativeFotosAlbumSummaries(
+        collectionIds?: readonly string[],
+    ): Promise<ReadonlyMap<string, FotosNativeAlbumSummary>> {
         const service = this.fotosMediaLibrarySync;
         if (!service) return new Map();
-        return service.getNativeAlbumSummaries();
+        return service.getNativeAlbumSummaries(collectionIds);
     }
 
     async listSharedFotosCollectionsForPeer(collectionIds: readonly string[], peerId: string): Promise<Set<string>> {
@@ -1365,7 +1430,8 @@ export default class Model {
         if (!service) throw new Error('Your Fotos library is unavailable.');
         await service.revokeCollectionForPeer(collectionId, peerId);
         await this._fotosMediaStreamService?.revokeForPeer(peerId, `collection:${collectionId}`);
-        await this.ensureFotosPeerConnection(peerId);
+        void this.publishFotosCollectionSupplyForPeer(peerId);
+        void this.ensureFotosPeerConnection(peerId);
     }
 
     private async ensureFotosPeerConnection(peerId: string): Promise<void> {

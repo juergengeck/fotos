@@ -307,15 +307,23 @@ export function useFotosGalleryEntries(model: ModelType, enabled = true, refresh
     return {library, loading, loadingOwned, error, refresh: useCallback(() => refresh.current(), [])};
 }
 
+const EMPTY_PEOPLE_MAP: ReadonlyMap<string, string[]> = new Map();
+
 function useGalleryPeople(library: FotosGalleryLibrary, enabled: boolean) {
+    const candidates = useMemo(() => {
+        if (!enabled) return [];
+        const entries = new Map(
+            [...library.shared, ...library.owned]
+                .filter(entry => Boolean(entry.faceCount && entry.variants?.size))
+                .map(entry => [entry.contentHash, entry]),
+        );
+        return [...entries.values()];
+    }, [library, enabled]);
     const [snapshot, setSnapshot] = useState<{library: FotosGalleryLibrary; names: ReadonlyMap<string, string[]>}>();
     useEffect(() => {
-        if (!enabled) return;
+        if (!enabled || candidates.length === 0) return;
         let disposed = false;
-        const entries = new Map([...library.shared, ...library.owned]
-            .filter(entry => Boolean(entry.faceCount && entry.variants?.size)).map(entry => [entry.contentHash, entry]));
         const scan = async () => {
-            const candidates = [...entries.values()];
             const names = new Map<string, string[]>();
             for (let index = 0; index < candidates.length && !disposed; index += 8) {
                 await Promise.all(candidates.slice(index, index + 8).map(async entry => {
@@ -328,8 +336,10 @@ function useGalleryPeople(library: FotosGalleryLibrary, enabled: boolean) {
         };
         void scan();
         return () => { disposed = true; };
-    }, [library, enabled]);
-    return enabled && snapshot?.library === library ? snapshot.names : undefined;
+    }, [candidates, library, enabled]);
+    if (!enabled) return undefined;
+    if (candidates.length === 0) return EMPTY_PEOPLE_MAP;
+    return snapshot?.names;
 }
 
 export function useFotosMobileGallery(model: ModelType, searchPeople: boolean) {

@@ -1,6 +1,7 @@
 import React, {useMemo} from 'react';
 import {ActivityIndicator, Modal, Pressable, StyleSheet, Text, View} from 'react-native';
 import {Mic, MicOff, PhoneOff, RefreshCw, Tv} from 'lucide-react-native';
+import {palette} from '../../src/theme';
 import type {FotosLiveCastSnapshot} from '../services/FotosLiveCastService';
 
 interface RtcViewProps {
@@ -61,7 +62,7 @@ export function FotosLiveCastModal({
             {snapshot.state === 'error' ? (
               <Tv size={42} color="#f5a38a" />
             ) : (
-              <ActivityIndicator size="large" color="#c5f5ae" />
+              <ActivityIndicator size="large" color={palette.accent} />
             )}
             <Text style={styles.placeholderTitle}>
               {snapshot.state === 'error' ? 'Could not cast to Fire TV' : statusLabel}
@@ -103,7 +104,7 @@ export function FotosLiveCastModal({
                 !snapshot.localStreamUrl && styles.controlBtnDisabled,
               ]}
             >
-              {snapshot.muted ? <MicOff size={22} color="#122219" /> : <Mic size={22} color="#f2f5f3" />}
+              {snapshot.muted ? <MicOff size={22} color={palette.accentStrong} /> : <Mic size={22} color="#f2f5f3" />}
               <Text style={[styles.controlLabel, snapshot.muted && styles.controlLabelDark]}>
                 {snapshot.muted ? 'Muted' : 'Mute'}
               </Text>
@@ -169,8 +170,8 @@ const styles = StyleSheet.create({
     maxWidth: '90%',
   },
   statusPillLive: {
-    borderColor: '#4d8a64',
-    backgroundColor: '#13281ed9',
+    borderColor: palette.accent,
+    backgroundColor: '#2a1215d9',
   },
   dot: {
     width: 8,
@@ -203,8 +204,8 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   controlBtnActive: {
-    backgroundColor: '#c5f5ae',
-    borderColor: '#d4ffc1',
+    backgroundColor: palette.accentSoft,
+    borderColor: '#fca5a5',
   },
   controlBtnDisabled: {
     opacity: 0.45,
@@ -219,6 +220,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   controlLabelDark: {
-    color: '#122219',
+    color: palette.accentStrong,
   },
 });

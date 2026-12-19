@@ -228,7 +228,7 @@ final class FotosTimelineControl: UIView {
         let style = (dark ? 1 : 0) + (scrubMode ? 2 : 0) + (tracking != nil ? 4 : 0)
         guard style != paintedStyle else { return }
         paintedStyle = style
-        let accent = UIColor(red: 0.07, green: 0.51, blue: 0.39, alpha: 1)
+        let accent = UIColor(red: 220 / 255, green: 38 / 255, blue: 38 / 255, alpha: 1)
         let primary: UIColor = dark ? .init(white: 0.96, alpha: 1) : .init(white: 0.09, alpha: 1)
         let border: UIColor = dark ? .init(white: 1, alpha: 0.15) : .init(white: 0.1, alpha: 0.14)
         let surface: UIColor = dark ? .init(white: 0.10, alpha: 0.94) : .init(white: 1, alpha: 0.94)

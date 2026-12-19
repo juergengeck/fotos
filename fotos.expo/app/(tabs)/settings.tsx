@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,7 +13,12 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { ChevronDown, ChevronRight, ChevronUp, Images } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, ChevronUp, ExternalLink, Images } from 'lucide-react-native';
+import {
+  AMAZON_PHOTOS_LINKS,
+  AMAZON_PHOTOS_NOTICE,
+  AMAZON_PHOTOS_PLATFORM_GUIDES,
+} from '../../ios-ui/amazon-photos';
 import { useModel } from '../../ios-ui';
 import { FotosDeviceSettingsSection } from '../../ios-ui/components/FotosDeviceSettingsSection';
 import { SHARE_RECENT_CAMERA_ROLL_PRESETS } from '../../ios-ui/fotos-settings';
@@ -72,6 +78,7 @@ export default function SettingsScreen() {
   const { logout, isLoading: authLoading } = useAuth();
   const { snapshot, updateFotosSettings } = useFotosRuntime();
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
+  const [showAmazonData, setShowAmazonData] = useState(false);
   const [sharingMore, setSharingMore] = useState(false);
   const [shareMoreFeedback, setShareMoreFeedback] = useState<string | null>(null);
 
@@ -299,7 +306,7 @@ export default function SettingsScreen() {
             accessibilityLabel="Share Favorites by default"
             value={snapshot.fotosSettings.shareFavoritesByDefault}
             onValueChange={(enabled) => void updateSharePolicy({ shareFavoritesByDefault: enabled })}
-            trackColor={{ false: isDark ? '#444a44' : '#cfd5cf', true: palette.accent }}
+            trackColor={{ false: isDark ? '#444444' : '#d4d4d4', true: palette.accent }}
             thumbColor="#ffffff"
           />
         </View>
@@ -377,7 +384,7 @@ export default function SettingsScreen() {
                 accessibilityLabel={item.label}
                 value={item.value}
                 onValueChange={(enabled) => void updateFotosSettings({ [item.key]: enabled })}
-                trackColor={{ false: isDark ? '#444a44' : '#cfd5cf', true: palette.accent }}
+                trackColor={{ false: isDark ? '#444444' : '#d4d4d4', true: palette.accent }}
                 thumbColor="#ffffff"
               />
             </View>
@@ -408,6 +415,116 @@ export default function SettingsScreen() {
 
       {/* Device & Sync settings */}
       <FotosDeviceSettingsSection />
+
+      {/* Data */}
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: cardBackground(isDark), borderColor: borderColor(isDark) },
+        ]}
+      >
+        <View style={{ gap: 3 }}>
+          <Text style={[styles.sectionTitle, { color: textColor(isDark) }]}>
+            Data
+          </Text>
+          <Text style={{ color: mutedTextColor(isDark), fontSize: 13, lineHeight: 18 }}>
+            Import guides and external download links for services without a public API.
+          </Text>
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showAmazonData }}
+          onPress={() => setShowAmazonData((open) => !open)}
+          style={[
+            styles.linkRow,
+            { backgroundColor: mutedCardBackground(isDark), borderColor: borderColor(isDark) },
+          ]}
+        >
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[styles.toggleTitle, { color: textColor(isDark) }]}>
+              Amazon Photos
+            </Text>
+            <Text style={{ color: mutedTextColor(isDark), fontSize: 13 }}>
+              Download links and import instructions for every Fotos platform
+            </Text>
+          </View>
+          {showAmazonData ? (
+            <ChevronUp size={18} color={mutedTextColor(isDark)} />
+          ) : (
+            <ChevronDown size={18} color={mutedTextColor(isDark)} />
+          )}
+        </Pressable>
+
+        {showAmazonData ? (
+          <View style={{ gap: 12 }}>
+            <Text style={{ color: mutedTextColor(isDark), fontSize: 13, lineHeight: 18 }}>
+              {AMAZON_PHOTOS_NOTICE}
+            </Text>
+
+            <View style={{ gap: 8 }}>
+              <Text style={{ color: mutedTextColor(isDark), fontSize: 12, fontWeight: '700', letterSpacing: 0.4 }}>
+                AMAZON LINKS
+              </Text>
+              {AMAZON_PHOTOS_LINKS.map((link) => (
+                <Pressable
+                  key={link.id}
+                  accessibilityRole="link"
+                  onPress={() => void Linking.openURL(link.url)}
+                  style={[
+                    styles.linkRow,
+                    { backgroundColor: mutedCardBackground(isDark), borderColor: borderColor(isDark) },
+                  ]}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[styles.toggleTitle, { color: textColor(isDark), fontSize: 14 }]}>
+                      {link.label}
+                    </Text>
+                    <Text style={{ color: mutedTextColor(isDark), fontSize: 12, lineHeight: 17 }}>
+                      {link.description}
+                    </Text>
+                  </View>
+                  <ExternalLink size={16} color={palette.accent} />
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={{ gap: 8 }}>
+              <Text style={{ color: mutedTextColor(isDark), fontSize: 12, fontWeight: '700', letterSpacing: 0.4 }}>
+                INSTRUCTIONS BY PLATFORM
+              </Text>
+              {AMAZON_PHOTOS_PLATFORM_GUIDES.map((guide) => (
+                <View
+                  key={guide.id}
+                  style={[
+                    styles.detailBox,
+                    {
+                      backgroundColor: mutedCardBackground(isDark),
+                      paddingVertical: 10,
+                      gap: 4,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.toggleTitle, { color: textColor(isDark), fontSize: 14 }]}>
+                    {guide.label}
+                  </Text>
+                  <Text style={{ color: mutedTextColor(isDark), fontSize: 12, lineHeight: 17 }}>
+                    {guide.summary}
+                  </Text>
+                  {guide.steps.map((step, index) => (
+                    <Text
+                      key={index}
+                      style={{ color: textColor(isDark), fontSize: 12, lineHeight: 17 }}
+                    >
+                      {index + 1}. {step}
+                    </Text>
+                  ))}
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
+      </View>
 
       {/* Sign Out */}
       <Pressable
