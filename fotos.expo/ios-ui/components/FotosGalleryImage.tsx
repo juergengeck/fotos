@@ -8,7 +8,7 @@ import {normalizeFilename} from '@refinio/one.core-expo/system/storage-base';
 import {getInstanceIdHash} from '@refinio/one.core/lib/instance.js';
 import {onChumImportBatch} from '@refinio/one.core/lib/chum-sync.js';
 import {getObjectWithType} from '@refinio/one.core/lib/storage-unversioned-objects.js';
-import {resolveGalleryPreview} from '../services/FotosGalleryPreview';
+import {evictGalleryPreviewUri, getCachedGalleryPreviewUri, resolveGalleryPreview} from '../services/FotosGalleryPreview';
 import type {FotosGalleryItem} from '../services/FotosMobileGallery';
 
 type PhotoKitImageProps = ViewProps & MediaExpoImageProps;
@@ -79,11 +79,17 @@ export function FotosGalleryImage({
     const instanceId = entry ? getInstanceIdHash() : undefined;
     const stored = useStoredThumbnail(preferLocal ? undefined : thumb, instanceId);
     const previewKey = instanceId && entry && !stored.uri && !assetId ? `${instanceId}:${entry.contentHash}:${resizeMode}` : undefined;
+    const isPreviewable = Boolean(entry && instanceId && previewKey && isHash(entry.contentHash) && !isVideo &&
+        entry.mime.toLowerCase().startsWith('image/') && entry.size <= MAX_INLINE_PREVIEW_BYTES);
     const [thumbnail, setThumbnail] = useState<{key: string; uri: string}>();
+    const [evictedPreviewKey, setEvictedPreviewKey] = useState<string>();
+    const cachedPreviewUri = useMemo(() => {
+        if (!isPreviewable || !instanceId || !entry || evictedPreviewKey === previewKey) return undefined;
+        return getCachedGalleryPreviewUri(instanceId, entry, resizeMode);
+    }, [entry, evictedPreviewKey, instanceId, isPreviewable, previewKey, resizeMode]);
 
     useEffect(() => {
-        if (!entry || !instanceId || !previewKey || !isHash(entry.contentHash) || isVideo ||
-            !entry.mime.toLowerCase().startsWith('image/') || entry.size > MAX_INLINE_PREVIEW_BYTES) return;
+        if (!entry || !instanceId || !previewKey || !isPreviewable || cachedPreviewUri) return;
         let disposed = false;
         let running = false;
         let pending = false;
@@ -164,7 +170,7 @@ export function FotosGalleryImage({
             stop?.();
             stop = undefined;
         };
-    }, [entry, instanceId, isVideo, previewKey, resizeMode]);
+    }, [cachedPreviewUri, entry, instanceId, isPreviewable, previewKey, resizeMode]);
 
     if (stored.uri) {
         return <Image accessible={false} style={StyleSheet.absoluteFill} source={{uri: stored.uri}}
@@ -176,8 +182,14 @@ export function FotosGalleryImage({
         return <PhotoKitImage style={StyleSheet.absoluteFill} assetId={assetId} resizeMode={resizeMode} allowNetworkAccess={effectiveNetworkAccess} />;
     }
 
-    if (thumbnail && thumbnail.key === previewKey) {
-        return <Image accessible={false} style={StyleSheet.absoluteFill} source={{uri: thumbnail.uri}} resizeMode={resizeMode} />;
+    const previewUri = cachedPreviewUri ?? (thumbnail && thumbnail.key === previewKey ? thumbnail.uri : undefined);
+    if (previewUri && instanceId && entry && previewKey) {
+        return <Image accessible={false} style={StyleSheet.absoluteFill} source={{uri: previewUri}} resizeMode={resizeMode}
+            onError={() => {
+                evictGalleryPreviewUri(instanceId, entry, resizeMode);
+                setEvictedPreviewKey(previewKey);
+                setThumbnail(undefined);
+            }} />;
     }
 
     if (isVideo) {

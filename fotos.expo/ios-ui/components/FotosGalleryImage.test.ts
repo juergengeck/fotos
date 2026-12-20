@@ -67,6 +67,7 @@ vi.mock('expo-file-system', () => ({Paths: {cache: 'cache'}, File: class {
 }}));
 
 import {FotosGalleryImage, setGalleryScrubbing} from './FotosGalleryImage';
+import {clearGalleryPreviewCache} from '../services/FotosGalleryPreview';
 
 const entry: FotosEntry = {$type$: 'FotosEntry', contentHash: 'a'.repeat(64), streamId: 'library', mime: 'image/jpeg', size: 12,
     variants: new Set(['variant-hash' as any])};
@@ -90,6 +91,7 @@ function missing() {return Object.assign(new Error('Media has not arrived'), {na
 
 beforeEach(() => {
     vi.resetAllMocks();
+    clearGalleryPreviewCache();
     fake.states = []; fake.effects = []; fake.pending = []; fake.cursor = 0;
     fake.listeners.clear(); fake.files.clear();
     fake.locateThumb.mockImplementation((hash: string) => `file:///one/objects/${hash}`);
@@ -315,5 +317,52 @@ describe('visible gallery media arrivals with an unchanged cached entry', () => 
         } finally {
             setGalleryScrubbing(false);
         }
+    });
+
+    it('serves an already-cached preview thumbnail immediately while scrubbing without reading the original', () => {
+        fake.files.set(derivedUri, new Uint8Array([7]));
+        setGalleryScrubbing(true);
+        try {
+            const image = render(entry);
+            expect(image?.type).toBe('Image');
+            expect(image?.props.source.uri).toBe(derivedUri);
+            expect(fake.readOriginal).not.toHaveBeenCalled();
+            expect(fake.inspectFile).not.toHaveBeenCalled();
+            expect(fake.listeners.size).toBe(0);
+        } finally {
+            setGalleryScrubbing(false);
+        }
+    });
+
+    it('defers uncached preview original reads while scrubbing until scrub ends', async () => {
+        fake.readOriginal.mockResolvedValue({content: new Uint8Array([1, 2]).buffer});
+        fake.inspectFile.mockImplementation(async () => {
+            fake.files.set(derivedUri, new Uint8Array([9]));
+            return {thumbnailUri: derivedUri};
+        });
+        setGalleryScrubbing(true);
+        try {
+            expect(render(entry)).toBeNull();
+            await settle();
+            expect(fake.readOriginal).not.toHaveBeenCalled();
+        } finally {
+            setGalleryScrubbing(false);
+        }
+        await settle();
+        expect(fake.readOriginal).toHaveBeenCalledTimes(1);
+        expect(render(entry)?.props.source.uri).toBe(derivedUri);
+    });
+
+    it('evicts a cached preview URI on decode error and regenerates it', async () => {
+        fake.files.set(derivedUri, new Uint8Array([1]));
+        fake.readOriginal.mockResolvedValue({content: new Uint8Array([2, 3]).buffer});
+        const image = render(entry);
+        expect(image?.props.source.uri).toBe(derivedUri);
+        // Simulate cache file removed between stat and decode.
+        fake.files.delete(derivedUri);
+        image?.props.onError();
+        expect(render(entry)).toBeNull();
+        await settle();
+        expect(fake.readOriginal).toHaveBeenCalledTimes(1);
     });
 });

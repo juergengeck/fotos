@@ -15,6 +15,47 @@ const IMAGE_PREVIEW_EXTENSIONS: Record<string, string> = {
 };
 
 const generating = new Map<string, Promise<string>>();
+const cachedCoverUris = new Map<string, string>();
+const MAX_CACHED_PREVIEW_URIS = 2000;
+
+function previewCacheKey(instanceId: string, entry: FotosEntry, mode: 'cover' | 'contain'): string {
+    return `${instanceId}:${entry.contentHash}:${mode}`;
+}
+
+function rememberCoverUri(key: string, uri: string): string {
+    if (cachedCoverUris.has(key)) {
+        cachedCoverUris.delete(key);
+    } else if (cachedCoverUris.size >= MAX_CACHED_PREVIEW_URIS) {
+        const oldest = cachedCoverUris.keys().next().value;
+        if (oldest !== undefined) cachedCoverUris.delete(oldest);
+    }
+    cachedCoverUris.set(key, uri);
+    return uri;
+}
+
+/** Return an already-cached preview URI synchronously without reading or generating from the original. */
+export function getCachedGalleryPreviewUri(
+    instanceId: string,
+    entry: FotosEntry,
+    mode: 'cover' | 'contain',
+): string | undefined {
+    if (mode !== 'cover') return undefined;
+    const key = previewCacheKey(instanceId, entry, mode);
+    const hit = cachedCoverUris.get(key);
+    if (hit) return hit;
+    const thumbnail = new File(Paths.cache, `fotos-preview-${instanceId}-${entry.contentHash}-${FOTOS_THUMBNAIL_MAX_EDGE}.jpg`);
+    if (thumbnail.exists) return rememberCoverUri(key, thumbnail.uri);
+    return undefined;
+}
+
+/** Drop a remembered preview URI after the decoder rejects it. */
+export function evictGalleryPreviewUri(instanceId: string, entry: FotosEntry, mode: 'cover' | 'contain'): void {
+    cachedCoverUris.delete(previewCacheKey(instanceId, entry, mode));
+}
+
+export function clearGalleryPreviewCache(): void {
+    cachedCoverUris.clear();
+}
 
 function publish(source: File, destination: File) {
     if (!destination.exists) source.moveSync(destination);
@@ -36,8 +77,9 @@ export async function resolveGalleryPreview(
     const ext = IMAGE_PREVIEW_EXTENSIONS[entry.mime.toLowerCase()] ?? 'jpg';
     const original = new File(Paths.cache, `${prefix}.${ext}`);
     const thumbnail = new File(Paths.cache, `${prefix}-${FOTOS_THUMBNAIL_MAX_EDGE}.jpg`);
+    const key = previewCacheKey(instanceId, entry, mode);
     if (mode === 'cover') {
-        if (thumbnail.exists) return thumbnail.uri;
+        if (thumbnail.exists) return rememberCoverUri(key, thumbnail.uri);
         const pending = generating.get(thumbnail.uri);
         if (pending) return pending;
     }
@@ -58,7 +100,7 @@ export async function resolveGalleryPreview(
         return original.uri;
     }
 
-    if (thumbnail.exists) return thumbnail.uri;
+    if (thumbnail.exists) return rememberCoverUri(key, thumbnail.uri);
     const pending = generating.get(thumbnail.uri);
     if (pending) return pending;
     const generate = async () => {
@@ -73,7 +115,7 @@ export async function resolveGalleryPreview(
                     const generated = new File(result.thumbnailUri);
                     try {
                         publish(generated, thumbnail);
-                        return thumbnail.uri;
+                        return rememberCoverUri(key, thumbnail.uri);
                     } finally {
                         discardTemporary(generated, thumbnail.uri);
                     }
