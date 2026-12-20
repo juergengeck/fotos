@@ -15,6 +15,6 @@
 
 ## TestFlight Versioning
 
-- On every TestFlight release/upload for Fotos, bump the **minor** version number
-  (e.g. `1.0.0` → `1.1.0` → `1.2.0`) in addition to incrementing the iOS build
+- On every TestFlight release/upload for Fotos, bump the **patch** version number
+  (e.g. `1.0.0` → `1.0.1` → `1.0.2`) in addition to incrementing the iOS build
   number, keeping `app.json`, app `Info.plist`, and any embedded extensions in sync.
