@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Animated, StyleSheet, Text, View} from 'react-native';
 import type {FireTvLiveCastState} from './types';
+import {fireTvColors} from './theme';
 
 const LIVE_HUD_TIMEOUT_MS = 3500;
 
@@ -96,11 +97,11 @@ export function LiveCastView({
             padding: 30 * scale,
             borderRadius: 18 * scale,
             backgroundColor: '#14212b',
-            borderColor: '#4d8a64',
+            borderColor: fireTvColors.accentStrong,
             borderWidth: scale,
           }}
         >
-          <Text style={{color: '#c5f5ae', fontSize: 12 * scale, fontWeight: '700', letterSpacing: 2 * scale}}>
+          <Text style={{color: fireTvColors.accentText, fontSize: 12 * scale, fontWeight: '700', letterSpacing: 2 * scale}}>
             LIVE CAST REQUEST
           </Text>
           <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600', marginTop: 8 * scale}}>
@@ -138,7 +139,7 @@ export function LiveCastView({
         />
       ) : (
         <View style={styles.centerMessage}>
-          <ActivityIndicator color="#c5f5ae" size="large" />
+          <ActivityIndicator color={fireTvColors.accentBright} size="large" />
           <Text style={{color: '#f2f5f3', fontSize: 26 * scale, fontWeight: '600', marginTop: 18 * scale}}>
             {liveCast.phase === 'error' ? 'Live stream unavailable' : `Connecting to ${liveCast.peerName}…`}
           </Text>
@@ -162,10 +163,10 @@ export function LiveCastView({
           borderRadius: 999,
           backgroundColor: '#09111bcc',
           borderWidth: scale,
-          borderColor: '#4d8a64',
+          borderColor: fireTvColors.accentStrong,
         }}
       >
-        <View style={{width: 8 * scale, height: 8 * scale, borderRadius: 4 * scale, backgroundColor: '#ff5d5d'}} />
+        <View style={{width: 8 * scale, height: 8 * scale, borderRadius: 4 * scale, backgroundColor: fireTvColors.accentBright}} />
         <Text style={{color: '#f2f5f3', fontSize: 13 * scale, fontWeight: '700', letterSpacing: 1 * scale}}>
           LIVE
         </Text>

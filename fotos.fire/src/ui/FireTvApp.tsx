@@ -18,6 +18,7 @@ import {
 import {LiveCastView} from './LiveCastView';
 import {PairingCode} from './PairingCode';
 import {SyncMenuModal} from './SyncMenuModal';
+import {fireTvColors} from './theme';
 import {
   ALL_GALLERY_ID,
   FAVORITES_GALLERY_ID,
@@ -59,9 +60,9 @@ function TvButton({label, onPress, preferred = false, disabled = false, compact 
   scale?: number;
 }) {
   const [focused, setFocused] = useState(false);
-  const borderColor = focused ? '#d4ffc1' : active ? '#7fa88f' : '#34414b';
-  const backgroundColor = focused ? '#c5f5ae' : active ? '#24402f' : '#1b2933';
-  const textColor = focused ? '#122219' : active ? '#d7f5e3' : '#edf1f0';
+  const borderColor = focused ? fireTvColors.accentFocusBorder : active ? fireTvColors.accent : '#34414b';
+  const backgroundColor = focused ? fireTvColors.accent : active ? fireTvColors.accentSurfaceActive : '#1b2933';
+  const textColor = focused ? fireTvColors.inkOnAccent : active ? fireTvColors.accentOnTint : '#edf1f0';
   return <Pressable
     accessibilityRole="button"
     accessibilityLabel={label}
@@ -103,10 +104,10 @@ function PeerStatusButton({
   onPress: () => void;
 }) {
   const [focused, setFocused] = useState(false);
-  const borderColor = focused ? '#d4ffc1' : connected ? '#4d8a64' : '#34414b';
-  const backgroundColor = focused ? '#c5f5ae' : connected ? '#183426' : '#1b2933';
-  const textColor = focused ? '#122219' : connected ? '#d7f5e3' : '#b4c1c9';
-  const dotColor = focused ? '#122219' : connected ? '#c5f5ae' : '#8c9ca7';
+  const borderColor = focused ? fireTvColors.accentFocusBorder : connected ? '#3c4e5b' : '#34414b';
+  const backgroundColor = focused ? fireTvColors.accent : '#1b2933';
+  const textColor = focused ? fireTvColors.inkOnAccent : connected ? '#edf1f0' : '#b4c1c9';
+  const dotColor = focused ? fireTvColors.inkOnAccent : connected ? fireTvColors.success : '#8c9ca7';
   return (
     <Pressable
       accessibilityRole="button"
@@ -135,8 +136,8 @@ function PeerStatusButton({
         {label}
       </Text>
       {pendingCount > 0 && (
-        <View style={{paddingHorizontal: 6 * scale, paddingVertical: 1 * scale, borderRadius: 999, backgroundColor: focused ? '#183426' : '#2b2416'}}>
-          <Text style={{color: focused ? '#c5f5ae' : '#ffd76a', fontSize: 10.5 * scale, fontWeight: '700'}}>
+        <View style={{paddingHorizontal: 6 * scale, paddingVertical: 1 * scale, borderRadius: 999, backgroundColor: focused ? fireTvColors.accentBorderMuted : '#2b2416'}}>
+          <Text style={{color: focused ? fireTvColors.accentOnTint : '#ffd76a', fontSize: 10.5 * scale, fontWeight: '700'}}>
             +{pendingCount}
           </Text>
         </View>
@@ -199,8 +200,8 @@ const PhotoTile = memo(function PhotoTile({
       borderRadius: 10 * scale,
       padding: 3 * scale,
       borderWidth: 2 * scale,
-      borderColor: focused ? '#c5f5ae' : '#1b2833',
-      backgroundColor: focused ? '#1e352a' : '#111b24',
+      borderColor: focused ? fireTvColors.accentBright : '#1b2833',
+      backgroundColor: focused ? fireTvColors.accentSurface : '#111b24',
     }}>
     <View style={{height: imageHeight, borderRadius: 6 * scale, overflow: 'hidden', backgroundColor: '#17232d', justifyContent: 'center', alignItems: 'center'}}>
       {uri && failedUri !== uri
@@ -214,7 +215,7 @@ const PhotoTile = memo(function PhotoTile({
       </View>}
     </View>
     <View style={{height: captionHeight, justifyContent: 'center', paddingHorizontal: 6 * scale}}>
-      <Text numberOfLines={1} style={{fontSize: 13 * scale, lineHeight: 16 * scale, color: focused ? '#e0ffd1' : '#cfd9de', fontWeight: focused ? '600' : '400'}}>{label}</Text>
+      <Text numberOfLines={1} style={{fontSize: 13 * scale, lineHeight: 16 * scale, color: focused ? fireTvColors.accentOnTint : '#cfd9de', fontWeight: focused ? '600' : '400'}}>{label}</Text>
     </View>
   </Pressable>;
 });
@@ -261,13 +262,13 @@ const GalleryCard = memo(function GalleryCard({
     : card.source === 'favorites'
       ? '#2f2612e6'
       : card.source === 'all'
-        ? '#183426e6'
+        ? fireTvColors.accentBadgeBg
         : '#0c141de6';
   const badgeColor = card.source === 'usb'
     ? '#8bd3f5'
     : card.source === 'favorites'
       ? '#ffd76a'
-      : '#c5f5ae';
+      : fireTvColors.accentText;
 
   return <Pressable
     accessibilityRole="button"
@@ -281,8 +282,8 @@ const GalleryCard = memo(function GalleryCard({
       borderRadius: 12 * scale,
       padding: 3 * scale,
       borderWidth: 2 * scale,
-      borderColor: focused ? '#c5f5ae' : '#1b2833',
-      backgroundColor: focused ? '#1e352a' : '#111b24',
+      borderColor: focused ? fireTvColors.accentBright : '#1b2833',
+      backgroundColor: focused ? fireTvColors.accentSurface : '#111b24',
     }}>
     <View style={{height: coverHeight, borderRadius: 8 * scale, overflow: 'hidden', backgroundColor: '#17232d', justifyContent: 'center', alignItems: 'center'}}>
       {card.coverUri && failedUri !== card.coverUri
@@ -296,8 +297,8 @@ const GalleryCard = memo(function GalleryCard({
       </View>
     </View>
     <View style={{height: footerHeight, justifyContent: 'center', paddingHorizontal: 8 * scale}}>
-      <Text numberOfLines={1} style={{fontSize: 15 * scale, lineHeight: 19 * scale, color: focused ? '#e0ffd1' : '#f1f5f1', fontWeight: '600'}}>{card.title}</Text>
-      {card.subtitle && <Text numberOfLines={1} style={{fontSize: 11.5 * scale, lineHeight: 15 * scale, color: focused ? '#b8d9c4' : '#8fa5b2', marginTop: 2 * scale}}>{card.subtitle}</Text>}
+      <Text numberOfLines={1} style={{fontSize: 15 * scale, lineHeight: 19 * scale, color: focused ? fireTvColors.accentOnTint : '#f1f5f1', fontWeight: '600'}}>{card.title}</Text>
+      {card.subtitle && <Text numberOfLines={1} style={{fontSize: 11.5 * scale, lineHeight: 15 * scale, color: focused ? fireTvColors.accentOnTintMuted : '#8fa5b2', marginTop: 2 * scale}}>{card.subtitle}</Text>}
     </View>
   </Pressable>;
 });
@@ -409,7 +410,7 @@ function VideoViewer({photo, index, count, hudPulse, scale, safeX, safeTop, safe
       resizeMode="contain"
       style={StyleSheet.absoluteFill}
     />}
-    {!firstFrame && !photo.thumbnailUri && <View style={styles.viewerMessage}><ActivityIndicator color="#c5f5ae" size="large" /><Text style={[styles.muted, {fontSize: 17 * scale, marginTop: 16 * scale}]}>Loading video…</Text></View>}
+    {!firstFrame && !photo.thumbnailUri && <View style={styles.viewerMessage}><ActivityIndicator color={fireTvColors.accentBright} size="large" /><Text style={[styles.muted, {fontSize: 17 * scale, marginTop: 16 * scale}]}>Loading video…</Text></View>}
     <VideoView
       player={player}
       contentFit="contain"
@@ -418,7 +419,7 @@ function VideoViewer({photo, index, count, hudPulse, scale, safeX, safeTop, safe
       onFirstFrameRender={() => setFirstFrame(true)}
     />
     <Animated.View pointerEvents="none" style={{opacity: hudOpacity, position: 'absolute', top: safeTop, right: safeX, paddingHorizontal: 10 * scale, paddingVertical: 4 * scale, borderRadius: 999, backgroundColor: '#09111b99'}}>
-      <Text style={{fontSize: 10 * scale, color: '#c5f5ae', fontWeight: '600', letterSpacing: 0.8 * scale}}>{playing ? 'VIDEO' : 'PAUSED'}</Text>
+      <Text style={{fontSize: 10 * scale, color: fireTvColors.accentText, fontWeight: '600', letterSpacing: 0.8 * scale}}>{playing ? 'VIDEO' : 'PAUSED'}</Text>
     </Animated.View>
     <Animated.View pointerEvents="none" style={{opacity: hudOpacity, position: 'absolute', left: safeX, right: safeX, bottom: safeBottom, alignItems: 'center'}}>
       <View style={{flexDirection: 'row', alignItems: 'center', gap: 10 * scale, backgroundColor: '#09111b99', paddingHorizontal: 14 * scale, paddingVertical: 6 * scale, borderRadius: 999, maxWidth: '80%'}}>
@@ -485,7 +486,7 @@ function PhotoViewer({photo, index, count, playing, hudPulse, scale, safeX, safe
         else setFailed(true);
       }}
     />}
-    {openable && !loaded && !failed && <View style={styles.viewerMessage}><ActivityIndicator color="#c5f5ae" size="large" /><Text style={[styles.muted, {fontSize: 17 * scale, marginTop: 16 * scale}]}>Loading photo…</Text></View>}
+    {openable && !loaded && !failed && <View style={styles.viewerMessage}><ActivityIndicator color={fireTvColors.accentBright} size="large" /><Text style={[styles.muted, {fontSize: 17 * scale, marginTop: 16 * scale}]}>Loading photo…</Text></View>}
     {openable && !showHd && !failed && <Animated.View pointerEvents="none" style={{opacity: hudOpacity, position: 'absolute', top: safeTop, right: safeX, paddingHorizontal: 10 * scale, paddingVertical: 4 * scale, borderRadius: 999, backgroundColor: '#09111b99'}}>
       <Text style={{fontSize: 10 * scale, color: '#ffd76a', fontWeight: '600', letterSpacing: 0.8 * scale}}>{isVideo(photo) ? 'VIDEO · WAITING FOR SYNC' : 'PREVIEW'}</Text>
     </Animated.View>}
@@ -500,7 +501,7 @@ function PhotoViewer({photo, index, count, playing, hudPulse, scale, safeX, safe
         <Text style={{color: '#b4c1c9', fontSize: 12 * scale}}>{index + 1} / {count}</Text>
         {playing && <>
           <Text style={{color: '#9eafb9', fontSize: 12 * scale}}>·</Text>
-          <Text style={{color: '#c5f5ae', fontSize: 12 * scale, fontWeight: '600'}}>Slideshow</Text>
+          <Text style={{color: fireTvColors.accentText, fontSize: 12 * scale, fontWeight: '600'}}>Slideshow</Text>
         </>}
       </View>
     </Animated.View>
@@ -909,7 +910,7 @@ export function FireTvApp({status, booting = false, startupStage, startupProgres
             <TvButton label="← Galleries" onPress={returnToGalleries} compact scale={scale} />
           )}
           <View style={{flexShrink: 1, minWidth: 0}}>
-            <Text numberOfLines={1} style={{color: '#c5f5ae', fontSize: 11 * scale, fontWeight: '700', letterSpacing: 2.2 * scale}}>
+            <Text numberOfLines={1} style={{color: fireTvColors.accentText, fontSize: 11 * scale, fontWeight: '700', letterSpacing: 2.2 * scale}}>
               {showGalleriesHome ? 'FOTOS / TV' : activeGalleryMeta ? `FOTOS / TV · ${activeGalleryMeta.toUpperCase()}` : 'FOTOS / TV'}
             </Text>
             <Text numberOfLines={1} style={{color: '#f1f5f1', fontSize: 22 * scale, fontWeight: '600', marginTop: 2 * scale}}>
@@ -920,9 +921,9 @@ export function FireTvApp({status, booting = false, startupStage, startupProgres
                 : 'Your photos on the big screen'}
             </Text>
           </View>
-          {(syncActivity?.active || booting) && <View style={{flexDirection: 'row', alignItems: 'center', gap: 6 * scale, paddingHorizontal: 10 * scale, paddingVertical: 5 * scale, borderRadius: 999, backgroundColor: '#183426', borderWidth: scale, borderColor: '#4d8a64'}}>
-            <ActivityIndicator size="small" color="#c5f5ae" />
-            <Text style={{color: '#d7f5e3', fontSize: 12 * scale, fontWeight: '600'}}>
+          {(syncActivity?.active || booting) && <View style={{flexDirection: 'row', alignItems: 'center', gap: 6 * scale, paddingHorizontal: 10 * scale, paddingVertical: 5 * scale, borderRadius: 999, backgroundColor: fireTvColors.accentSurfaceActive, borderWidth: scale, borderColor: fireTvColors.accentStrong}}>
+            <ActivityIndicator size="small" color={fireTvColors.accentBright} />
+            <Text style={{color: fireTvColors.accentOnTint, fontSize: 12 * scale, fontWeight: '600'}}>
               {syncActivity?.active
                 ? (syncActivity.receivedCount > 0 ? `Syncing · ${syncActivity.receivedCount}` : 'Syncing…')
                 : (startupStage || 'Verifying…')}
@@ -1000,19 +1001,19 @@ export function FireTvApp({status, booting = false, startupStage, startupProgres
         />
       )) : <View style={[styles.empty, {height: gridViewportHeight}]}>
         {status === 'starting' ? <>
-          <ActivityIndicator color="#c5f5ae" size="large" />
+          <ActivityIndicator color={fireTvColors.accentBright} size="large" />
           <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600', marginTop: 22 * scale}}>Opening your library</Text>
           <Text style={{color: '#9eafb9', fontSize: 17 * scale, marginTop: 10 * scale}}>{startupStage || 'Getting Fotos ready on this TV…'}</Text>
           <View style={{width: 340 * scale, height: 6 * scale, borderRadius: 999, backgroundColor: '#1d2d38', overflow: 'hidden', marginTop: 18 * scale}}>
-            <View style={{width: `${Math.round(Math.max(0.08, Math.min(1, startupProgress ?? 0.15)) * 100)}%`, height: '100%', borderRadius: 999, backgroundColor: '#c5f5ae'}} />
+            <View style={{width: `${Math.round(Math.max(0.08, Math.min(1, startupProgress ?? 0.15)) * 100)}%`, height: '100%', borderRadius: 999, backgroundColor: fireTvColors.accent}} />
           </View>
         </> : status === 'error' ? <>
           <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600'}}>Fotos could not connect</Text>
           <Text style={{color: '#b4c1c9', fontSize: 17 * scale, marginTop: 12 * scale, textAlign: 'center', maxWidth: 610 * scale}}>{error || 'Please try connecting again.'}</Text>
           <View style={{marginTop: 24 * scale}}><TvButton label="Try again" onPress={onRetry} preferred scale={scale} /></View>
         </> : peers.length > 0 ? <>
-          <View style={{width: 66 * scale, height: 54 * scale, borderWidth: 2 * scale, borderColor: connectedPeers.length > 0 ? '#7fa88f' : '#51695c', backgroundColor: connectedPeers.length > 0 ? '#183426' : '#16252f', borderRadius: 10 * scale, justifyContent: 'center', alignItems: 'center', marginBottom: 22 * scale}}>
-            {syncActivity?.active ? <ActivityIndicator color="#c5f5ae" size="small" /> : <Text style={{color: '#c5f5ae', fontSize: 27 * scale, fontWeight: '700'}}>✓</Text>}
+          <View style={{width: 66 * scale, height: 54 * scale, borderWidth: 2 * scale, borderColor: connectedPeers.length > 0 ? fireTvColors.successBorder : '#3c4e5b', backgroundColor: connectedPeers.length > 0 ? fireTvColors.successSurface : '#16252f', borderRadius: 10 * scale, justifyContent: 'center', alignItems: 'center', marginBottom: 22 * scale}}>
+            {syncActivity?.active ? <ActivityIndicator color={fireTvColors.accentBright} size="small" /> : <Text style={{color: fireTvColors.success, fontSize: 27 * scale, fontWeight: '700'}}>✓</Text>}
           </View>
           <Text style={{color: '#f2f5f3', fontSize: 31 * scale, fontWeight: '600', textAlign: 'center'}}>
             {syncActivity?.active
@@ -1049,7 +1050,7 @@ export function FireTvApp({status, booting = false, startupStage, startupProgres
                 : 'Waiting for your paired Fotos device to come online…'}
           </Text>
         </> : <>
-          <View style={{width: 66 * scale, height: 54 * scale, borderWidth: 2 * scale, borderColor: '#51695c', borderRadius: 10 * scale, justifyContent: 'center', alignItems: 'center', marginBottom: 22 * scale}}><Text style={{color: '#c5f5ae', fontSize: 29 * scale}}>＋</Text></View>
+          <View style={{width: 66 * scale, height: 54 * scale, borderWidth: 2 * scale, borderColor: fireTvColors.accentBorderMuted, borderRadius: 10 * scale, justifyContent: 'center', alignItems: 'center', marginBottom: 22 * scale}}><Text style={{color: fireTvColors.accentBright, fontSize: 29 * scale}}>＋</Text></View>
           <Text style={{color: '#f2f5f3', fontSize: 31 * scale, fontWeight: '600'}}>Bring your photos to the big screen</Text>
           <Text style={{color: '#a9b8c0', fontSize: 17 * scale, lineHeight: 26 * scale, textAlign: 'center', maxWidth: 610 * scale, marginTop: 14 * scale}}>Pair this TV with an existing Fotos device.{"\n"}Your shared photos will appear here.</Text>
           <View style={{marginTop: 22 * scale}}>
@@ -1082,8 +1083,8 @@ export function FireTvApp({status, booting = false, startupStage, startupProgres
     </View>}
     <Modal visible={showVoice} transparent animationType="fade" onRequestClose={closeVoiceModal} supportedOrientations={['landscape']}>
       <View style={styles.modalBackdrop}>
-        <View style={{width: Math.min(width - 96 * scale, 720 * scale), padding: 30 * scale, borderRadius: 18 * scale, backgroundColor: '#14212b', borderColor: voice?.state === 'speaking' ? '#c5f5ae' : '#33444f', borderWidth: 2 * scale}}>
-          <Text style={{color: '#c5f5ae', fontSize: 12 * scale, fontWeight: '700', letterSpacing: 2 * scale}}>VOICE CONVERSATION</Text>
+        <View style={{width: Math.min(width - 96 * scale, 720 * scale), padding: 30 * scale, borderRadius: 18 * scale, backgroundColor: '#14212b', borderColor: voice?.state === 'speaking' ? fireTvColors.accentBright : '#33444f', borderWidth: 2 * scale}}>
+          <Text style={{color: fireTvColors.accentText, fontSize: 12 * scale, fontWeight: '700', letterSpacing: 2 * scale}}>VOICE CONVERSATION</Text>
           <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600', marginTop: 8 * scale}}>
             {!voice?.permissionGranted
               ? 'Allow microphone on this TV'
@@ -1110,10 +1111,10 @@ export function FireTvApp({status, booting = false, startupStage, startupProgres
                   width: `${Math.min(100, Math.max(voice.state === 'speaking' ? 8 : 0, Math.round((voice.rms / 8000) * 100)))}%`,
                   height: '100%',
                   borderRadius: 999,
-                  backgroundColor: voice.state === 'speaking' ? '#c5f5ae' : '#4d8a64',
+                  backgroundColor: voice.state === 'speaking' ? fireTvColors.accentBright : fireTvColors.accentBorderMuted,
                 }} />
               </View>
-              <Text style={{color: '#d7f5e3', fontSize: 15 * scale, fontWeight: '600'}}>
+              <Text style={{color: fireTvColors.accentOnTint, fontSize: 15 * scale, fontWeight: '600'}}>
                 {voice.streamingToPeer
                   ? `Peer stream: ${voice.streamingToPeer} · ${voice.utterancesSent} turns · ${voice.chunksSent} chunks`
                   : connectedPeers.length > 0
@@ -1144,17 +1145,17 @@ export function FireTvApp({status, booting = false, startupStage, startupProgres
     <Modal visible={showPairing} transparent animationType="fade" onRequestClose={closePairing} supportedOrientations={['landscape']}>
       <View style={styles.modalBackdrop}>
         <View style={{width: Math.min(width - 96 * scale, 780 * scale), padding: 30 * scale, borderRadius: 18 * scale, backgroundColor: '#14212b', borderColor: pairingKeyMismatch ? '#8a6b35' : '#33444f', borderWidth: scale}}>
-          <Text style={{color: pairingKeyMismatch ? '#ffd76a' : '#c5f5ae', fontSize: 12 * scale, fontWeight: '700', letterSpacing: 2 * scale}}>{pairingKeyMismatch ? 'SECURITY CONFIRMATION' : 'CONNECT YOUR LIBRARY'}</Text>
+          <Text style={{color: pairingKeyMismatch ? '#ffd76a' : fireTvColors.accentText, fontSize: 12 * scale, fontWeight: '700', letterSpacing: 2 * scale}}>{pairingKeyMismatch ? 'SECURITY CONFIRMATION' : 'CONNECT YOUR LIBRARY'}</Text>
           <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600', marginTop: 8 * scale}}>{pairingKeyMismatch ? 'Confirm device key change' : pairingConnected ? 'Connected to Fotos' : pairingFinishing ? 'Completing pairing…' : 'Pair with Fotos'}</Text>
           <View style={{flexDirection: 'row', gap: 28 * scale, marginTop: 22 * scale, alignItems: 'center'}}>
-            <View style={{width: 198 * scale, height: 198 * scale, justifyContent: 'center', alignItems: 'center', backgroundColor: pairingKeyMismatch ? '#352817' : pairingConnected ? '#1d3729' : '#1d303c', borderRadius: 8 * scale, overflow: 'hidden'}}>
+            <View style={{width: 198 * scale, height: 198 * scale, justifyContent: 'center', alignItems: 'center', backgroundColor: pairingKeyMismatch ? '#352817' : pairingConnected ? fireTvColors.successSurface : '#1d303c', borderRadius: 8 * scale, overflow: 'hidden'}}>
               {pairingKeyMismatch ? (
                 <Text style={{color: '#ffd76a', fontSize: 64 * scale, fontWeight: '700'}}>!</Text>
               ) : pairingConnected ? (
-                <Text style={{color: '#c5f5ae', fontSize: 64 * scale, fontWeight: '700'}}>✓</Text>
+                <Text style={{color: fireTvColors.success, fontSize: 64 * scale, fontWeight: '700'}}>✓</Text>
               ) : pairingFinishing ? (
-                <ActivityIndicator size="large" color="#c5f5ae" />
-              ) : pairingUrl ? <PairingCode url={pairingUrl} size={198 * scale} /> : pairingError ? <Text style={{color: '#edbba9', fontSize: 15 * scale, padding: 20 * scale, textAlign: 'center'}}>Invitation unavailable</Text> : <ActivityIndicator size="large" color="#c5f5ae" />}
+                <ActivityIndicator size="large" color={fireTvColors.accentBright} />
+              ) : pairingUrl ? <PairingCode url={pairingUrl} size={198 * scale} /> : pairingError ? <Text style={{color: '#edbba9', fontSize: 15 * scale, padding: 20 * scale, textAlign: 'center'}}>Invitation unavailable</Text> : <ActivityIndicator size="large" color={fireTvColors.accentBright} />}
             </View>
             <View style={{flex: 1, gap: 13 * scale}}>
               <Text style={{color: '#edf3ef', fontSize: 19 * scale, fontWeight: '600'}}>{pairingKeyMismatch ? 'A known Fotos account is pairing with a new key' : pairingConnected ? 'Select collections on your phone' : pairingFinishing ? 'Finishing encrypted handshake…' : pairingError ? 'Please try again' : pairingUrl ? 'Scan this QR code with your phone' : 'Preparing your invitation…'}</Text>

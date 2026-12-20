@@ -1,6 +1,7 @@
 import React, {memo, useCallback, useEffect, useMemo, useState} from 'react';
 import {FlatList, Modal, Pressable, StyleSheet, Text, View} from 'react-native';
 import type {FireCollection, FireTvPeerStatus, FireTvPeerSyncItem, FireTvPeerSyncOverview, FireUsbVolume} from './types';
+import {fireTvColors} from './theme';
 
 interface SyncMenuButtonProps {
   label: string;
@@ -58,9 +59,9 @@ const SyncItemRow = memo(function SyncItemRow({
 
   if (item.demandState === 'syncing') {
     statusText = 'SYNCING';
-    badgeBg = '#183426';
-    badgeBorder = '#4d8a64';
-    badgeColor = '#c5f5ae';
+    badgeBg = fireTvColors.successSurface;
+    badgeBorder = fireTvColors.successBorder;
+    badgeColor = fireTvColors.success;
     subtitle = `${countLabel} · Approved by ${peerName}`;
     actionHint = 'Select to pause';
   } else if (item.demandState === 'paused') {
@@ -103,15 +104,15 @@ const SyncItemRow = memo(function SyncItemRow({
         paddingVertical: 12 * scale,
         borderRadius: 12 * scale,
         borderWidth: 2 * scale,
-        borderColor: focused ? '#c5f5ae' : '#243542',
-        backgroundColor: focused ? '#1e352a' : '#101b24',
+        borderColor: focused ? fireTvColors.accentBright : '#243542',
+        backgroundColor: focused ? fireTvColors.accentSurface : '#101b24',
       }}
     >
       <View style={{flex: 1, minWidth: 0}}>
-        <Text numberOfLines={1} style={{color: focused ? '#e0ffd1' : '#f1f5f1', fontSize: 16 * scale, fontWeight: '600'}}>
+        <Text numberOfLines={1} style={{color: focused ? fireTvColors.accentOnTint : '#f1f5f1', fontSize: 16 * scale, fontWeight: '600'}}>
           {item.name}
         </Text>
-        <Text numberOfLines={1} style={{color: focused ? '#b8d9c4' : '#8fa5b2', fontSize: 12.5 * scale, marginTop: 3 * scale}}>
+        <Text numberOfLines={1} style={{color: focused ? fireTvColors.accentOnTintMuted : '#8fa5b2', fontSize: 12.5 * scale, marginTop: 3 * scale}}>
           {subtitle}
         </Text>
       </View>
@@ -130,7 +131,7 @@ const SyncItemRow = memo(function SyncItemRow({
             {statusText}
           </Text>
         </View>
-        <Text style={{color: focused ? '#c5f5ae' : '#708794', fontSize: 11 * scale}}>
+        <Text style={{color: focused ? fireTvColors.accentText : '#708794', fontSize: 11 * scale}}>
           {actionHint}
         </Text>
       </View>
@@ -243,7 +244,7 @@ export function SyncMenuModal({
         >
           <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14 * scale}}>
             <View style={{flex: 1, minWidth: 0}}>
-              <Text style={{color: '#c5f5ae', fontSize: 11 * scale, fontWeight: '700', letterSpacing: 2 * scale}}>
+              <Text style={{color: fireTvColors.accentText, fontSize: 11 * scale, fontWeight: '700', letterSpacing: 2 * scale}}>
                 SYNC · DEMAND &amp; SUPPLY
               </Text>
               <View style={{flexDirection: 'row', alignItems: 'center', gap: 10 * scale, marginTop: 4 * scale}}>
@@ -252,7 +253,7 @@ export function SyncMenuModal({
                     width: 9 * scale,
                     height: 9 * scale,
                     borderRadius: 5 * scale,
-                    backgroundColor: activePeer?.connected ? '#c5f5ae' : '#8c9ca7',
+                    backgroundColor: activePeer?.connected ? fireTvColors.success : '#8c9ca7',
                   }}
                 />
                 <Text numberOfLines={1} style={{color: '#f2f5f3', fontSize: 24 * scale, fontWeight: '600', flexShrink: 1}}>
