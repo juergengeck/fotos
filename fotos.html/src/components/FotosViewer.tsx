@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react';
+import type { FotosMetadataPatch } from '@refinio/fotos.core';
 import { useFotosGalleryState } from '@refinio/fotos.ui';
 import type { DisplaySettings, FotosSettings, GalleryAccessSource } from '@refinio/fotos.ui';
 import { PhotoGrid } from '@/components/PhotoGrid';
@@ -27,6 +28,7 @@ export interface FotosViewerSource extends GalleryAccessSource<PhotoEntry> {
     resumeIngest?: () => Promise<void>;
     navigateToFolder: (path: string) => void;
     navigateUp: () => void;
+    updatePhotoMetadata?: (hash: string, patch: FotosMetadataPatch) => Promise<PhotoEntry | void> | void;
     getFileUrl: (relativePath: string) => Promise<string>;
     getThumbUrl: (entry: PhotoEntry) => Promise<string | null>;
 }
@@ -427,6 +429,7 @@ export function FotosViewer({
                     onClose={() => gallery.setSelectedIndex(null)}
                     onDelete={handleDelete}
                     onFaceSearch={handleFaceSearch}
+                    onUpdateMetadata={source.updatePhotoMetadata}
                     getFileUrl={source.getFileUrl}
                 />
             )}

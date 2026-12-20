@@ -10,6 +10,10 @@
  */
 
 import { useState, useCallback, useEffect, useRef } from 'react';
+import {
+    applyFotosMetadataPatchToRecord,
+    type FotosMetadataPatch,
+} from '@refinio/fotos.core';
 import type { PhotoEntry } from '@/types/fotos';
 import {
     buildFotosBinaryUrl,
@@ -44,6 +48,7 @@ export interface FolderAccess {
     rescan: () => Promise<void>;
     navigateToFolder: (path: string) => void;
     navigateUp: () => void;
+    updatePhotoMetadata: (hash: string, patch: FotosMetadataPatch) => Promise<PhotoEntry>;
     getFileUrl: (relativePath: string) => Promise<string>;
     getThumbUrl: (entry: PhotoEntry) => Promise<string | null>;
 }
@@ -57,6 +62,7 @@ function serverEntryToPhotoEntry(raw: FotosServiceEntry): PhotoEntry {
 
     const entry: PhotoEntry = {
         hash: raw.hash ?? '',
+        contentHash: raw.contentHash,
         name: raw.name ?? '',
         managed: normalizeFotosServiceManagedMode(raw.managed),
         sourcePath: raw.sourcePath,
@@ -64,6 +70,9 @@ function serverEntryToPhotoEntry(raw: FotosServiceEntry): PhotoEntry {
         mimeType: raw.mime,
         thumb: raw.thumb,
         tags: raw.tags ?? [],
+        favorite: raw.favorite,
+        capturedAt: raw.capturedAt,
+        updatedAt: raw.updatedAt,
         exif: raw.exif,
         addedAt: raw.addedAt ?? new Date().toISOString(),
         size: raw.size ?? 0,
@@ -200,6 +209,34 @@ export function useServerAccess(): FolderAccess {
         await startIngest();
     }, [startIngest]);
 
+    const entriesRef = useRef<PhotoEntry[]>(entries);
+    entriesRef.current = entries;
+
+    const updatePhotoMetadata = useCallback(async (hash: string, patch: FotosMetadataPatch): Promise<PhotoEntry> => {
+        const currentPhoto = entriesRef.current.find(
+            entry => entry.hash === hash || (entry.contentHash ?? entry.hash) === hash,
+        );
+        if (!currentPhoto) {
+            throw new Error('Photo not found.');
+        }
+
+        const result = await invokeFotosService(invoke, 'updateMetadata', {
+            hash: currentPhoto.hash,
+            sourcePath: currentPhoto.sourcePath,
+            folder: currentPhoto.folderPath ?? currentFolder,
+            patch,
+        });
+        if (!result.success) {
+            throw new Error(result.error || 'Failed to update photo metadata.');
+        }
+
+        const updatedPhoto = result.data?.entry
+            ? serverEntryToPhotoEntry(result.data.entry)
+            : applyFotosMetadataPatchToRecord(currentPhoto, patch);
+        setEntries(prev => prev.map(entry => (entry.hash === currentPhoto.hash ? updatedPhoto : entry)));
+        return updatedPhoto;
+    }, [currentFolder]);
+
     const rescan = useCallback(async () => {
         await checkStatus();
     }, [checkStatus]);
@@ -231,6 +268,7 @@ export function useServerAccess(): FolderAccess {
         rescan,
         navigateToFolder,
         navigateUp,
+        updatePhotoMetadata,
         getFileUrl,
         getThumbUrl,
     };
