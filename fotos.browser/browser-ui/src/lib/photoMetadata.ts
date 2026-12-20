@@ -13,260 +13,50 @@ import {exists} from '@refinio/one.core/lib/system/storage-base.js';
 import {getInstanceOwnerIdHash} from '@refinio/one.core/lib/instance.js';
 import {calculateIdHashOfObj} from '@refinio/one.core/lib/util/object.js';
 import {
-    MAX_FOTOS_ENTRY_TAGS,
-    MAX_FOTOS_TAG_LENGTH,
+    FOTOS_VARIANT_ROLE_ORDER,
+    FOTOS_VISUAL_VARIANT_ROLES,
+    applyFotosMetadataPatchToFotosEntry,
+    applyFotosMetadataPatchToRecord,
+    basenameFromPhotoPath,
+    buildFotosVersionSnapshotFromEntry,
+    describeFotosVersionChanges,
+    extractExifFromFotosEntry,
+    formatByteSize,
+    normalizePhotoTag,
+    normalizePhotoTags,
+    type FotosContentVersions,
     type FotosEntry,
+    type FotosEntryVersionSnapshot,
     type FotosMediaVariant,
-    type FotosMediaVariantRole,
+    type FotosMediaVariantInfo,
+    type FotosMetadataExifPatch,
+    type FotosMetadataPatch,
 } from '@refinio/fotos.core';
 import {getMediaMimeType} from '@refinio/media.core/media-types';
 import type {ExifData, PhotoEntry} from '@/types/fotos';
 import {addEntryToManifest} from './fotos-manifest.js';
 import {isMissingVersionedObject} from './one-storage-errors.js';
 
-export interface PhotoMetadataExifPatch {
-    date?: string | null;
-    camera?: string | null;
-    lens?: string | null;
-    focalLength?: string | null;
-    aperture?: string | null;
-    shutter?: string | null;
-    iso?: number | null;
-    gps?: {lat: number; lon: number} | null;
-}
+export type PhotoMetadataExifPatch = FotosMetadataExifPatch;
+export type PhotoMetadataPatch = FotosMetadataPatch;
+export type PhotoEntryVersionSnapshot = FotosEntryVersionSnapshot;
+export type PhotoMediaVariantInfo = FotosMediaVariantInfo;
+export type PhotoContentVersions = FotosContentVersions;
 
-export interface PhotoMetadataPatch {
-    name?: string;
-    favorite?: boolean;
-    tags?: string[];
-    capturedAt?: string | null;
-    exif?: PhotoMetadataExifPatch;
-}
-
-export interface PhotoEntryVersionSnapshot {
-    entryHash: string;
-    versionNodeHash: string | null;
-    createdAt: number | null;
-    isCurrent: boolean;
-    isLocalOnly?: boolean;
-    name: string;
-    favorite: boolean;
-    tags: string[];
-    capturedAt?: string;
-    updatedAt?: string;
-    exif?: ExifData;
-    faceCount?: number;
-    variantCount: number;
-    entry: FotosEntry | null;
-}
-
-export interface PhotoMediaVariantInfo {
-    variantHash: string;
-    contentHash: string;
-    role: FotosMediaVariantRole;
-    mime: string;
-    byteSize?: number;
-    width?: number;
-    height?: number;
-    label?: string;
-    createdAt?: string;
-    blobHash?: string;
-    hasLocalBlob: boolean;
-    isVisual: boolean;
-}
-
-export interface PhotoContentVersions {
-    entryIdHash: string | null;
-    entryVersions: PhotoEntryVersionSnapshot[];
-    variants: PhotoMediaVariantInfo[];
-    hasOneCoreEntry: boolean;
-}
-
-const VARIANT_ROLE_ORDER: Record<FotosMediaVariantRole, number> = {
-    edit: 0,
-    original: 1,
-    preview: 2,
-    transcode: 3,
-    thumbnail: 4,
-    'face-crop': 5,
-    'analysis-input': 6,
-    'analysis-output': 7,
+export {
+    formatByteSize,
+    normalizePhotoTag,
+    normalizePhotoTags,
+    extractExifFromFotosEntry,
+    describeFotosVersionChanges as describeVersionChanges,
 };
-
-const VISUAL_VARIANT_ROLES = new Set<FotosMediaVariantRole>([
-    'edit',
-    'original',
-    'preview',
-    'transcode',
-    'thumbnail',
-    'face-crop',
-]);
-
-export function formatByteSize(bytes: number | undefined): string {
-    if (bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return '';
-    if (bytes === 0) return '0 B';
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-    const value = bytes / Math.pow(1024, exponent);
-    return `${value < 10 && exponent > 0 ? value.toFixed(1) : Math.round(value)} ${units[exponent]}`;
-}
-
-export function normalizePhotoTag(value: string): string {
-    const normalized = value.normalize('NFC').trim().replace(/\s+/g, ' ');
-    if (!normalized) {
-        return '';
-    }
-    if (normalized.length > MAX_FOTOS_TAG_LENGTH) {
-        throw new Error(`Tags must be at most ${MAX_FOTOS_TAG_LENGTH} characters.`);
-    }
-    return normalized;
-}
-
-export function normalizePhotoTags(values: readonly string[]): string[] {
-    const seenLower = new Set<string>();
-    const result: string[] = [];
-    for (const raw of values) {
-        const tag = normalizePhotoTag(raw);
-        if (!tag) continue;
-        const key = tag.toLowerCase();
-        if (seenLower.has(key)) continue;
-        if (result.length >= MAX_FOTOS_ENTRY_TAGS) {
-            throw new Error(`A photo can have at most ${MAX_FOTOS_ENTRY_TAGS} tags.`);
-        }
-        seenLower.add(key);
-        result.push(tag);
-    }
-    return result;
-}
-
-function normalizeOptionalText(value: string | null | undefined): string | undefined {
-    if (value === null || value === undefined) return undefined;
-    const trimmed = value.trim();
-    return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function normalizeOptionalIso(value: number | null | undefined): number | undefined {
-    if (value === null || value === undefined) return undefined;
-    const rounded = Math.round(value);
-    if (!Number.isFinite(rounded) || rounded <= 0) {
-        throw new Error('ISO must be a positive integer.');
-    }
-    return rounded;
-}
-
-function normalizeOptionalGps(
-    value: {lat: number; lon: number} | null | undefined,
-): {lat: number; lon: number} | undefined {
-    if (value === null || value === undefined) return undefined;
-    const {lat, lon} = value;
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-        throw new Error('GPS coordinates must have latitude in [-90, 90] and longitude in [-180, 180].');
-    }
-    return {lat, lon};
-}
-
-function basenameFromPath(value: string | undefined): string | undefined {
-    if (!value) return undefined;
-    const segments = value.split('/').filter(Boolean);
-    return segments.length > 0 ? segments[segments.length - 1] : undefined;
-}
-
-export function extractExifFromFotosEntry(entry: FotosEntry): ExifData | undefined {
-    const gps = typeof entry.exifGpsLat === 'number' && typeof entry.exifGpsLon === 'number'
-        ? {lat: entry.exifGpsLat, lon: entry.exifGpsLon}
-        : undefined;
-    const exif: ExifData = {
-        ...(entry.exifDate ? {date: entry.exifDate} : {}),
-        ...(entry.exifCamera ? {camera: entry.exifCamera} : {}),
-        ...(entry.exifLens ? {lens: entry.exifLens} : {}),
-        ...(entry.exifFocalLength ? {focalLength: entry.exifFocalLength} : {}),
-        ...(entry.exifAperture ? {aperture: entry.exifAperture} : {}),
-        ...(entry.exifShutter ? {shutter: entry.exifShutter} : {}),
-        ...(entry.exifIso !== undefined ? {iso: entry.exifIso} : {}),
-        ...(gps ? {gps} : {}),
-        ...(entry.exifWidth !== undefined ? {width: entry.exifWidth} : {}),
-        ...(entry.exifHeight !== undefined ? {height: entry.exifHeight} : {}),
-    };
-    return Object.keys(exif).length > 0 ? exif : undefined;
-}
-
-function mergeExifData(
-    existing: ExifData | undefined,
-    patch: PhotoMetadataExifPatch | undefined,
-): ExifData | undefined {
-    if (!patch) return existing;
-    const next: ExifData = {...(existing ?? {})};
-
-    if ('date' in patch) {
-        const val = normalizeOptionalText(patch.date);
-        if (val) next.date = val;
-        else delete next.date;
-    }
-    if ('camera' in patch) {
-        const val = normalizeOptionalText(patch.camera);
-        if (val) next.camera = val;
-        else delete next.camera;
-    }
-    if ('lens' in patch) {
-        const val = normalizeOptionalText(patch.lens);
-        if (val) next.lens = val;
-        else delete next.lens;
-    }
-    if ('focalLength' in patch) {
-        const val = normalizeOptionalText(patch.focalLength);
-        if (val) next.focalLength = val;
-        else delete next.focalLength;
-    }
-    if ('aperture' in patch) {
-        const val = normalizeOptionalText(patch.aperture);
-        if (val) next.aperture = val;
-        else delete next.aperture;
-    }
-    if ('shutter' in patch) {
-        const val = normalizeOptionalText(patch.shutter);
-        if (val) next.shutter = val;
-        else delete next.shutter;
-    }
-    if ('iso' in patch) {
-        const val = normalizeOptionalIso(patch.iso);
-        if (val !== undefined) next.iso = val;
-        else delete next.iso;
-    }
-    if ('gps' in patch) {
-        const val = normalizeOptionalGps(patch.gps);
-        if (val) next.gps = val;
-        else delete next.gps;
-    }
-
-    return Object.keys(next).length > 0 ? next : undefined;
-}
 
 export function applyPhotoMetadataPatchToPhotoEntry(
     photo: PhotoEntry,
     patch: PhotoMetadataPatch,
     updatedAt = new Date().toISOString(),
 ): PhotoEntry {
-    const nextName = patch.name !== undefined ? normalizeOptionalText(patch.name) ?? photo.name : photo.name;
-    const nextTags = patch.tags !== undefined ? normalizePhotoTags(patch.tags) : photo.tags;
-    const nextFavorite = patch.favorite !== undefined ? patch.favorite : photo.favorite;
-    const nextExif = mergeExifData(photo.exif, patch.exif);
-
-    let nextCapturedAt = photo.capturedAt;
-    if ('capturedAt' in patch) {
-        nextCapturedAt = normalizeOptionalText(patch.capturedAt);
-    } else if (patch.exif && 'date' in patch.exif) {
-        nextCapturedAt = normalizeOptionalText(patch.exif.date) ?? photo.capturedAt;
-    }
-
-    return {
-        ...photo,
-        name: nextName,
-        tags: nextTags,
-        ...(nextFavorite !== undefined ? {favorite: nextFavorite} : {}),
-        ...(nextCapturedAt ? {capturedAt: nextCapturedAt} : {capturedAt: undefined}),
-        updatedAt,
-        exif: nextExif,
-    };
+    return applyFotosMetadataPatchToRecord(photo, patch, updatedAt);
 }
 
 function buildBaseFotosEntryFromPhoto(photo: PhotoEntry): FotosEntry {
@@ -312,96 +102,10 @@ export function applyPhotoMetadataPatchToFotosEntry(
     patch: PhotoMetadataPatch,
     updatedAt = new Date().toISOString(),
 ): FotosEntry {
-    const {
-        $versionHash$: _omittedVersionHash,
-        ...rest
-    } = base;
-    const next: FotosEntry = {
-        ...rest,
-        $type$: 'FotosEntry',
+    return applyFotosMetadataPatchToFotosEntry(base, patch, {
+        fallbackName: photo.name,
         updatedAt,
-    };
-
-    if (patch.name !== undefined) {
-        const name = normalizeOptionalText(patch.name);
-        if (name) next.originalFilename = name;
-        else delete next.originalFilename;
-    } else if (!next.originalFilename && photo.name) {
-        next.originalFilename = photo.name;
-    }
-
-    if (patch.favorite !== undefined) {
-        if (patch.favorite) next.favorite = true;
-        else delete next.favorite;
-    }
-
-    if (patch.tags !== undefined) {
-        const tags = normalizePhotoTags(patch.tags);
-        if (tags.length > 0) next.tags = new Set(tags);
-        else delete next.tags;
-    }
-
-    if ('capturedAt' in patch) {
-        const capturedAt = normalizeOptionalText(patch.capturedAt);
-        if (capturedAt) next.capturedAt = capturedAt;
-        else delete next.capturedAt;
-    }
-
-    if (patch.exif) {
-        if ('date' in patch.exif) {
-            const val = normalizeOptionalText(patch.exif.date);
-            if (val) {
-                next.exifDate = val;
-                if (!('capturedAt' in patch)) {
-                    next.capturedAt = val;
-                }
-            } else {
-                delete next.exifDate;
-            }
-        }
-        if ('camera' in patch.exif) {
-            const val = normalizeOptionalText(patch.exif.camera);
-            if (val) next.exifCamera = val;
-            else delete next.exifCamera;
-        }
-        if ('lens' in patch.exif) {
-            const val = normalizeOptionalText(patch.exif.lens);
-            if (val) next.exifLens = val;
-            else delete next.exifLens;
-        }
-        if ('focalLength' in patch.exif) {
-            const val = normalizeOptionalText(patch.exif.focalLength);
-            if (val) next.exifFocalLength = val;
-            else delete next.exifFocalLength;
-        }
-        if ('aperture' in patch.exif) {
-            const val = normalizeOptionalText(patch.exif.aperture);
-            if (val) next.exifAperture = val;
-            else delete next.exifAperture;
-        }
-        if ('shutter' in patch.exif) {
-            const val = normalizeOptionalText(patch.exif.shutter);
-            if (val) next.exifShutter = val;
-            else delete next.exifShutter;
-        }
-        if ('iso' in patch.exif) {
-            const val = normalizeOptionalIso(patch.exif.iso);
-            if (val !== undefined) next.exifIso = val;
-            else delete next.exifIso;
-        }
-        if ('gps' in patch.exif) {
-            const val = normalizeOptionalGps(patch.exif.gps);
-            if (val) {
-                next.exifGpsLat = val.lat;
-                next.exifGpsLon = val.lon;
-            } else {
-                delete next.exifGpsLat;
-                delete next.exifGpsLon;
-            }
-        }
-    }
-
-    return next;
+    });
 }
 
 export function buildPhotoEntryFromFotosEntry(photo: PhotoEntry, entry: FotosEntry): PhotoEntry {
@@ -413,7 +117,7 @@ export function buildPhotoEntryFromFotosEntry(photo: PhotoEntry, entry: FotosEnt
             ...(exif ?? {}),
         }
         : undefined;
-    const name = entry.originalFilename ?? basenameFromPath(entry.sourcePath) ?? photo.name;
+    const name = entry.originalFilename ?? basenameFromPhotoPath(entry.sourcePath) ?? photo.name;
     const tags = entry.tags ? [...entry.tags].sort((a, b) => a.localeCompare(b)) : [];
 
     return {
@@ -425,36 +129,6 @@ export function buildPhotoEntryFromFotosEntry(photo: PhotoEntry, entry: FotosEnt
         updatedAt: entry.updatedAt ?? photo.updatedAt,
         exif: mergedExif && Object.keys(mergedExif).length > 0 ? mergedExif : undefined,
     };
-}
-
-export function describeVersionChanges(
-    current: PhotoEntryVersionSnapshot,
-    previous: PhotoEntryVersionSnapshot | undefined,
-): string[] {
-    if (!previous) {
-        return ['Initial version'];
-    }
-    const changes: string[] = [];
-    if (current.name !== previous.name) changes.push('Name');
-    if (current.favorite !== previous.favorite) changes.push(current.favorite ? 'Favorited' : 'Unfavorited');
-    const curTags = [...current.tags].sort().join('\u0000');
-    const prevTags = [...previous.tags].sort().join('\u0000');
-    if (curTags !== prevTags) changes.push('Tags');
-    if ((current.capturedAt ?? '') !== (previous.capturedAt ?? '') || (current.exif?.date ?? '') !== (previous.exif?.date ?? '')) {
-        changes.push('Date');
-    }
-    if ((current.exif?.camera ?? '') !== (previous.exif?.camera ?? '')) changes.push('Camera');
-    if ((current.exif?.lens ?? '') !== (previous.exif?.lens ?? '')) changes.push('Lens');
-    if ((current.exif?.focalLength ?? '') !== (previous.exif?.focalLength ?? '')) changes.push('Focal length');
-    if ((current.exif?.aperture ?? '') !== (previous.exif?.aperture ?? '')) changes.push('Aperture');
-    if ((current.exif?.shutter ?? '') !== (previous.exif?.shutter ?? '')) changes.push('Shutter');
-    if (current.exif?.iso !== previous.exif?.iso) changes.push('ISO');
-    const curGps = current.exif?.gps ? `${current.exif.gps.lat},${current.exif.gps.lon}` : '';
-    const prevGps = previous.exif?.gps ? `${previous.exif.gps.lat},${previous.exif.gps.lon}` : '';
-    if (curGps !== prevGps) changes.push('GPS');
-    if (current.faceCount !== previous.faceCount) changes.push('Faces');
-    if (current.variantCount !== previous.variantCount) changes.push('Variants');
-    return changes.length > 0 ? changes : ['Metadata updated'];
 }
 
 function buildLocalFallbackVersions(photo: PhotoEntry): PhotoContentVersions {
@@ -525,7 +199,7 @@ async function resolveVariantsFromEntry(entry: FotosEntry): Promise<PhotoMediaVa
                 createdAt: variant.createdAt,
                 blobHash,
                 hasLocalBlob,
-                isVisual: VISUAL_VARIANT_ROLES.has(variant.role),
+                isVisual: FOTOS_VISUAL_VARIANT_ROLES.has(variant.role),
             };
         } catch {
             return null;
@@ -535,35 +209,10 @@ async function resolveVariantsFromEntry(entry: FotosEntry): Promise<PhotoMediaVa
     return resolved
         .filter((item): item is PhotoMediaVariantInfo => item !== null)
         .sort((left, right) =>
-            (VARIANT_ROLE_ORDER[left.role] ?? 99) - (VARIANT_ROLE_ORDER[right.role] ?? 99)
+            (FOTOS_VARIANT_ROLE_ORDER[left.role] ?? 99) - (FOTOS_VARIANT_ROLE_ORDER[right.role] ?? 99)
             || (left.label ?? '').localeCompare(right.label ?? '')
             || left.variantHash.localeCompare(right.variantHash),
         );
-}
-
-function buildVersionSnapshotFromEntry(
-    entry: FotosEntry,
-    entryHash: string,
-    versionNodeHash: string | null,
-    createdAt: number | null,
-    isCurrent: boolean,
-    fallbackName: string,
-): PhotoEntryVersionSnapshot {
-    return {
-        entryHash,
-        versionNodeHash,
-        createdAt,
-        isCurrent,
-        name: entry.originalFilename ?? basenameFromPath(entry.sourcePath) ?? fallbackName,
-        favorite: entry.favorite === true,
-        tags: entry.tags ? [...entry.tags].sort((a, b) => a.localeCompare(b)) : [],
-        capturedAt: entry.capturedAt,
-        updatedAt: entry.updatedAt,
-        exif: extractExifFromFotosEntry(entry),
-        faceCount: entry.faceCount,
-        variantCount: entry.variants?.size ?? 0,
-        entry,
-    };
 }
 
 function isMissingVersionHistoryError(error: unknown): boolean {
@@ -601,7 +250,6 @@ export async function loadPhotoContentVersions(photo: PhotoEntry): Promise<Photo
         return buildLocalFallbackVersions(photo);
     }
 
-    // getVersionsNodes returns oldest -> newest; present newest (current) first.
     const orderedIndexes = nodes.map((_, idx) => idx).reverse();
     const snapshots: PhotoEntryVersionSnapshot[] = [];
     const seenDataHashes = new Set<string>();
@@ -620,7 +268,7 @@ export async function loadPhotoContentVersions(photo: PhotoEntry): Promise<Photo
             if (isCurrent) {
                 currentEntry = entry;
             }
-            snapshots.push(buildVersionSnapshotFromEntry(
+            snapshots.push(buildFotosVersionSnapshotFromEntry(
                 entry,
                 entryHash,
                 versionNodeHash,
@@ -629,7 +277,6 @@ export async function loadPhotoContentVersions(photo: PhotoEntry): Promise<Photo
                 photo.name,
             ));
         } catch {
-            // Historical version payload may not be present locally; still show node metadata.
             snapshots.push({
                 entryHash,
                 versionNodeHash,

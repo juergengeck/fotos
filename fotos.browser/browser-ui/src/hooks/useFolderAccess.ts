@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { fromByteArray as toBase64, toByteArray as fromBase64 } from 'base64-js';
 import type { PhotoEntry, ExifData, FaceInfo, SemanticInfo } from '@/types/fotos';
 import {
+    buildIndexHtmlMetadataAttrs,
     dataAttrsToFaces,
     facesToDataAttrs,
     EMBEDDING_DIM,
@@ -276,20 +277,10 @@ async function updateIndexHtmlPhotoMetadata(
             }
         };
 
-        setOrRemove('data-display-name', updatedPhoto.name !== photoName ? updatedPhoto.name : undefined);
-        setOrRemove('data-favorite', updatedPhoto.favorite ? 'true' : undefined);
-        setOrRemove('data-tags', updatedPhoto.tags.length > 0 ? updatedPhoto.tags.join(',') : undefined);
-        setOrRemove('data-captured-at', updatedPhoto.capturedAt);
-
-        const exif = updatedPhoto.exif;
-        setOrRemove('data-exif-date', exif?.date);
-        setOrRemove('data-exif-camera', exif?.camera);
-        setOrRemove('data-exif-lens', exif?.lens);
-        setOrRemove('data-exif-focal', exif?.focalLength);
-        setOrRemove('data-exif-aperture', exif?.aperture);
-        setOrRemove('data-exif-shutter', exif?.shutter);
-        setOrRemove('data-exif-iso', exif?.iso !== undefined ? String(exif.iso) : undefined);
-        setOrRemove('data-exif-gps', exif?.gps ? `${exif.gps.lat},${exif.gps.lon}` : undefined);
+        const attrs = buildIndexHtmlMetadataAttrs(updatedPhoto, photoName);
+        for (const [attr, value] of Object.entries(attrs)) {
+            setOrRemove(attr, value);
+        }
 
         const nextHtml = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
         const writable = await indexHandle.createWritable();

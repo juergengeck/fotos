@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCw, RotateCcw, FlipHo
 import type { PhotoEntry } from '@/types/fotos';
 import type { FaceClusterSummary } from '@/lib/cluster-gallery';
 import { EMBEDDING_DIM } from '@refinio/fotos.core';
+import { CollapsibleSection } from '@refinio/fotos.ui';
 import {getMediaPlaybackKind} from '@refinio/media.core/media-types';
 import {
     loadPhotoContentVersions,
@@ -101,6 +102,7 @@ export function Lightbox({
     const chevronTimer = useRef<ReturnType<typeof setTimeout>>(null);
 
     const [sidebarOpen, setSidebarOpen] = useState(!mobile);
+    const [sectionsOpen, setSectionsOpen] = useState({ faces: true, view: true, actions: true });
     const [editingMetadata, setEditingMetadata] = useState(false);
     const [versions, setVersions] = useState<PhotoContentVersions | null>(null);
     const [versionsLoading, setVersionsLoading] = useState(false);
@@ -851,9 +853,12 @@ export function Lightbox({
             aria-label={`Photo viewer: ${photo.name}`}
             tabIndex={-1}
             onKeyDown={handleDialogKeyDown}
-            className="fixed inset-0 z-[60] flex bg-media-stage animate-[fadeIn_200ms_ease]"
+            className={`fixed inset-0 z-[60] flex bg-media-stage animate-[fadeIn_200ms_ease] ${mobile ? 'flex-col' : 'flex-row'}`}
         >
-            <div className="flex-1 min-w-0 relative">
+            <div className={mobile
+                ? (sidebarOpen ? 'h-[42dvh] min-h-[180px] w-full shrink-0 relative' : 'flex-1 min-h-0 w-full relative')
+                : 'flex-1 min-w-0 relative'
+            }>
                 {viewport}
                 <button
                     onClick={(event) => {
@@ -886,23 +891,15 @@ export function Lightbox({
             {sidebarOpen && (
                 <aside
                     ref={sidebarRef}
-                    className={mobile 
-                        ? "absolute inset-y-0 right-0 z-40 w-full h-full flex flex-col bg-panel text-ink"
-                        : "w-80 h-full min-h-0 overflow-hidden flex flex-col bg-panel text-ink border-l border-line-subtle shrink-0 max-md:w-72"
+                    data-details-placement={mobile ? 'below' : 'side'}
+                    className={mobile
+                        ? 'flex-1 min-h-0 w-full overflow-hidden flex flex-col bg-panel text-ink border-t border-line-subtle'
+                        : 'w-80 h-full min-h-0 overflow-hidden flex flex-col bg-panel text-ink border-l border-line-subtle shrink-0 max-md:w-72'
                     }
                     style={!mobile && frozenSidebarWidth !== null ? { width: `${frozenSidebarWidth}px` } : undefined}
                 >
                     {/* Header — matches gallery sidebar tab bar shape */}
                     <div className="flex items-center border-b border-line-subtle">
-                        {mobile && (
-                            <button
-                                onClick={() => setSidebarOpen(false)}
-                                className="p-3 text-ink-muted hover:text-ink shrink-0"
-                                aria-label="Back to image"
-                            >
-                                <ChevronLeft className="w-5 h-5" />
-                            </button>
-                        )}
                         <div className="flex-1 px-3 py-2 min-w-0">
                             <div className="text-xs font-medium tracking-wide uppercase text-ink truncate" title={photo.name}>{photo.name}</div>
                             <div className="text-xs text-ink-muted tabular-nums mt-0.5">{index + 1} of {photos.length}</div>
@@ -917,6 +914,17 @@ export function Lightbox({
                                 className="p-2.5 mr-1 text-ink-muted hover:text-ink transition-colors disabled:opacity-40 shrink-0"
                             >
                                 <Star className={`w-4 h-4 ${photo.favorite ? 'fill-amber-400 text-amber-400' : ''}`} />
+                            </button>
+                        )}
+                        {mobile && (
+                            <button
+                                type="button"
+                                onClick={() => setSidebarOpen(false)}
+                                className="p-2.5 mr-1 text-ink-muted hover:text-ink shrink-0"
+                                aria-label="Hide details"
+                                title="Hide details"
+                            >
+                                <X className="w-4 h-4" />
                             </button>
                         )}
                     </div>
@@ -943,13 +951,22 @@ export function Lightbox({
 
                     {/* Faces */}
                     {photo.faces && photo.faces.count > 0 && (
-                        <Section label="Faces">
+                        <CollapsibleSection
+                            label="Faces"
+                            open={sectionsOpen.faces}
+                            onOpenChange={open => setSectionsOpen(prev => ({ ...prev, faces: open }))}
+                            actions={<span className="text-[11px] text-ink-muted tabular-nums">{photo.faces.count}</span>}
+                        >
                             <FaceCrops photo={photo} getFileUrl={getFileUrl} onFaceSearch={onFaceSearch} onRenameFace={onRenameFace} onDeleteFace={onDeleteFace} people={people} onAssociateFace={onAssociateFace} />
-                        </Section>
+                        </CollapsibleSection>
                     )}
 
                     {/* View controls */}
-                    <Section label="View">
+                    <CollapsibleSection
+                        label="View"
+                        open={sectionsOpen.view}
+                        onOpenChange={open => setSectionsOpen(prev => ({ ...prev, view: open }))}
+                    >
                         <div className="grid grid-cols-4 gap-1">
                             <CtrlBtn onClick={zoomFit} active={isFit} title="Fit (F)"><Maximize className="w-3.5 h-3.5" /></CtrlBtn>
                             <CtrlBtn onClick={zoom1to1} active={scale === 1} title="1:1"><span className="text-xs font-mono">1:1</span></CtrlBtn>
@@ -963,11 +980,15 @@ export function Lightbox({
                             <CtrlBtn onClick={() => setFlipH(p => !p)} active={flipH} title="Flip H"><FlipHorizontal className="w-3.5 h-3.5" /></CtrlBtn>
                             <CtrlBtn onClick={() => setFlipV(p => !p)} active={flipV} title="Flip V"><FlipVertical className="w-3.5 h-3.5" /></CtrlBtn>
                         </div>
-                    </Section>
+                    </CollapsibleSection>
 
                     {/* Delete */}
                     {(onExport || onDelete) && (
-                        <Section label="Actions">
+                        <CollapsibleSection
+                            label="Actions"
+                            open={sectionsOpen.actions}
+                            onOpenChange={open => setSectionsOpen(prev => ({ ...prev, actions: open }))}
+                        >
                             <div className="space-y-2">
                                 {onExport && (
                                     <button
@@ -988,31 +1009,24 @@ export function Lightbox({
                                     </button>
                                 )}
                             </div>
-                        </Section>
+                        </CollapsibleSection>
                     )}
                 </div>
 
             </aside>
             )}
 
-            {/* Fullscreen — fixed circle, bottom-right */}
-            <button
-                onClick={() => setFullscreen(true)}
-                className="fixed bottom-6 right-4 z-[70] flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/70 text-white/55 backdrop-blur-sm transition-colors hover:text-white/70"
-                aria-label="Fullscreen"
-                title="Fullscreen"
-            >
-                <ChevronRight className="w-5 h-5" />
-            </button>
-        </div>
-    );
-}
-
-function Section({ label, children }: { label: string; children: React.ReactNode }) {
-    return (
-        <div>
-            <div className="text-xs text-ink-muted uppercase tracking-wider font-medium mb-1.5">{label}</div>
-            {children}
+            {/* Fullscreen — fixed circle, bottom-right (hidden while mobile details sit below image) */}
+            {(!mobile || !sidebarOpen) && (
+                <button
+                    onClick={() => setFullscreen(true)}
+                    className="fixed bottom-6 right-4 z-[70] flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/70 text-white/55 backdrop-blur-sm transition-colors hover:text-white/70"
+                    aria-label="Fullscreen"
+                    title="Fullscreen"
+                >
+                    <ChevronRight className="w-5 h-5" />
+                </button>
+            )}
         </div>
     );
 }

@@ -1,6 +1,11 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { getGallerySurfaceProfile, planGalleryIntake } from '@refinio/fotos.core';
-import type { GallerySurface } from '@refinio/fotos.core';
+import {
+    applyFotosMetadataPatchToRecord,
+    getGallerySurfaceProfile,
+    planGalleryIntake,
+    type FotosMetadataPatch,
+    type GallerySurface,
+} from '@refinio/fotos.core';
 import {
     buildFotosBinaryUrl,
     decodeFotosServiceFaceData,
@@ -36,6 +41,7 @@ function serviceEntryToPhotoEntry(raw: FotosServiceEntry): PhotoEntry {
 
     return {
         hash: raw.hash ?? raw.streamId ?? raw.contentHash ?? '',
+        contentHash: raw.contentHash,
         name: raw.name ?? '',
         managed: normalizeFotosServiceManagedMode(raw.managed),
         sourcePath: raw.sourcePath,
@@ -43,6 +49,9 @@ function serviceEntryToPhotoEntry(raw: FotosServiceEntry): PhotoEntry {
         mimeType: raw.mime,
         thumb: raw.thumb,
         tags: raw.tags ?? [],
+        favorite: raw.favorite,
+        capturedAt: raw.capturedAt,
+        updatedAt: raw.updatedAt,
         exif: raw.exif,
         addedAt: raw.addedAt ?? new Date().toISOString(),
         size: raw.size ?? 0,
@@ -177,8 +186,45 @@ export function useHeadlessSource(headlessUrl: string | null): FolderAccess {
         }
     }, []);
 
+    const entriesRef = useRef(entries);
+    entriesRef.current = entries;
+
     const deletePhoto = useCallback(async (hash: string) => {
         setEntries(prev => prev.filter(photo => photo.hash !== hash));
+    }, []);
+
+    const updatePhotoMetadata = useCallback(async (hash: string, patch: FotosMetadataPatch): Promise<PhotoEntry> => {
+        const currentPhoto = entriesRef.current.find(
+            entry => entry.hash === hash || (entry.contentHash ?? entry.hash) === hash,
+        );
+        if (!currentPhoto) {
+            throw new Error('Photo not found.');
+        }
+
+        const url = headlessUrlRef.current;
+        if (!url) {
+            throw new Error('Not connected to headless server');
+        }
+
+        const result = await invokeFotosService(
+            (channel, params) => invoke(url, channel, params),
+            'updateMetadata',
+            {
+                hash: currentPhoto.hash,
+                sourcePath: currentPhoto.sourcePath,
+                folder: currentPhoto.folderPath,
+                patch,
+            },
+        );
+        if (!result.success) {
+            throw new Error(result.error || 'Failed to update photo metadata.');
+        }
+
+        const updatedPhoto = result.data?.entry
+            ? serviceEntryToPhotoEntry(result.data.entry)
+            : applyFotosMetadataPatchToRecord(currentPhoto, patch);
+        setEntries(prev => prev.map(entry => (entry.hash === currentPhoto.hash ? updatedPhoto : entry)));
+        return updatedPhoto;
     }, []);
 
     const getCachedThumbUrl = useCallback((entry: PhotoEntry): string | null => {
@@ -341,6 +387,7 @@ export function useHeadlessSource(headlessUrl: string | null): FolderAccess {
         importLocalFiles,
         rescan,
         deletePhoto,
+        updatePhotoMetadata,
         reanalyzeFaces,
         ensureSemanticEmbeddings,
         ensureSyncedToOneCore,

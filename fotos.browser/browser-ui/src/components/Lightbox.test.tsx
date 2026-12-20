@@ -282,4 +282,155 @@ describe('Lightbox metadata display, editing, and content versions', () => {
         });
         expect(onCompactVersions).toHaveBeenCalledWith(photo.hash);
     });
+
+    it('renders mobile details as a non-overlay scrollable section underneath the image', async () => {
+        const photo = makePhoto();
+        const versions = makeVersions();
+
+        await act(async () => {
+            root.render(
+                <Lightbox
+                    photos={[photo]}
+                    index={0}
+                    mobile
+                    onIndexChange={vi.fn()}
+                    onClose={vi.fn()}
+                    onUpdateMetadata={vi.fn()}
+                    loadContentVersions={async () => versions}
+                    getFileUrl={async path => `blob:${path}`}
+                />,
+            );
+            await Promise.resolve();
+        });
+
+        const toggleBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Toggle details sidebar"]');
+        expect(toggleBtn).not.toBeNull();
+        await act(async () => {
+            toggleBtn?.click();
+            await Promise.resolve();
+        });
+
+        const dialog = container.querySelector('[role="dialog"]');
+        const aside = container.querySelector('aside');
+        expect(dialog?.className).toContain('flex-col');
+        expect(aside?.getAttribute('data-details-placement')).toBe('below');
+        expect(aside?.className).not.toContain('absolute');
+        expect(container.textContent).toContain('Mac Screenshot');
+    });
+
+    it('collapses and expands sidebar sections including Metadata, Tags, Content Versions, Faces, View, and Actions', async () => {
+        const photoWithFaces = makePhoto({
+            faces: {
+                count: 2,
+                bboxes: [[0.1, 0.1, 0.2, 0.2], [0.5, 0.1, 0.2, 0.2]],
+                scores: [0.91, 0.84],
+                embeddings: null,
+                crops: ['crops/face-1.jpg', 'crops/face-2.jpg'],
+                names: ['Alice', 'Bob'],
+                clusterIds: ['cluster-1', 'cluster-2'],
+            },
+        });
+        const photoWithoutFaces = makePhoto({
+            hash: 'aaaa1111bbbb2222cccc3333dddd4444eeee5555ffff66667777888899990000',
+            contentHash: 'aaaa1111bbbb2222cccc3333dddd4444eeee5555ffff66667777888899990000',
+            name: 'NoFaces.png',
+            faces: undefined,
+        });
+        const versions = makeVersions();
+
+        const findSectionButton = (label: string) =>
+            Array.from(container.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')).find(
+                button => button.textContent?.trim() === label,
+            );
+
+        const renderAt = async (index: number) => {
+            await act(async () => {
+                root.render(
+                    <Lightbox
+                        photos={[photoWithFaces, photoWithoutFaces]}
+                        index={index}
+                        onIndexChange={vi.fn()}
+                        onClose={vi.fn()}
+                        onDelete={vi.fn()}
+                        onUpdateMetadata={vi.fn()}
+                        onRestoreVersion={vi.fn()}
+                        onCompactVersions={vi.fn()}
+                        keepVersionHistory={false}
+                        onKeepVersionHistoryChange={vi.fn()}
+                        loadContentVersions={async () => versions}
+                        getFileUrl={async path => `blob:${path}`}
+                    />,
+                );
+                await Promise.resolve();
+                await Promise.resolve();
+            });
+        };
+
+        await renderAt(0);
+
+        // Verify all sections start expanded
+        for (const label of ['Metadata', 'Tags', 'Content Versions', 'Faces', 'View', 'Actions']) {
+            const btn = findSectionButton(label);
+            expect(btn, `Expected section toggle for ${label}`).toBeDefined();
+            expect(btn?.getAttribute('aria-expanded')).toBe('true');
+        }
+
+        // Collapse Faces, View, Actions, Tags, Content Versions, Metadata
+        await act(async () => {
+            findSectionButton('Faces')?.click();
+        });
+        expect(findSectionButton('Faces')?.getAttribute('aria-expanded')).toBe('false');
+        expect(container.textContent).not.toContain('91% confidence');
+
+        await act(async () => {
+            findSectionButton('View')?.click();
+        });
+        expect(findSectionButton('View')?.getAttribute('aria-expanded')).toBe('false');
+        expect(container.querySelector('button[title="Fit (F)"]')).toBeNull();
+
+        await act(async () => {
+            findSectionButton('Actions')?.click();
+        });
+        expect(findSectionButton('Actions')?.getAttribute('aria-expanded')).toBe('false');
+        expect(container.textContent).not.toContain('Delete photo');
+
+        await act(async () => {
+            findSectionButton('Tags')?.click();
+            findSectionButton('Content Versions')?.click();
+            findSectionButton('Metadata')?.click();
+        });
+        expect(findSectionButton('Tags')?.getAttribute('aria-expanded')).toBe('false');
+        expect(container.querySelector('input[aria-label="Add tag"]')).toBeNull();
+        expect(findSectionButton('Content Versions')?.getAttribute('aria-expanded')).toBe('false');
+        expect(container.textContent).not.toContain('Media variants (2)');
+        expect(findSectionButton('Metadata')?.getAttribute('aria-expanded')).toBe('false');
+        expect(container.textContent).not.toContain('Mac Screenshot');
+
+        // Clicking Edit metadata automatically re-expands Metadata
+        await act(async () => {
+            container.querySelector<HTMLButtonElement>('button[aria-label="Edit metadata"]')?.click();
+        });
+        expect(findSectionButton('Metadata')?.getAttribute('aria-expanded')).toBe('true');
+        expect(container.querySelector('#meta-camera')).not.toBeNull();
+
+        // Collapsed Faces state persists across navigating to a photo without faces and back
+        await renderAt(1);
+        expect(findSectionButton('Faces')).toBeUndefined();
+        await renderAt(0);
+        expect(findSectionButton('Faces')?.getAttribute('aria-expanded')).toBe('false');
+        expect(container.textContent).not.toContain('91% confidence');
+
+        // Re-expand Faces, View, and Actions
+        await act(async () => {
+            findSectionButton('Faces')?.click();
+            findSectionButton('View')?.click();
+            findSectionButton('Actions')?.click();
+        });
+        expect(findSectionButton('Faces')?.getAttribute('aria-expanded')).toBe('true');
+        expect(container.textContent).toContain('91% confidence');
+        expect(findSectionButton('View')?.getAttribute('aria-expanded')).toBe('true');
+        expect(container.querySelector('button[title="Fit (F)"]')).not.toBeNull();
+        expect(findSectionButton('Actions')?.getAttribute('aria-expanded')).toBe('true');
+        expect(container.textContent).toContain('Delete photo');
+    });
 });
