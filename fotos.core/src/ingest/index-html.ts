@@ -239,6 +239,9 @@ export interface ParsedPhotoEntry {
     mime: string;
     size: number;
     tags: string[];
+    favorite?: boolean;
+    capturedAt?: string;
+    updatedAt?: string;
     addedAt: string;
     exif?: {
         date?: string; camera?: string; lens?: string; focalLength?: string;
@@ -429,21 +432,33 @@ export function parseIndexHtml(html: string, relPath: string): ParsedPhotoEntry[
         const rowEnd = html.indexOf('</tr>', rowStart);
         const rowHtml = html.slice(rowStart, rowEnd);
 
-        const name = extractTextContent(rowHtml, 'fs-name');
+        const fileName = extractTextContent(rowHtml, 'fs-name');
+        const displayName = getAttr(attrs, 'data-display-name');
+        const name = displayName || fileName;
         const streamId = getAttr(attrs, 'data-stream-id') ?? '';
         const contentHash = getAttr(attrs, 'data-content-hash') ?? getAttr(attrs, 'data-hash') ?? '';
         const thumb = getAttr(attrs, 'data-thumb');
+        const rawTags = getAttr(attrs, 'data-tags');
+        const parsedTags = rawTags !== undefined
+            ? rawTags.split(',').map(tag => tag.trim()).filter(Boolean)
+            : (relPath ? [relPath.split('/')[0]] : []);
+        const favoriteAttr = getAttr(attrs, 'data-favorite');
+        const capturedAt = getAttr(attrs, 'data-captured-at');
+        const updatedAt = getAttr(attrs, 'data-updated-at');
         const entry: ParsedPhotoEntry = {
             hash: streamId || contentHash,
             name,
             contentHash,
             streamId,
-            sourcePath: relPath ? `${relPath}/${name}` : name,
+            sourcePath: relPath ? `${relPath}/${fileName}` : fileName,
             thumb: thumb ? (relPath ? `${relPath}/one/${thumb}` : `one/${thumb}`) : undefined,
             mime,
             size: parseFotosEntryByteSize(getAttr(attrs, 'data-size-bytes')),
-            tags: relPath ? [relPath.split('/')[0]] : [],
-            addedAt: getAttr(attrs, 'data-exif-date') ?? new Date().toISOString(),
+            tags: parsedTags,
+            ...(favoriteAttr === 'true' ? { favorite: true } : {}),
+            ...(capturedAt ? { capturedAt } : {}),
+            ...(updatedAt ? { updatedAt } : {}),
+            addedAt: capturedAt ?? getAttr(attrs, 'data-exif-date') ?? new Date().toISOString(),
         };
 
         // EXIF

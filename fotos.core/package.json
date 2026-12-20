@@ -35,6 +35,10 @@
       "import": "./dist/service-contract.js",
       "types": "./dist/service-contract.d.ts"
     },
+    "./photo-metadata": {
+      "import": "./dist/photo-metadata.js",
+      "types": "./dist/photo-metadata.d.ts"
+    },
     "./filesystem": {
       "import": "./dist/fotos-file-system.js",
       "types": "./dist/fotos-file-system.d.ts"

@@ -1,5 +1,6 @@
 import { dataAttrsToFaces, EMBEDDING_DIM } from './faces.js';
 import type { FotosCatalogExif } from './fotos-catalog.js';
+import type { FotosMetadataPatch } from './photo-metadata.js';
 
 export const FOTOS_SERVICE_METHODS = [
     'status',
@@ -8,6 +9,7 @@ export const FOTOS_SERVICE_METHODS = [
     'resume',
     'browse',
     'folders',
+    'updateMetadata',
 ] as const;
 
 export type FotosServiceMethod = typeof FOTOS_SERVICE_METHODS[number];
@@ -46,6 +48,9 @@ export interface FotosServiceEntry {
     mime?: string;
     size: number;
     tags: string[];
+    favorite?: boolean;
+    capturedAt?: string;
+    updatedAt?: string;
     addedAt: string;
     exif?: FotosCatalogExif;
     faceData?: FotosServiceFaceData;
@@ -104,6 +109,17 @@ export interface FotosServiceFoldersData {
     folders: FotosFolderMetadata[];
 }
 
+export interface FotosServiceUpdateMetadataParams {
+    hash: string;
+    sourcePath?: string;
+    folder?: string;
+    patch: FotosMetadataPatch;
+}
+
+export interface FotosServiceUpdateMetadataData {
+    entry: FotosServiceEntry;
+}
+
 export interface FotosServiceSuccess<T> {
     success: true;
     data: T;
@@ -123,6 +139,7 @@ export interface FotosServiceParamsByMethod {
     resume: Record<string, never>;
     browse: FotosServiceBrowseParams;
     folders: FotosServiceFoldersParams;
+    updateMetadata: FotosServiceUpdateMetadataParams;
 }
 
 export interface FotosServiceDataByMethod {
@@ -132,6 +149,7 @@ export interface FotosServiceDataByMethod {
     resume: FotosIngestStatus;
     browse: FotosServiceBrowseData;
     folders: FotosServiceFoldersData;
+    updateMetadata: FotosServiceUpdateMetadataData;
 }
 
 export type FotosServiceResultByMethod = {
