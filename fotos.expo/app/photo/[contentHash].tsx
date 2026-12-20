@@ -2,14 +2,13 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
     FlatList,
     Image,
-    Modal,
+    KeyboardAvoidingView,
     Platform,
     Pressable,
     ScrollView,
     Share,
     StyleSheet,
     Text,
-    TextInput,
     View,
     useColorScheme,
     useWindowDimensions,
@@ -19,13 +18,23 @@ import {
 import {useLocalSearchParams, useRouter} from 'expo-router';
 import {File, Paths} from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
-import {ArrowLeft, Download, Info, Share2} from 'lucide-react-native';
-import {MAX_FOTOS_TAG_LENGTH, traceFotosAcquisitions, type FotosEntry, type FotosFaceDetections} from '@refinio/fotos.core';
+import {ArrowLeft, ChevronDown, ChevronUp, Info, Share2, Star} from 'lucide-react-native';
+import {
+    traceFotosAcquisitions,
+    type FotosContentVersions,
+    type FotosEntry,
+    type FotosFaceDetections,
+    type FotosMetadataPatch,
+} from '@refinio/fotos.core';
 import {readFotosOriginal} from '@refinio/fotos.core/filesystem';
 import {useModel} from '../../ios-ui';
 import {FotosGalleryImage} from '../../ios-ui/components/FotosGalleryImage';
-import {FotosCollectionShare} from '../../ios-ui/components/FotosCollectionShare';
 import {FotosLightboxShareMenu} from '../../ios-ui/components/FotosLightboxShareMenu';
+import {FotosMetadataSection} from '../../ios-ui/components/FotosMetadataSection';
+import {
+    FOTOS_SETTINGS_MODULE_ID,
+    normalizeFotosSettingsSection,
+} from '../../ios-ui/fotos-settings';
 import {useFotosGalleryEntries} from '../../ios-ui/hooks/useFotosMobileGallery';
 import {getFotosPhotoKit, type FotosPhotoKitOriginal} from '../../ios-ui/services/FotosPhotoKit';
 import {getFotosFaceNames, readFotosMobileFaceDetections} from '../../ios-ui/services/FotosMobileFaces';
@@ -37,7 +46,7 @@ import {
     type FotosLightboxItem,
 } from '../../ios-ui/services/FotosLightboxQueue';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {mutedTextColor, palette, screenBackground, textColor} from '../../src/theme';
+import {borderColor, palette, screenBackground, textColor} from '../../src/theme';
 
 const extensions: Record<string, string> = {
     'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heif',
@@ -51,7 +60,7 @@ export default function PhotoLightbox() {
     const model = useModel();
     const dark = useColorScheme() === 'dark';
     const insets = useSafeAreaInsets();
-    const {width: windowWidth} = useWindowDimensions();
+    const {width: windowWidth, height: windowHeight} = useWindowDimensions();
     const pageWidth = Math.max(1, windowWidth);
     const {library, loading, error: libraryError, refresh} = useFotosGalleryEntries(model);
 
@@ -92,11 +101,12 @@ export default function PhotoLightbox() {
     const [networkAccess, setNetworkAccess] = useState(false);
     const [original, setOriginal] = useState<{entry: FotosEntry; uri: string}>();
     const [traces, setTraces] = useState<Awaited<ReturnType<typeof traceFotosAcquisitions>>>();
+    const [versions, setVersions] = useState<FotosContentVersions | null>(null);
+    const [versionsLoading, setVersionsLoading] = useState(false);
+    const [versionsRevision, setVersionsRevision] = useState(0);
+    const [keepVersionHistory, setKeepVersionHistory] = useState(false);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState<string>();
-    const [showCollections, setShowCollections] = useState(false);
-    const [collectionName, setCollectionName] = useState('');
-    const [tag, setTag] = useState('');
     const [faceAnalysis, setFaceAnalysis] = useState<{entry: FotosEntry; detections: FotosFaceDetections}>();
     const files = useRef(new Set<File>());
     const alive = useRef(true);
@@ -116,17 +126,42 @@ export default function PhotoLightbox() {
     const collections = resolvedContentHash
         ? library.collections.filter(collection => collection.photoHashes.has(resolvedContentHash))
         : [];
+    const editableCollections = useMemo(
+        () => library.collections.filter(collection => isEditableFotosCollection(model.ownerId, collection.id)),
+        [library.collections, model.ownerId],
+    );
     const hash = local?.status === 'available' ? local.contentHash : resolvedContentHash;
     const name = entry?.originalFilename ?? local?.asset.filename ?? activeTitle ?? 'Photo';
+
+    // Load keepVersionHistory setting from Fotos settings
+    useEffect(() => {
+        let disposed = false;
+        void model.settingsPlan?.getSection({moduleId: FOTOS_SETTINGS_MODULE_ID})
+            .then(result => {
+                if (disposed) return;
+                const normalized = normalizeFotosSettingsSection(result?.values as Record<string, unknown> | undefined);
+                setKeepVersionHistory(normalized.keepVersionHistory);
+            })
+            .catch(() => {});
+        return () => { disposed = true; };
+    }, [model]);
+
+    const handleKeepVersionHistoryChange = useCallback((enabled: boolean) => {
+        setKeepVersionHistory(enabled);
+        void model.settingsPlan?.updateSection({
+            moduleId: FOTOS_SETTINGS_MODULE_ID,
+            values: {keepVersionHistory: enabled},
+        }).catch(() => {});
+    }, [model]);
 
     // Reset per-photo transient state whenever the user swipes to another photo.
     useEffect(() => {
         setLocal(undefined);
         setNetworkAccess(false);
         setTraces(undefined);
+        setVersions(null);
         setFaceAnalysis(undefined);
         setMessage(undefined);
-        setShowCollections(false);
         setShareMenuOpen(false);
     }, [activeContentHash, activeAssetId]);
 
@@ -167,6 +202,29 @@ export default function PhotoLightbox() {
         });
         return () => { disposed = true; };
     }, [details, entry]);
+
+    useEffect(() => {
+        if (!details || !ownedEntry) {
+            setVersions(null);
+            setVersionsLoading(false);
+            return;
+        }
+        const service = model.fotosMediaLibrarySync;
+        if (!service) return;
+        let disposed = false;
+        setVersionsLoading(true);
+        void service.loadPhotoContentVersions(ownedEntry.contentHash, name)
+            .then(loaded => {
+                if (!disposed) setVersions(loaded);
+            })
+            .catch(() => {
+                if (!disposed) setVersions(null);
+            })
+            .finally(() => {
+                if (!disposed) setVersionsLoading(false);
+            });
+        return () => { disposed = true; };
+    }, [details, model.fotosMediaLibrarySync, name, ownedEntry, versionsRevision]);
 
     useEffect(() => {
         if (!details || !entry?.faceCount) return;
@@ -244,8 +302,6 @@ export default function PhotoLightbox() {
             if (!service) throw new Error('Your Fotos library is unavailable.');
             await service.addPhotoToCollection(ownedEntry.contentHash, target);
             if (!alive.current) return;
-            setShowCollections(false);
-            setCollectionName('');
             setMessage('Added to collection.');
         } catch (error) {
             if (alive.current) setMessage(error instanceof Error ? error.message : String(error));
@@ -254,21 +310,47 @@ export default function PhotoLightbox() {
         }
     }
 
-    async function addTag() {
-        if (!ownedEntry || busy || !tag.trim()) return;
+    const handleUpdateMetadata = useCallback(async (patch: FotosMetadataPatch) => {
+        if (!ownedEntry) throw new Error('Only photos in your library can be edited.');
+        const service = model.fotosMediaLibrarySync;
+        if (!service) throw new Error('Your Fotos library is unavailable.');
+        await service.updatePhotoMetadata(ownedEntry.contentHash, patch, {keepVersionHistory});
+        if (!alive.current) return;
+        setVersionsRevision(rev => rev + 1);
+        refresh();
+    }, [keepVersionHistory, model.fotosMediaLibrarySync, ownedEntry, refresh]);
+
+    const handleRestoreVersion = useCallback(async (targetEntryHash: string) => {
+        if (!ownedEntry) throw new Error('Only photos in your library can be restored.');
+        const service = model.fotosMediaLibrarySync;
+        if (!service) throw new Error('Your Fotos library is unavailable.');
+        await service.restorePhotoEntryVersion(ownedEntry.contentHash, targetEntryHash, {keepVersionHistory});
+        if (!alive.current) return;
+        setVersionsRevision(rev => rev + 1);
+        refresh();
+    }, [keepVersionHistory, model.fotosMediaLibrarySync, ownedEntry, refresh]);
+
+    const handleCompactVersions = useCallback(async () => {
+        if (!ownedEntry) return;
+        const service = model.fotosMediaLibrarySync;
+        if (!service) return;
+        await service.compactPhotoEntryVersionHistory(ownedEntry.contentHash);
+        if (!alive.current) return;
+        setVersionsRevision(rev => rev + 1);
+    }, [model.fotosMediaLibrarySync, ownedEntry]);
+
+    const handleToggleFavorite = useCallback(async () => {
+        if (!ownedEntry || busy) return;
         setBusy(true);
         setMessage(undefined);
         try {
-            const service = model.fotosMediaLibrarySync;
-            if (!service) throw new Error('Your Fotos library is unavailable.');
-            await service.addPhotoTag(ownedEntry.contentHash, tag);
-            if (alive.current) setTag('');
+            await handleUpdateMetadata({favorite: !ownedEntry.favorite});
         } catch (error) {
             if (alive.current) setMessage(error instanceof Error ? error.message : String(error));
         } finally {
             if (alive.current) setBusy(false);
         }
-    }
+    }, [busy, handleUpdateMetadata, ownedEntry]);
 
     async function shareCurrentPhotoNatively() {
         if (busy) return;
@@ -347,17 +429,8 @@ export default function PhotoLightbox() {
 
     const photoDetails = entry ?? (local?.status === 'available' ? buildEntryFromAsset(local) : undefined);
     const names = getFotosFaceNames(faceAnalysis?.entry === entry ? faceAnalysis?.detections : undefined);
-    const metadata: Array<[string, string | number | undefined]> = [
-        ['Content hash', hash], ['Captured', photoDetails?.capturedAt ?? photoDetails?.exifDate],
-        ['Camera', photoDetails?.exifCamera], ['Lens', photoDetails?.exifLens], ['Focal length', photoDetails?.exifFocalLength],
-        ['Aperture', photoDetails?.exifAperture], ['Shutter', photoDetails?.exifShutter], ['ISO', photoDetails?.exifIso],
-        ['Latitude', photoDetails?.exifGpsLat ?? local?.asset.location?.latitude], ['Longitude', photoDetails?.exifGpsLon ?? local?.asset.location?.longitude],
-        ['Albums', collections.map(collection => collection.name).join(', ') || undefined],
-        ['Tags', photoDetails?.tags?.size ? [...photoDetails.tags].sort().join(', ') : undefined],
-        ['Local gallery locator', activeAssetId], ['Faces detected', entry?.faceCount],
-        ['People', names.join(', ') || undefined],
-    ];
     const preview = original && original.entry === entry && entry.mime.startsWith('image/') ? original.uri : undefined;
+    const dockedImageHeight = Math.max(180, Math.min(340, Math.round(windowHeight * 0.36)));
 
     const renderPage = useCallback(({item, index}: {item: FotosLightboxItem; index: number}) => {
         const isCurrent = index === safeIndex;
@@ -389,7 +462,10 @@ export default function PhotoLightbox() {
     }, [networkAccess, pageWidth, preview, safeIndex]);
 
     return (
-        <View style={[styles.screen, {paddingTop: insets.top, paddingBottom: insets.bottom}]}>
+        <KeyboardAvoidingView
+            style={[styles.screen, {paddingTop: insets.top, paddingBottom: insets.bottom}]}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
             <View style={styles.bar}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Back to library" onPress={() => router.canGoBack() ? router.back() : router.replace('/library')}>
                     <ArrowLeft size={24} color="white" />
@@ -401,6 +477,21 @@ export default function PhotoLightbox() {
                     ) : null}
                 </View>
                 <View style={styles.barActions}>
+                    {ownedEntry ? (
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={ownedEntry.favorite ? 'Remove from favorites' : 'Add to favorites'}
+                            hitSlop={8}
+                            disabled={busy}
+                            onPress={() => void handleToggleFavorite()}
+                        >
+                            <Star
+                                size={22}
+                                color={ownedEntry.favorite ? '#f59e0b' : 'white'}
+                                fill={ownedEntry.favorite ? '#f59e0b' : 'none'}
+                            />
+                        </Pressable>
+                    ) : null}
                     <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Share photo"
@@ -411,44 +502,116 @@ export default function PhotoLightbox() {
                     </Pressable>
                     <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Photo details"
+                        accessibilityLabel={details ? 'Hide photo details' : 'Show photo details'}
                         hitSlop={8}
-                        onPress={() => setDetails(true)}
+                        onPress={() => setDetails(open => !open)}
                     >
-                        <Info size={24} color="white" />
+                        <Info size={24} color={details ? palette.accent : 'white'} />
                     </Pressable>
                 </View>
             </View>
-            <FlatList
-                ref={listRef}
-                style={styles.pager}
-                data={session.items}
-                keyExtractor={(item, index) => `${item.id}:${index}`}
-                horizontal
-                pagingEnabled
-                showsHorizontalScrollIndicator={false}
-                initialScrollIndex={session.initialIndex}
-                getItemLayout={getItemLayout}
-                onScrollToIndexFailed={handleScrollToIndexFailed}
-                onMomentumScrollEnd={handleMomentumScrollEnd}
-                initialNumToRender={1}
-                maxToRenderPerBatch={2}
-                windowSize={3}
-                extraData={`${safeIndex}:${preview ?? ''}:${networkAccess}`}
-                renderItem={renderPage}
-            />
-            <View style={styles.footer}>
-                {model.platformCapabilities.currentPlatform === 'ios' && activeAssetId && !networkAccess && local?.status !== 'available' ? (
-                    <Pressable accessibilityRole="button" onPress={() => setNetworkAccess(true)}><Text style={styles.footerText}>Load from iCloud</Text></Pressable>
-                ) : null}
-                {!activeAssetId && entry && !preview ? (
-                    <Pressable accessibilityRole="button" disabled={busy} onPress={() => void loadOriginal(false)}>
-                        <Text style={styles.footerText}>{busy ? 'Loading original…' : 'Load original'}</Text>
-                    </Pressable>
-                ) : null}
-                {!activeAssetId && !entry ? <Text style={styles.footerText}>{libraryError ?? (loading ? 'Loading photo…' : 'Photo unavailable')}</Text> : null}
-                {message ? <Text style={styles.footerText}>{message}</Text> : null}
+
+            {/* Image stage — stays visibly pinned above the scrollable details section */}
+            <View style={details ? {height: dockedImageHeight} : styles.pager}>
+                <FlatList
+                    ref={listRef}
+                    style={styles.pager}
+                    data={session.items}
+                    keyExtractor={(item, index) => `${item.id}:${index}`}
+                    horizontal
+                    pagingEnabled
+                    showsHorizontalScrollIndicator={false}
+                    initialScrollIndex={session.initialIndex}
+                    getItemLayout={getItemLayout}
+                    onScrollToIndexFailed={handleScrollToIndexFailed}
+                    onMomentumScrollEnd={handleMomentumScrollEnd}
+                    initialNumToRender={1}
+                    maxToRenderPerBatch={2}
+                    windowSize={3}
+                    extraData={`${safeIndex}:${preview ?? ''}:${networkAccess}`}
+                    renderItem={renderPage}
+                />
             </View>
+
+            {details ? (
+                /* Non-overlay scrollable metadata & editing section directly beneath the image */
+                <View
+                    style={[
+                        styles.detailsPane,
+                        {backgroundColor: screenBackground(dark), borderTopColor: borderColor(dark)},
+                    ]}
+                >
+                    <View style={[styles.detailsHeader, {borderBottomColor: borderColor(dark)}]}>
+                        <Text style={[styles.headingText, {color: textColor(dark)}]}>Photo details</Text>
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Hide photo details"
+                            onPress={() => setDetails(false)}
+                            style={styles.hideBtn}
+                        >
+                            <ChevronDown size={16} color={palette.accent} />
+                            <Text style={styles.action}>Hide</Text>
+                        </Pressable>
+                    </View>
+                    <ScrollView
+                        style={styles.detailsScroll}
+                        contentContainerStyle={styles.detailsContent}
+                        keyboardShouldPersistTaps="handled"
+                    >
+                        <FotosMetadataSection
+                            dark={dark}
+                            name={name}
+                            hash={hash}
+                            photoDetails={photoDetails}
+                            ownedEntry={ownedEntry}
+                            activeAssetId={activeAssetId}
+                            fallbackLocation={local?.asset.location}
+                            collections={collections}
+                            editableCollections={editableCollections}
+                            faceCount={entry?.faceCount}
+                            peopleNames={names}
+                            traces={traces}
+                            versions={versions}
+                            versionsLoading={versionsLoading}
+                            keepVersionHistory={keepVersionHistory}
+                            onKeepVersionHistoryChange={handleKeepVersionHistoryChange}
+                            onUpdateMetadata={ownedEntry ? handleUpdateMetadata : undefined}
+                            onRestoreVersion={ownedEntry ? handleRestoreVersion : undefined}
+                            onCompactVersions={ownedEntry ? handleCompactVersions : undefined}
+                            onAddToCollection={ownedEntry ? addToCollection : undefined}
+                            onAddToLibrary={addToLibrary}
+                            onSaveToApplePhotos={() => loadOriginal(true)}
+                            showAddToLibrary={Boolean(activeAssetId && !ownedEntry && !loading)}
+                            showSaveToApplePhotos={Boolean(!activeAssetId && entry && model.platformCapabilities.currentPlatform === 'ios')}
+                            busy={busy}
+                            message={message}
+                        />
+                    </ScrollView>
+                </View>
+            ) : (
+                <View style={styles.footer}>
+                    {model.platformCapabilities.currentPlatform === 'ios' && activeAssetId && !networkAccess && local?.status !== 'available' ? (
+                        <Pressable accessibilityRole="button" onPress={() => setNetworkAccess(true)}><Text style={styles.footerText}>Load from iCloud</Text></Pressable>
+                    ) : null}
+                    {!activeAssetId && entry && !preview ? (
+                        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void loadOriginal(false)}>
+                            <Text style={styles.footerText}>{busy ? 'Loading original…' : 'Load original'}</Text>
+                        </Pressable>
+                    ) : null}
+                    {!activeAssetId && !entry ? <Text style={styles.footerText}>{libraryError ?? (loading ? 'Loading photo…' : 'Photo unavailable')}</Text> : null}
+                    {message ? <Text style={styles.footerText}>{message}</Text> : null}
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Show photo details"
+                        onPress={() => setDetails(true)}
+                        style={styles.detailsTrigger}
+                    >
+                        <ChevronUp size={16} color="#a1a1aa" />
+                        <Text style={styles.detailsTriggerText}>Photo details & metadata</Text>
+                    </Pressable>
+                </View>
+            )}
+
             <FotosLightboxShareMenu
                 visible={shareMenuOpen}
                 onClose={() => setShareMenuOpen(false)}
@@ -469,75 +632,7 @@ export default function PhotoLightbox() {
                     })
                 }
             />
-            <Modal visible={details} onRequestClose={() => setDetails(false)} animationType="slide" presentationStyle="pageSheet">
-                <ScrollView style={{backgroundColor: screenBackground(dark)}} contentContainerStyle={styles.details}>
-                    <View style={styles.heading}>
-                        <Text style={[styles.headingText, {color: textColor(dark)}]}>Photo details</Text>
-                        <Pressable accessibilityRole="button" onPress={() => setDetails(false)}><Text style={styles.action}>Done</Text></Pressable>
-                    </View>
-                    {metadata.filter(([, value]) => value !== undefined).map(([label, value]) => (
-                        <View key={label} style={styles.metadata}>
-                            <Text style={{color: mutedTextColor(dark)}}>{label}</Text>
-                            <Text selectable style={{color: textColor(dark)}}>{String(value)}</Text>
-                        </View>
-                    ))}
-                    {traces?.length ? (
-                        <View style={styles.metadata}>
-                            <Text style={{color: mutedTextColor(dark)}}>Acquisition provenance</Text>
-                            {traces.map(trace => (
-                                <Text key={trace.observation} selectable style={{color: textColor(dark)}}>
-                                    {trace.complete ? 'Complete' : 'Partial'} · {trace.observations.length} observation(s){'\n'}{trace.observation}
-                                </Text>
-                            ))}
-                        </View>
-                    ) : null}
-                    {ownedEntry ? (
-                        <View style={styles.metadata}>
-                            <TextInput accessibilityLabel="New photo tag" value={tag} onChangeText={setTag} onSubmitEditing={() => void addTag()}
-                                maxLength={MAX_FOTOS_TAG_LENGTH} placeholder="New photo tag" placeholderTextColor={mutedTextColor(dark)}
-                                style={[styles.collectionInput, {color: textColor(dark), borderColor: mutedTextColor(dark)}]} />
-                            <Pressable accessibilityRole="button" disabled={busy || !tag.trim()} onPress={() => void addTag()} style={{marginBottom: 8}}>
-                                <Text style={styles.action}>Add tag</Text>
-                            </Pressable>
-                            <Pressable accessibilityRole="button" onPress={() => setShowCollections(!showCollections)}>
-                                <Text style={styles.action}>{showCollections ? 'Hide collections' : 'Add to collection'}</Text>
-                            </Pressable>
-                            {showCollections ? (
-                                <>
-                                    {library.collections.filter(collection => isEditableFotosCollection(model.ownerId, collection.id)).map(collection => (
-                                        <Pressable key={collection.id} accessibilityRole="button"
-                                            disabled={busy || collection.photoHashes.has(ownedEntry.contentHash)}
-                                            onPress={() => void addToCollection({id: collection.id})}>
-                                            <Text style={{color: textColor(dark)}}>{collection.name}{collection.photoHashes.has(ownedEntry.contentHash) ? ' ✓' : ''}</Text>
-                                        </Pressable>
-                                    ))}
-                                    <TextInput accessibilityLabel="New collection name" value={collectionName} onChangeText={setCollectionName}
-                                        placeholder="New collection name" placeholderTextColor={mutedTextColor(dark)}
-                                        style={[styles.collectionInput, {color: textColor(dark), borderColor: mutedTextColor(dark)}]} />
-                                    <Pressable accessibilityRole="button" disabled={busy || !collectionName.trim()}
-                                        onPress={() => void addToCollection({name: collectionName})}>
-                                        <Text style={styles.action}>Create collection</Text>
-                                    </Pressable>
-                                </>
-                            ) : null}
-                        </View>
-                    ) : null}
-                    {ownedEntry ? <FotosCollectionShare collections={collections} dark={dark} /> : null}
-                    {activeAssetId && !ownedEntry && !loading ? (
-                        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void addToLibrary()}>
-                            <Text style={styles.action}>{busy ? 'Adding to Fotos…' : 'Add to Fotos'}</Text>
-                        </Pressable>
-                    ) : null}
-                    {!activeAssetId && entry && model.platformCapabilities.currentPlatform === 'ios' ? (
-                        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void loadOriginal(true)} style={styles.save}>
-                            <Download size={19} color={palette.accent} />
-                            <Text style={styles.action}>{busy ? 'Loading original…' : 'Save to Apple Photos'}</Text>
-                        </Pressable>
-                    ) : null}
-                    {message ? <Text style={{color: textColor(dark)}}>{message}</Text> : null}
-                </ScrollView>
-            </Modal>
-        </View>
+        </KeyboardAvoidingView>
     );
 }
 
@@ -551,13 +646,33 @@ const styles = StyleSheet.create({
     pager: {flex: 1},
     viewer: {flex: 1},
     viewerContent: {flexGrow: 1},
-    footer: {alignItems: 'center', padding: 12, gap: 8},
+    footer: {alignItems: 'center', paddingVertical: 10, paddingHorizontal: 14, gap: 8},
     footerText: {color: '#f0f0f0', textAlign: 'center'},
-    details: {padding: 20, gap: 15},
-    heading: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 8},
-    headingText: {fontSize: 20, fontWeight: '700'},
-    metadata: {gap: 4},
-    collectionInput: {minHeight: 40, borderWidth: 1, borderRadius: 8, paddingHorizontal: 9, marginVertical: 6},
-    save: {flexDirection: 'row', alignItems: 'center', gap: 10},
+    detailsTrigger: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 14,
+        paddingVertical: 6,
+        borderRadius: 999,
+        backgroundColor: 'rgba(255,255,255,0.08)',
+    },
+    detailsTriggerText: {color: '#e4e4e7', fontSize: 13, fontWeight: '600'},
+    detailsPane: {
+        flex: 1,
+        borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    detailsHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 18,
+        paddingVertical: 12,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    detailsScroll: {flex: 1},
+    detailsContent: {padding: 18, paddingBottom: 32},
+    headingText: {fontSize: 16, fontWeight: '700'},
+    hideBtn: {flexDirection: 'row', alignItems: 'center', gap: 4},
     action: {color: palette.accent, fontWeight: '700'},
 });

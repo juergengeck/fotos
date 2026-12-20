@@ -19,6 +19,7 @@ export interface FotosSettingsSectionValues extends SectionValues {
   acceptSharing: boolean;
   shareRecentCameraRollCount: number;
   shareFavoritesByDefault: boolean;
+  keepVersionHistory: boolean;
   faceAnalyticsEnabled: boolean;
   semanticSearchEnabled: boolean;
   preferredSource: 'photo-library' | 'shared-files' | 'remote-manifest';
@@ -29,6 +30,7 @@ export const DEFAULT_FOTOS_SECTION_VALUES: FotosSettingsSectionValues = {
   acceptSharing: false,
   shareRecentCameraRollCount: DEFAULT_SHARE_RECENT_CAMERA_ROLL_COUNT,
   shareFavoritesByDefault: true,
+  keepVersionHistory: false,
   faceAnalyticsEnabled: false,
   semanticSearchEnabled: false,
   preferredSource: 'photo-library',
@@ -70,6 +72,13 @@ export const FotosSettingsSection = defineSection({
       label: 'Share Favorites',
       description: 'Automatically share full images for pictures marked as Favorites in Apple Photos across your devices over CHUM without copying originals into the app.',
       default: DEFAULT_FOTOS_SECTION_VALUES.shareFavoritesByDefault,
+    }),
+    defineField({
+      key: 'keepVersionHistory',
+      type: 'boolean',
+      label: 'Keep Version History',
+      description: 'Keep previous metadata versions when editing photo metadata. When off, only the latest version is kept.',
+      default: DEFAULT_FOTOS_SECTION_VALUES.keepVersionHistory,
     }),
     defineField({
       key: 'faceAnalyticsEnabled',
@@ -122,6 +131,7 @@ export function normalizeFotosSettingsSection(
     acceptSharing: value?.acceptSharing ?? DEFAULT_FOTOS_SECTION_VALUES.acceptSharing,
     shareRecentCameraRollCount: normalizeShareRecentCameraRollCount(value?.shareRecentCameraRollCount),
     shareFavoritesByDefault: value?.shareFavoritesByDefault ?? DEFAULT_FOTOS_SECTION_VALUES.shareFavoritesByDefault,
+    keepVersionHistory: value?.keepVersionHistory ?? DEFAULT_FOTOS_SECTION_VALUES.keepVersionHistory,
     faceAnalyticsEnabled: value?.faceAnalyticsEnabled ?? DEFAULT_FOTOS_SECTION_VALUES.faceAnalyticsEnabled,
     semanticSearchEnabled: value?.semanticSearchEnabled ?? DEFAULT_FOTOS_SECTION_VALUES.semanticSearchEnabled,
     preferredSource: value?.preferredSource ?? DEFAULT_FOTOS_SECTION_VALUES.preferredSource,

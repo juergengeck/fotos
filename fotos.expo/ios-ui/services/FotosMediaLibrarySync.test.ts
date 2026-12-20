@@ -276,6 +276,41 @@ describe('Expo reference-first media acquisition', () => {
         expect(writes).toHaveLength(count);
     });
 
+    it('updates photo metadata through the consolidated patch helper and persists to the owner manifest', async () => {
+        const {service, stored} = fixture();
+        await service.syncAssetIds(['asset-1']);
+        const updated = await service.updatePhotoMetadata(CONTENT, {
+            name: 'Holiday.jpg',
+            favorite: true,
+            tags: ['Holiday', 'beach'],
+            capturedAt: '2026-08-01T10:15:00.000Z',
+            exif: {
+                date: '2026-08-01T10:15:00.000Z',
+                camera: 'Nikon Zf',
+                aperture: 'f/2',
+                iso: 200,
+                gps: {lat: 47.37, lon: 8.54},
+            },
+        });
+        expect(updated).toMatchObject({
+            contentHash: CONTENT,
+            originalFilename: 'Holiday.jpg',
+            favorite: true,
+            exifCamera: 'Nikon Zf',
+            exifAperture: 'f/2',
+            exifIso: 200,
+            exifGpsLat: 47.37,
+            exifGpsLon: 8.54,
+        });
+        expect(stored.get(`entry:${CONTENT}`)).toMatchObject({
+            originalFilename: 'Holiday.jpg',
+            favorite: true,
+            tags: new Set(['Holiday', 'beach']),
+            exifCamera: 'Nikon Zf',
+        });
+        await expect(service.updatePhotoMetadata('b'.repeat(64), {name: 'Nope.jpg'})).rejects.toThrow('Only photos in your library');
+    });
+
     it('stores only a bounded thumbnail BLOB and grants the owner-scoped root', async () => {
         const {service, writes} = fixture();
         expect(await service.syncAssetIds(['asset-1'])).toMatchObject({syncedCount: 1, skippedCount: 0});

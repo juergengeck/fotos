@@ -4,11 +4,16 @@ import * as MediaLibrary from 'expo-media-library';
 import { Platform } from 'react-native';
 import {
     appendFotosDeviceBookContent,
+    applyFotosMetadataPatchToFotosEntry,
     applyGalleryDelta,
+    buildFotosVersionSnapshotFromEntry,
     createFotosManualCollection,
     createFotosMediaLocator,
     createFotosMediaVariant,
+    FOTOS_VARIANT_ROLE_ORDER,
+    FOTOS_VISUAL_VARIANT_ROLES,
     normalizeImageBytesForContentHash,
+    normalizePhotoTag,
     matchesImageContentHash,
     getOwnedFotosManifestId,
     isFotosManualCollectionForOwner,
@@ -17,9 +22,13 @@ import {
     MAX_FOTOS_TAG_LENGTH,
     makeFotosDeviceBookId,
     projectFotosEntryReferences,
+    type FotosContentVersions,
     type FotosDeviceBook,
     type FotosCollection,
+    type FotosEntryVersionSnapshot,
     type FotosGalleryAlbumBinding,
+    type FotosMediaVariantInfo,
+    type FotosMetadataPatch,
     recordFotosAcquisition,
     type FotosEntry,
     type FotosManifest,
@@ -38,7 +47,9 @@ import type {Source, SourceEntry} from '@refinio/source.core';
 import {createAccess} from '@refinio/one.core/lib/access.js';
 import {createError} from '@refinio/one.core/lib/errors.js';
 import {SET_ACCESS_MODE, STORAGE, type SimpleReadStream} from '@refinio/one.core/lib/storage-base-common.js';
-import {getObject} from '@refinio/one.core/lib/storage-unversioned-objects.js';
+import {getObject, getObjectWithType} from '@refinio/one.core/lib/storage-unversioned-objects.js';
+import * as versionedStorage from '@refinio/one.core/lib/storage-versioned-objects.js';
+import {exists} from '@refinio/one.core/lib/system/storage-base.js';
 import {readBlobAsArrayBuffer, storeArrayBufferAsBlob} from '@refinio/one.core/lib/storage-blob.js';
 import {dispatchContentArrival} from '@refinio/one.core/lib/storage-content-arrivals.js';
 import {registerExternalBlobProvider, type ExternalBlobReadEncoding} from '@refinio/one.core/lib/system/storage-streams.js';
@@ -2868,9 +2879,14 @@ export class FotosMediaLibrarySync {
     }
 
     async addPhotoTag(contentHash: string, value: string): Promise<void> {
-        const tag = value.normalize('NFC').trim().replace(/\s+/g, ' ');
-        if (!tag || tag.length > MAX_FOTOS_TAG_LENGTH) throw new Error(`Enter a tag of up to ${MAX_FOTOS_TAG_LENGTH} characters.`);
-        return this.enqueue(async () => {
+        let tag: string;
+        try {
+            tag = normalizePhotoTag(value);
+        } catch {
+            throw new Error(`Enter a tag of up to ${MAX_FOTOS_TAG_LENGTH} characters.`);
+        }
+        if (!tag) throw new Error(`Enter a tag of up to ${MAX_FOTOS_TAG_LENGTH} characters.`);
+        await this.enqueue(async () => {
             const owner = this.requireOwner();
             const {manifest, manifestId} = await this.requireOwnedManifest(owner);
             const references = [];
@@ -2885,12 +2901,229 @@ export class FotosMediaLibrarySync {
             if (!selected) throw new Error('Only photos in your library can be tagged.');
             if ([...tags].some(label => label.toLowerCase() === tag.toLowerCase())) return;
             if (tags.size >= MAX_FOTOS_ENTRY_TAGS) throw new Error(`A photo can have up to ${MAX_FOTOS_ENTRY_TAGS} tags.`);
-            const tagged: FotosEntry = {...selected.entry, tags: new Set([...tags, tag])};
+            const tagged = applyFotosMetadataPatchToFotosEntry(selected.entry, {tags: [...tags, tag]});
             const stored = await this.deps.storeVersionedObject(tagged);
             await this.storeOwnedManifest(owner, manifestId, {
                 ...manifest, entries: new Set([...manifest.entries, stored.hash as SHA256Hash<FotosEntry>]),
             });
         });
+    }
+
+    async updatePhotoMetadata(
+        contentHash: string,
+        patch: FotosMetadataPatch,
+        options: {keepVersionHistory?: boolean} = {},
+    ): Promise<FotosEntry> {
+        return this.enqueue(async () => {
+            const owner = this.requireOwner();
+            const {manifest, manifestId} = await this.requireOwnedManifest(owner);
+            const references = [];
+            for (const hash of manifest.entries) {
+                const entry = await getObject(hash);
+                if (entry.contentHash !== contentHash) continue;
+                references.push({hash, entry});
+            }
+            const selected = projectFotosEntryReferences(references)[0];
+            if (!selected) throw new Error('Only photos in your library can be edited.');
+
+            const updated = applyFotosMetadataPatchToFotosEntry(selected.entry, patch);
+            const stored = await this.deps.storeVersionedObject(updated);
+
+            if (options.keepVersionHistory !== true) {
+                await this.tryCompactVersionHead(stored.idHash as SHA256IdHash<FotosEntry>);
+            }
+
+            await this.storeOwnedManifest(owner, manifestId, {
+                ...manifest,
+                entries: new Set([...manifest.entries, stored.hash as SHA256Hash<FotosEntry>]),
+            });
+            return updated;
+        });
+    }
+
+    async loadPhotoContentVersions(
+        contentHash: string,
+        fallbackName: string,
+    ): Promise<FotosContentVersions> {
+        const entryIdHash = await this.deps.calculateIdHashOfObj({
+            $type$: 'FotosEntry',
+            contentHash,
+        }) as SHA256IdHash<FotosEntry>;
+
+        let nodes;
+        let nodeHashes: Array<SHA256Hash<any>> | undefined;
+        try {
+            [nodes, nodeHashes] = await Promise.all([
+                versionedStorage.getVersionsNodes<FotosEntry>(entryIdHash),
+                versionedStorage.getVersionsNodeHashes<FotosEntry>(entryIdHash),
+            ]);
+        } catch {
+            return {
+                entryIdHash: String(entryIdHash),
+                entryVersions: [],
+                variants: [],
+                hasOneCoreEntry: false,
+            };
+        }
+
+        if (!nodes || nodes.length === 0) {
+            return {
+                entryIdHash: String(entryIdHash),
+                entryVersions: [],
+                variants: [],
+                hasOneCoreEntry: false,
+            };
+        }
+
+        const orderedIndexes = nodes.map((_, idx) => idx).reverse();
+        const snapshots: FotosEntryVersionSnapshot[] = [];
+        const seenDataHashes = new Set<string>();
+        let currentEntry: FotosEntry | null = null;
+
+        for (const idx of orderedIndexes) {
+            const node = nodes[idx]!;
+            const entryHash = String(node.data);
+            if (seenDataHashes.has(entryHash)) continue;
+            seenDataHashes.add(entryHash);
+
+            const isCurrent = snapshots.length === 0;
+            const versionNodeHash = nodeHashes?.[idx] ? String(nodeHashes[idx]) : null;
+            try {
+                const entry = await getObject(node.data as SHA256Hash<FotosEntry>) as FotosEntry;
+                if (isCurrent) {
+                    currentEntry = entry;
+                }
+                snapshots.push(buildFotosVersionSnapshotFromEntry(
+                    entry,
+                    entryHash,
+                    versionNodeHash,
+                    typeof node.creationTime === 'number' ? node.creationTime : null,
+                    isCurrent,
+                    fallbackName,
+                ));
+            } catch {
+                snapshots.push({
+                    entryHash,
+                    versionNodeHash,
+                    createdAt: typeof node.creationTime === 'number' ? node.creationTime : null,
+                    isCurrent,
+                    name: fallbackName,
+                    favorite: false,
+                    tags: [],
+                    variantCount: 0,
+                    entry: null,
+                });
+            }
+        }
+
+        const variantHashes = currentEntry?.variants ? [...currentEntry.variants] : [];
+        const resolvedVariants = await Promise.all(variantHashes.map(async (variantHash): Promise<FotosMediaVariantInfo | null> => {
+            try {
+                const variant = await getObjectWithType(
+                    variantHash as SHA256Hash<FotosMediaVariant>,
+                    'FotosMediaVariant',
+                ) as FotosMediaVariant;
+                const blobHash = typeof variant.blob === 'string' && variant.blob.length > 0
+                    ? variant.blob
+                    : undefined;
+                const hasLocalBlob = blobHash ? await exists(blobHash as SHA256Hash<BLOB>) : false;
+                return {
+                    variantHash: String(variantHash),
+                    contentHash: variant.contentHash,
+                    role: variant.role,
+                    mime: variant.mime,
+                    byteSize: variant.byteSize,
+                    width: variant.width,
+                    height: variant.height,
+                    label: variant.label,
+                    createdAt: variant.createdAt,
+                    blobHash,
+                    hasLocalBlob,
+                    isVisual: FOTOS_VISUAL_VARIANT_ROLES.has(variant.role),
+                };
+            } catch {
+                return null;
+            }
+        }));
+
+        const variants = resolvedVariants
+            .filter((item): item is FotosMediaVariantInfo => item !== null)
+            .sort((left, right) =>
+                (FOTOS_VARIANT_ROLE_ORDER[left.role] ?? 99) - (FOTOS_VARIANT_ROLE_ORDER[right.role] ?? 99)
+                || (left.label ?? '').localeCompare(right.label ?? '')
+                || left.variantHash.localeCompare(right.variantHash),
+            );
+
+        return {
+            entryIdHash: String(entryIdHash),
+            entryVersions: snapshots,
+            variants,
+            hasOneCoreEntry: true,
+        };
+    }
+
+    async restorePhotoEntryVersion(
+        contentHash: string,
+        targetEntryHash: string,
+        options: {keepVersionHistory?: boolean} = {},
+    ): Promise<FotosEntry> {
+        return this.enqueue(async () => {
+            const owner = this.requireOwner();
+            const {manifest, manifestId} = await this.requireOwnedManifest(owner);
+            const target = await getObject(targetEntryHash as SHA256Hash<FotosEntry>) as FotosEntry;
+            if (target.contentHash !== contentHash) {
+                throw new Error('Version does not belong to this photo.');
+            }
+
+            const references = [];
+            for (const hash of manifest.entries) {
+                const entry = await getObject(hash);
+                if (entry.contentHash !== contentHash) continue;
+                references.push({hash, entry});
+            }
+            const currentEntry = projectFotosEntryReferences(references)[0]?.entry;
+            const {$versionHash$: _ignored, ...targetRest} = target;
+            const restored: FotosEntry = {
+                ...targetRest,
+                $type$: 'FotosEntry',
+                updatedAt: new Date().toISOString(),
+                ...(currentEntry?.variants?.size && !target.variants?.size ? {variants: currentEntry.variants} : {}),
+                ...(currentEntry?.thumb && !target.thumb ? {thumb: currentEntry.thumb} : {}),
+                ...(currentEntry?.acquisitionObservations?.size && !target.acquisitionObservations?.size
+                    ? {acquisitionObservations: currentEntry.acquisitionObservations}
+                    : {}),
+            };
+
+            const stored = await this.deps.storeVersionedObject(restored);
+            if (options.keepVersionHistory !== true) {
+                await this.tryCompactVersionHead(stored.idHash as SHA256IdHash<FotosEntry>);
+            }
+            await this.storeOwnedManifest(owner, manifestId, {
+                ...manifest,
+                entries: new Set([...manifest.entries, stored.hash as SHA256Hash<FotosEntry>]),
+            });
+            return restored;
+        });
+    }
+
+    async compactPhotoEntryVersionHistory(contentHash: string): Promise<boolean> {
+        return this.enqueue(async () => {
+            const entryIdHash = await this.deps.calculateIdHashOfObj({
+                $type$: 'FotosEntry',
+                contentHash,
+            }) as SHA256IdHash<FotosEntry>;
+            return this.tryCompactVersionHead(entryIdHash);
+        });
+    }
+
+    private async tryCompactVersionHead(entryIdHash: SHA256IdHash<FotosEntry>): Promise<boolean> {
+        const compact = (versionedStorage as {
+            compactVersionHeadToCurrent?: (idHash: SHA256IdHash<FotosEntry>) => Promise<boolean>;
+        }).compactVersionHeadToCurrent;
+        if (typeof compact !== 'function') {
+            return false;
+        }
+        return compact(entryIdHash);
     }
 
     async getNativeAlbumSummaries(
