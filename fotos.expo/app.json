@@ -3,7 +3,7 @@
     "name": "fotos.one",
     "slug": "fotos-one",
     "scheme": "fotosone",
-    "version": "1.1.0",
+    "version": "1.1.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -11,7 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "one.fotos",
       "appleTeamId": "26W8AC52QS",
-      "buildNumber": "2026121901",
+      "buildNumber": "2026121903",
       "associatedDomains": [
         "applinks:fotos.one"
       ],
