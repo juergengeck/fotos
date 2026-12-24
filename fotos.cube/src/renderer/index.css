@@ -1,0 +1,45 @@
+@import '@refinio/ui.theme/styles/skins.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: var(--surface-canvas);
+  --bg-secondary: var(--surface-card);
+  --bg-tertiary: var(--surface-input);
+  --fg: var(--ink-primary);
+  --fg-muted: var(--ink-muted);
+  --accent-primary: var(--accent);
+  --accent-primary-hover: var(--accent-hover);
+  --accent-fg: var(--accent);
+  --surface-0: var(--surface-panel);
+  --surface-1: var(--surface-canvas);
+  --surface-2: var(--surface-card);
+  --surface-3: var(--surface-input);
+  --surface-4: var(--surface-elevated);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--surface-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-body, system-ui, -apple-system, sans-serif);
+  -webkit-font-smoothing: antialiased;
+}
+
+.app-drag-region {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.sidebar-input {
+  @apply w-full bg-field border border-line-subtle text-ink text-xs px-2.5 py-1.5 rounded-md placeholder:text-ink-muted focus:outline-none focus:border-accent;
+}

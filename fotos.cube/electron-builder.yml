@@ -1,0 +1,83 @@
+# electron-builder config for fotos.cube (mirrors ../vger/packages/vger.cube/electron-builder.yml)
+# Run with: pnpm dist / dist:mac / dist:win / dist:linux / dist:all
+
+appId: one.fotos.cube
+productName: Fotos
+
+directories:
+  buildResources: assets
+  output: release
+
+# Package only the compiled runtime surface. All workspace packages and JS
+# dependencies are bundled into out/main/index.js by electron-vite.
+files:
+  - out/**/*
+  - package.json
+
+extraResources:
+  - from: assets/icons
+    to: assets/icons
+    filter:
+      - icon-512.png
+      - icon.png
+      - fotos.svg
+
+# Windows — NSIS one-click setup + standalone portable executable
+win:
+  executableName: Fotos
+  icon: assets/icons/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+
+nsis:
+  artifactName: Fotos-${version}-setup.${ext}
+  shortcutName: Fotos
+  uninstallDisplayName: Fotos
+  createDesktopShortcut: always
+  oneClick: true
+  perMachine: false
+
+portable:
+  artifactName: Fotos-${version}-portable.${ext}
+
+# macOS — DMG disk image + ZIP archive
+mac:
+  icon: assets/icons/icon.icns
+  category: public.app-category.photography
+  hardenedRuntime: true
+  entitlements: assets/entitlements.mac.plist
+  entitlementsInherit: assets/entitlements.mac.plist
+  target:
+    - dmg
+    - zip
+
+dmg:
+  artifactName: Fotos-${version}.${ext}
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications
+
+# Linux — Debian package (.deb)
+linux:
+  target:
+    - target: deb
+      arch: [x64]
+  icon: assets/icons
+  category: Graphics
+  maintainer: fotos.one <info@fotos.one>
+  synopsis: Local-first photo library with ONE sync
+  description: Local-first desktop photo library powered by ONE.core storage, folder ingest, EXIF & metadata editing, and LAN byte-range media streaming.
+
+deb:
+  artifactName: fotos_${version}_${arch}.${ext}
+
+npmRebuild: false
+buildDependenciesFromSource: false
+publish: null
