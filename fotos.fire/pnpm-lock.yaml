@@ -12,7 +12,7 @@ overrides:
   '@refinio/device.core': file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz
   '@glueone/glue.core': file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz
   '@refinio/meaning.core': file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz
-  '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+  '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
   '@refinio/one.core-expo': file:../fotos.expo/vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz
   '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
   '@refinio/api': file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz
@@ -51,10 +51,10 @@ importers:
     dependencies:
       '@glueone/auth.core':
         specifier: file:../fotos.expo/vendor/glueone-auth.core-1.0.0-cc065116886511cb.tgz
-        version: file:../fotos.expo/vendor/glueone-auth.core-1.0.0-cc065116886511cb.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trust.abac@file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(dvp42g22vylh32ejm2meqtjnei))(@refinio/trust.core@file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))
+        version: file:../fotos.expo/vendor/glueone-auth.core-1.0.0-cc065116886511cb.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trust.abac@file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(zn3cok4n7pzidhhxezmw34ve7a))(@refinio/trust.core@file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))
       '@glueone/glue.core':
         specifier: file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz
-        version: file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q)
+        version: file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm)
       '@react-native-async-storage/async-storage':
         specifier: ~2.2.0
         version: 2.2.0(react-native-tvos@0.86.3-0)
@@ -63,109 +63,109 @@ importers:
         version: 0.1.7(expo@57.0.34(@babel/core@7.29.7)(react-dom@19.2.3(react@19.2.3))(react-native-tvos@0.86.3-0)(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3)(react-native-tvos@0.86.3-0)(react@19.2.3))(react@19.2.3)(typescript@6.0.3))
       '@refinio/api':
         specifier: file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz
-        version: file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(ha3f56zlvdps3dkqnj5byzl3qi)
+        version: file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(xq5epr6rwrsknysu67ho2hktiu)
       '@refinio/assembly.core':
         specifier: file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
-        version: file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee)
+        version: file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm)
       '@refinio/chat.core':
         specifier: file:../fotos.expo/vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz
-        version: file:../fotos.expo/vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(3r5azzdur7747z3k5fhf5aulb4)
+        version: file:../fotos.expo/vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(ublohwq5muthd7ruiafmx753aq)
       '@refinio/connection.core':
         specifier: file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz
-        version: file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(obfxbvcq3qlmvbgm3unghobiru)
+        version: file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(uq5sutqlnv2pgu3ju66ocjkdbe)
       '@refinio/cube.core':
         specifier: file:../fotos.expo/vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz
-        version: file:../fotos.expo/vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:../fotos.expo/vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/device.core':
         specifier: file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz
-        version: file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(vpkyjtb6dm54urz56jre6xnm2y)
+        version: file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(j47asqt7sevqhrl2biyip2p3ja)
       '@refinio/fotos.core':
         specifier: file:../fotos.expo/vendor/refinio-fotos.core-0.1.0-647aa0ade0cfb1c6.tgz
-        version: file:../fotos.expo/vendor/refinio-fotos.core-0.1.0-647aa0ade0cfb1c6.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/sync.core@file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))
+        version: file:../fotos.expo/vendor/refinio-fotos.core-0.1.0-647aa0ade0cfb1c6.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/sync.core@file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))
       '@refinio/group.core':
         specifier: file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz
-        version: file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/instrumentation.core':
         specifier: file:../fotos.expo/vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz
-        version: file:../fotos.expo/vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:../fotos.expo/vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/matching.core':
         specifier: file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz
-        version: file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/meaning.core':
         specifier: file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz
-        version: file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/media.core':
         specifier: file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz
-        version: file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/media.expo':
         specifier: file:../fotos.expo/vendor/refinio-media.expo-0.1.0-4df5969da7db809e.tgz
         version: file:../fotos.expo/vendor/refinio-media.expo-0.1.0-4df5969da7db809e.tgz(expo@57.0.34(@babel/core@7.29.7)(react-dom@19.2.3(react@19.2.3))(react-native-tvos@0.86.3-0)(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3)(react-native-tvos@0.86.3-0)(react@19.2.3))(react@19.2.3)(typescript@6.0.3))
       '@refinio/one.core':
-        specifier: file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-        version: file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+        specifier: file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+        version: file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.core-expo':
         specifier: file:../fotos.expo/vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz
-        version: file:../fotos.expo/vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz(23cqkuhfchhueb3m5ggsnkbx7y)
+        version: file:../fotos.expo/vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz(4x76jacs7q7mslskrdjm5xutwa)
       '@refinio/one.models':
         specifier: file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
-        version: file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/provenance.core':
         specifier: file:../fotos.expo/vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz
-        version: file:../fotos.expo/vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:../fotos.expo/vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/settings.core':
         specifier: file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz
-        version: file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3)
+        version: file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3)
       '@refinio/settings.devices':
         specifier: file:../fotos.expo/vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz
-        version: file:../fotos.expo/vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3))
+        version: file:../fotos.expo/vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3))
       '@refinio/source.core':
         specifier: file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz
-        version: file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/source.media':
         specifier: file:../fotos.expo/vendor/refinio-source.media-0.1.0-75064dd55994453a.tgz
-        version: file:../fotos.expo/vendor/refinio-source.media-0.1.0-75064dd55994453a.tgz(@refinio/media.core@file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:../fotos.expo/vendor/refinio-source.media-0.1.0-75064dd55994453a.tgz(@refinio/media.core@file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/space.core':
         specifier: file:../fotos.expo/vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz
-        version: file:../fotos.expo/vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:../fotos.expo/vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/sync.core':
         specifier: file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz
-        version: file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/tag.core':
         specifier: file:../fotos.expo/vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz
-        version: file:../fotos.expo/vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:../fotos.expo/vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/transport.browser':
         specifier: file:../fotos.expo/vendor/refinio-transport.browser-0.1.0-0d7c78e08a5837e9.tgz
-        version: file:../fotos.expo/vendor/refinio-transport.browser-0.1.0-0d7c78e08a5837e9.tgz(2w6r6mo4bi7jrjio25vxdbnb4q)
+        version: file:../fotos.expo/vendor/refinio-transport.browser-0.1.0-0d7c78e08a5837e9.tgz(gqon36zsby5bghgeuqfv3pmz2m)
       '@refinio/transport.core':
         specifier: file:../fotos.expo/vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz
-        version: file:../fotos.expo/vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:../fotos.expo/vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/trie.core':
         specifier: file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz
-        version: file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/trust.abac':
         specifier: file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz
-        version: file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(dvp42g22vylh32ejm2meqtjnei)
+        version: file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(zn3cok4n7pzidhhxezmw34ve7a)
       '@refinio/trust.api':
         specifier: file:../fotos.expo/vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz
-        version: file:../fotos.expo/vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:../fotos.expo/vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/trust.core':
         specifier: file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
-        version: file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/trust.me':
         specifier: file:../fotos.expo/vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz
-        version: file:../fotos.expo/vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(2h4zijtewmghp5d5pemvnomypa)
+        version: file:../fotos.expo/vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(yfkvjomazefgica6vwjqx6n7ri)
       '@refinio/ui.core':
         specifier: file:../fotos.expo/vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz
-        version: file:../fotos.expo/vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz(ar52tyooqyhwzb5jesj5cphdq4)
+        version: file:../fotos.expo/vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz(jiufwfykzndziyubis4gky43jq)
       '@types/react-dom':
         specifier: ~19.2.3
         version: 19.2.7(@types/react@19.2.18)
       '@vger/vger.core':
         specifier: file:../fotos.expo/vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz
-        version: file:../fotos.expo/vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(rf4wygdr7job2lgyqxhhn7saoe)
+        version: file:../fotos.expo/vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(a6mplcr67ersdgsc6olezudb5i)
       '@vger/vger.glue':
         specifier: file:../fotos.expo/vendor/vger-vger.glue-1.0.0-e5cd9c867c936e07.tgz
-        version: file:../fotos.expo/vendor/vger-vger.glue-1.0.0-e5cd9c867c936e07.tgz(ie3cukeyyua3nob4y2vjtvrfwq)
+        version: file:../fotos.expo/vendor/vger-vger.glue-1.0.0-e5cd9c867c936e07.tgz(bczpjs7xw2dptkn5ptkvpot3mi)
       assert:
         specifier: ^2.1.0
         version: 2.1.0
@@ -1015,7 +1015,7 @@ packages:
     version: 1.0.0
     peerDependencies:
       '@glueone/glue.core': file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trust.abac': file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz
       '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
@@ -1027,7 +1027,7 @@ packages:
       '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
       '@refinio/group.core': file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz
       '@refinio/meaning.core': file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
 
@@ -1221,7 +1221,7 @@ packages:
       '@refinio/instrumentation.core': file:../fotos.expo/vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz
       '@refinio/llm.one': '*'
       '@refinio/media.core': file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/qa.protocol': '*'
       '@refinio/settings.core': file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz
@@ -1251,7 +1251,7 @@ packages:
     version: 1.0.0
     peerDependencies:
       '@refinio/cube.core': file:../fotos.expo/vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
 
@@ -1263,7 +1263,7 @@ packages:
       '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
       '@refinio/chat.surface': '*'
       '@refinio/device.core': file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz
       '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
@@ -1276,7 +1276,7 @@ packages:
       '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
       '@refinio/device.core': file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz
       '@refinio/group.core': file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/space.core': file:../fotos.expo/vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz
       '@refinio/sync.core': file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz
@@ -1298,7 +1298,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
 
@@ -1307,7 +1307,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/meaning.core': file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz
 
@@ -1316,7 +1316,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/cube.space': '*'
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.discovery': '*'
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/space.core': file:../fotos.expo/vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz
@@ -1332,13 +1332,13 @@ packages:
     resolution: {integrity: sha512-Y0KAFjUz3c9kIO+7uV/rLb/ZE66SvB7xq7ZPRFoPPSY6VYM7Dh8VGXlu0Rq/PviMzOLKUpfn/b9hE7GUzGJhew==, tarball: file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/instrumentation.core@file:../fotos.expo/vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz':
     resolution: {integrity: sha512-bE4s/zjzH20lGhpl/Ircgotox/NqqIxasYzVI0TYKusAUxKvqmyZmMo38Jq0i04ZOTSbb/xFXYo15iGeJhVPuQ==, tarball: file:../fotos.expo/vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz
 
   '@refinio/knowledge.core@file:../fotos.expo/vendor/refinio-knowledge.core-0.1.0-0dd19d9d81afd211.tgz':
@@ -1346,7 +1346,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/source.agent': 0.1.0
       '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz
 
@@ -1354,19 +1354,19 @@ packages:
     resolution: {integrity: sha512-VZzDrX+xK8mxV7TUti0LvoE0cycu4yFfEcjo2TApH2eMd/wR9jxcg1C8MfDI0N1btEoMQilGr5N3mhHMhjAwxg==, tarball: file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/meaning.core@file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz':
     resolution: {integrity: sha512-lFjxyEzUIysiKz+xph0eqjCKFrmgPgS+0JLynDUhnN+pUDOWjjpGeM6Xn2MO2HNZDb9SzLJwpsRIIYXcPLvxuQ==, tarball: file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/media.core@file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz':
     resolution: {integrity: sha512-dXFsWs7I8M7WLKXDFZ2KeqHQkKdXv7k0i4xkuJYcqIUxXTHCnaI0590tN06RXBDbsvkUEmjQdAJbMqoUfcP4xw==, tarball: file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/media.expo@file:../fotos.expo/vendor/refinio-media.expo-0.1.0-4df5969da7db809e.tgz':
     resolution: {integrity: sha512-W9n020gD6WHc76+PQNa/Ulrk9KsRfJ+IdIfM3E6ODlaw+iR7+dLmEUH/TiqonYaaXThjhDLQ157kPaOv6nRJJA==, tarball: file:../fotos.expo/vendor/refinio-media.expo-0.1.0-4df5969da7db809e.tgz}
@@ -1378,34 +1378,34 @@ packages:
     resolution: {integrity: sha512-IqN6HpzoJG9AsPJBMQU4awHDGZb8XVZYZjqcdAcRaLXoT96VxS10MnWHjlZCVqaVy0y9cONyqo3z2f/GaAji3g==, tarball: file:../fotos.expo/vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       expo: '*'
       expo-crypto: '*'
       expo-file-system: '>=19.0.0'
       expo-secure-store: '*'
 
-  '@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz':
-    resolution: {integrity: sha512-ugPbTtO4rrBOnL/mIv5JvxAUH+uEeb+DYN2NJSYoOecqAyB5C+JANjLM6v6yL7sxzSO5UExGIvTmntzbx0x4YQ==, tarball: file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz}
+  '@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz':
+    resolution: {integrity: sha512-AS3syMMmaM5vZMX8ZQPwub03zTFOzuzF7xXDe429D4WWeyCYKO07HuSgvxfa2eKFQXqNZT4YqwsQC1qweN4EbQ==, tarball: file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz}
     version: 0.6.1-beta-4
 
   '@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz':
     resolution: {integrity: sha512-ksk6MH2HZtpPAqgazC0soZ37NZkRB8VIU7X/gTg5a1VikUHL+GC1xjB2oySKAqndC3K5q8QK7wiLTYIjhezOmA==, tarball: file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz}
     version: 14.1.0-beta-8
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/provenance.core@file:../fotos.expo/vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz':
     resolution: {integrity: sha512-3DMX6YglJL/v97ObDBJgXEhNmUGZ+Omji8CqRjDKT++WAc0ClkvVtMrhejKsK9hQedgoUb5mjm3hiUPxlsO6yw==, tarball: file:../fotos.expo/vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/settings.core@file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz':
     resolution: {integrity: sha512-koZrpbSUArJ5VrNncN65D96qfDTNpCKbLzeIB+pQIgRelFwE61LpJ7MvvzzXHyYDjLNooxyGa4kwBJxReQmIOQ==, tarball: file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz}
     version: 0.1.0
     peerDependencies:
       '@glueone/glue.core': file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       react: '>=17.0.0'
 
@@ -1420,7 +1420,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/trust.pdf': file:../fotos.expo/vendor/refinio-trust.pdf-0.1.0-2699dc2098955b6d.tgz
 
   '@refinio/source.media@file:../fotos.expo/vendor/refinio-source.media-0.1.0-75064dd55994453a.tgz':
@@ -1428,7 +1428,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/media.core': file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz
 
@@ -1437,7 +1437,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/matching.core': file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz
 
   '@refinio/sync.core@file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz':
@@ -1448,7 +1448,7 @@ packages:
     resolution: {integrity: sha512-mg7445HIWdAFSsE0RgwzFPrvPxWq7nv7it7HLewPF8Run1x9fbwKWF8n3/W26b/oxSvBR7wF9dbZviFiGuJwBg==, tarball: file:../fotos.expo/vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz
 
@@ -1462,20 +1462,20 @@ packages:
     version: 0.1.0
     engines: {node: '>=18.0.0'}
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
 
   '@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz':
     resolution: {integrity: sha512-E7uF/r1zzYyQ++0Vsq0ifB5OdqHeF4TJ/jwCt3UoSlF+RuobLPLTgIVnUYZd1MSLDvvHvcwUdLmrSSQlCdYC0Q==, tarball: file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz}
     version: 0.0.1
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/trust.abac@file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz':
     resolution: {integrity: sha512-YIraO8Oq5VmJmdmkaZi9P/nNEsZVz/SiEhj3OhYPP9sdOHqvZpfKyicFSjzQdtI+nb6u0jfRROzTy2ByJ8U8dg==, tarball: file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/tag.core': file:../fotos.expo/vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz
       '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz
@@ -1485,14 +1485,14 @@ packages:
     resolution: {integrity: sha512-lTkpq7s26Zy7PFtPrpS51C2XYiocxi2u1Gqdea/M5ERctOo8lcER6Q/nYFrc+Pxy93IWH5rfzyC/V7y8hu9U8w==, tarball: file:../fotos.expo/vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz}
     version: 1.0.0
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
 
   '@refinio/trust.core@file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz':
     resolution: {integrity: sha512-0ACT6U24i9d9egtZn0na4KuytYlWP+CLJVutUD1pa2tXusXHYyciIbtJHyNfuHRFW7A2xkQX7IxaeudB2eppbQ==, tarball: file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz}
     version: 1.0.0
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
 
   '@refinio/trust.me@file:../fotos.expo/vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz':
@@ -1500,7 +1500,7 @@ packages:
     version: 1.0.0
     peerDependencies:
       '@refinio/api': file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/sync.core': file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz
       '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
@@ -1509,7 +1509,7 @@ packages:
     resolution: {integrity: sha512-D1/EfbSbeo5YK65EBlvbgNvimyo/X1cYTl8M6SKMJlgtmrbZk7qCMDivw+sjGEwQ2UiekGVj4NJQGOma6SShlg==, tarball: file:../fotos.expo/vendor/refinio-trust.pdf-0.1.0-2699dc2098955b6d.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/ui.core@file:../fotos.expo/vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz':
     resolution: {integrity: sha512-oqW3oc43QY8z3CD3Uifq5kO5Yd2LPHhumjB/7M+ux70jibZMWICi1kS2I9MiEf1YwZmvhQdc/AKGNpKRCFTzwA==, tarball: file:../fotos.expo/vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz}
@@ -1522,7 +1522,7 @@ packages:
       '@refinio/contact.core': file:../fotos.expo/vendor/refinio-contact.core-0.1.0-1f822003651c4f4e.tgz
       '@refinio/job.core': '*'
       '@refinio/memory.core': 0.1.0
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz
       '@refinio/trust.abac': file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz
@@ -1817,7 +1817,7 @@ packages:
       '@refinio/memory.core': 0.1.0
       '@refinio/memory.refinement': 0.1.0
       '@refinio/module.core': 0.1.0
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/orchestration.ai': 1.0.0
       '@refinio/orchestration.core': 1.0.0
@@ -1873,7 +1873,7 @@ packages:
       '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
       '@refinio/calendar.core': '*'
       '@refinio/connection.core': file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/settings.core': file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz
       '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz
@@ -5668,27 +5668,27 @@ snapshots:
       chalk: 4.1.2
       js-yaml: 4.3.2
 
-  '@glueone/auth.core@file:../fotos.expo/vendor/glueone-auth.core-1.0.0-cc065116886511cb.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trust.abac@file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(dvp42g22vylh32ejm2meqtjnei))(@refinio/trust.core@file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))':
+  '@glueone/auth.core@file:../fotos.expo/vendor/glueone-auth.core-1.0.0-cc065116886511cb.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trust.abac@file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(zn3cok4n7pzidhhxezmw34ve7a))(@refinio/trust.core@file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))':
     dependencies:
-      '@glueone/glue.core': file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.abac': file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(dvp42g22vylh32ejm2meqtjnei)
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@glueone/glue.core': file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.abac': file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(zn3cok4n7pzidhhxezmw34ve7a)
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       base64-js: 1.5.1
       hash-wasm: 4.12.0
       tweetnacl: 1.0.3
 
-  '@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q)':
+  '@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm)':
     dependencies:
-      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee)
-      '@refinio/group.core': file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/matching.core': file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/meaning.core': file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm)
+      '@refinio/group.core': file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/matching.core': file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/meaning.core': file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       base64-js: 1.5.1
 
   '@hono/node-server@2.1.5(hono@4.13.13)':
@@ -5943,104 +5943,104 @@ snapshots:
 
   '@react-native/normalize-colors@0.86.3': {}
 
-  '@refinio/api@file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(ha3f56zlvdps3dkqnj5byzl3qi)':
+  '@refinio/api@file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(xq5epr6rwrsknysu67ho2hktiu)':
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.2
-      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee)
-      '@refinio/connection.core': file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(obfxbvcq3qlmvbgm3unghobiru)
-      '@refinio/cube.core': file:../fotos.expo/vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/instrumentation.core': file:../fotos.expo/vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/media.core': file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/tag.core': file:../fotos.expo/vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/transport.core': file:../fotos.expo/vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.abac': file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(dvp42g22vylh32ejm2meqtjnei)
-      '@refinio/trust.api': file:../fotos.expo/vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm)
+      '@refinio/connection.core': file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(uq5sutqlnv2pgu3ju66ocjkdbe)
+      '@refinio/cube.core': file:../fotos.expo/vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/instrumentation.core': file:../fotos.expo/vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/media.core': file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/tag.core': file:../fotos.expo/vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/transport.core': file:../fotos.expo/vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.abac': file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(zn3cok4n7pzidhhxezmw34ve7a)
+      '@refinio/trust.api': file:../fotos.expo/vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@resvg/resvg-js': 2.6.2
       express: 4.22.3
       fflate: 0.8.2
       node-fetch: 3.3.2
     optionalDependencies:
-      '@glueone/glue.core': file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q)
-      '@refinio/device.core': file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(vpkyjtb6dm54urz56jre6xnm2y)
-      '@refinio/settings.core': file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3)
-      '@refinio/settings.devices': file:../fotos.expo/vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3))
+      '@glueone/glue.core': file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm)
+      '@refinio/device.core': file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(j47asqt7sevqhrl2biyip2p3ja)
+      '@refinio/settings.core': file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3)
+      '@refinio/settings.devices': file:../fotos.expo/vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3))
     transitivePeerDependencies:
       - '@cfworker/json-schema'
       - supports-color
 
-  '@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee)':
+  '@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm)':
     dependencies:
-      '@refinio/cube.core': file:../fotos.expo/vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/cube.core': file:../fotos.expo/vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       base64-js: 1.5.1
 
-  '@refinio/chat.core@file:../fotos.expo/vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(3r5azzdur7747z3k5fhf5aulb4)':
+  '@refinio/chat.core@file:../fotos.expo/vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(ublohwq5muthd7ruiafmx753aq)':
     dependencies:
-      '@refinio/api': file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(ha3f56zlvdps3dkqnj5byzl3qi)
-      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee)
-      '@refinio/contact.core': file:../fotos.expo/vendor/refinio-contact.core-0.1.0-1f822003651c4f4e.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trust.core@file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))
-      '@refinio/device.core': file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(vpkyjtb6dm54urz56jre6xnm2y)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/api': file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(xq5epr6rwrsknysu67ho2hktiu)
+      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm)
+      '@refinio/contact.core': file:../fotos.expo/vendor/refinio-contact.core-0.1.0-1f822003651c4f4e.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trust.core@file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))
+      '@refinio/device.core': file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(j47asqt7sevqhrl2biyip2p3ja)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
 
-  '@refinio/connection.core@file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(obfxbvcq3qlmvbgm3unghobiru)':
+  '@refinio/connection.core@file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(uq5sutqlnv2pgu3ju66ocjkdbe)':
     dependencies:
-      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee)
-      '@refinio/device.core': file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(vpkyjtb6dm54urz56jre6xnm2y)
-      '@refinio/group.core': file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/space.core': file:../fotos.expo/vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/sync.core': file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/transport.core': file:../fotos.expo/vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.abac': file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(dvp42g22vylh32ejm2meqtjnei)
+      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm)
+      '@refinio/device.core': file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(j47asqt7sevqhrl2biyip2p3ja)
+      '@refinio/group.core': file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/space.core': file:../fotos.expo/vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/sync.core': file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/transport.core': file:../fotos.expo/vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.abac': file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(zn3cok4n7pzidhhxezmw34ve7a)
       bonjour-service: 1.4.4
       debug: 4.4.3
     optionalDependencies:
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       ws: 8.22.0
     transitivePeerDependencies:
       - supports-color
 
-  '@refinio/contact.core@file:../fotos.expo/vendor/refinio-contact.core-0.1.0-1f822003651c4f4e.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trust.core@file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))':
+  '@refinio/contact.core@file:../fotos.expo/vendor/refinio-contact.core-0.1.0-1f822003651c4f4e.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trust.core@file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))':
     dependencies:
-      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
 
-  '@refinio/cube.core@file:../fotos.expo/vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/cube.core@file:../fotos.expo/vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/meaning.core': file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/meaning.core': file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/device.core@file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(vpkyjtb6dm54urz56jre6xnm2y)':
+  '@refinio/device.core@file:../fotos.expo/vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(j47asqt7sevqhrl2biyip2p3ja)':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/space.core': file:../fotos.expo/vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/space.core': file:../fotos.expo/vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
 
-  '@refinio/fotos.core@file:../fotos.expo/vendor/refinio-fotos.core-0.1.0-647aa0ade0cfb1c6.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/sync.core@file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))':
+  '@refinio/fotos.core@file:../fotos.expo/vendor/refinio-fotos.core-0.1.0-647aa0ade0cfb1c6.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/sync.core@file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))':
     dependencies:
-      '@refinio/matching.core': file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/meaning.core': file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/media.core': file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/provenance.core': file:../fotos.expo/vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/sync.core': file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/matching.core': file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/meaning.core': file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/media.core': file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/provenance.core': file:../fotos.expo/vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/sync.core': file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       exifreader: 4.55.1
     transitivePeerDependencies:
       - '@refinio/one.models'
@@ -6048,47 +6048,47 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@refinio/group.core@file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/group.core@file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/instrumentation.core@file:../fotos.expo/vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/instrumentation.core@file:../fotos.expo/vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/knowledge.core@file:../fotos.expo/vendor/refinio-knowledge.core-0.1.0-0dd19d9d81afd211.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/knowledge.core@file:../fotos.expo/vendor/refinio-knowledge.core-0.1.0-0dd19d9d81afd211.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/matching.core@file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/matching.core@file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/meaning.core@file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/meaning.core@file:../fotos.expo/vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/media.core@file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/media.core@file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/media.expo@file:../fotos.expo/vendor/refinio-media.expo-0.1.0-4df5969da7db809e.tgz(expo@57.0.34(@babel/core@7.29.7)(react-dom@19.2.3(react@19.2.3))(react-native-tvos@0.86.3-0)(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3)(react-native-tvos@0.86.3-0)(react@19.2.3))(react@19.2.3)(typescript@6.0.3))':
     dependencies:
       expo: 57.0.34(@babel/core@7.29.7)(react-dom@19.2.3(react@19.2.3))(react-native-tvos@0.86.3-0)(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3)(react-native-tvos@0.86.3-0)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
 
-  '@refinio/one.core-expo@file:../fotos.expo/vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz(23cqkuhfchhueb3m5ggsnkbx7y)':
+  '@refinio/one.core-expo@file:../fotos.expo/vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz(4x76jacs7q7mslskrdjm5xutwa)':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       expo: 57.0.34(@babel/core@7.29.7)(react-dom@19.2.3(react@19.2.3))(react-native-tvos@0.86.3-0)(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3)(react-native-tvos@0.86.3-0)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
       expo-crypto: 57.0.4(expo@57.0.34(@babel/core@7.29.7)(react-dom@19.2.3(react@19.2.3))(react-native-tvos@0.86.3-0)(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3)(react-native-tvos@0.86.3-0)(react@19.2.3))(react@19.2.3)(typescript@6.0.3))
       expo-file-system: 57.0.7(expo@57.0.34(@babel/core@7.29.7)(react-dom@19.2.3(react@19.2.3))(react-native-tvos@0.86.3-0)(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3)(react-native-tvos@0.86.3-0)(react@19.2.3))(react@19.2.3)(typescript@6.0.3))(react-native-tvos@0.86.3-0)
       expo-secure-store: 57.0.4(expo@57.0.34(@babel/core@7.29.7)(react-dom@19.2.3(react@19.2.3))(react-native-tvos@0.86.3-0)(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3)(react-native-tvos@0.86.3-0)(react@19.2.3))(react@19.2.3)(typescript@6.0.3))
       tweetnacl: 1.0.3
 
-  '@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz':
+  '@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz':
     dependencies:
       '@noble/curves': 1.9.7
       base64-js: 1.5.1
@@ -6101,9 +6101,9 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       base64-js: 1.5.1
       isomorphic-ws: 5.0.0(ws@8.22.0)
       node-fetch: 3.3.2
@@ -6114,59 +6114,59 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@refinio/provenance.core@file:../fotos.expo/vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/provenance.core@file:../fotos.expo/vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/settings.core@file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3)':
+  '@refinio/settings.core@file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3)':
     dependencies:
-      '@glueone/glue.core': file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@glueone/glue.core': file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       react: 19.2.3
 
-  '@refinio/settings.devices@file:../fotos.expo/vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3))':
+  '@refinio/settings.devices@file:../fotos.expo/vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3))':
     dependencies:
-      '@refinio/settings.core': file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3)
+      '@refinio/settings.core': file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3)
 
-  '@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/source.media@file:../fotos.expo/vendor/refinio-source.media-0.1.0-75064dd55994453a.tgz(@refinio/media.core@file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/source.media@file:../fotos.expo/vendor/refinio-source.media-0.1.0-75064dd55994453a.tgz(@refinio/media.core@file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/media.core': file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/media.core': file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/space.core@file:../fotos.expo/vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/space.core@file:../fotos.expo/vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/matching.core': file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/matching.core': file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/sync.core@file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/sync.core@file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
     transitivePeerDependencies:
       - '@refinio/one.models'
       - bufferutil
       - supports-color
       - utf-8-validate
 
-  '@refinio/tag.core@file:../fotos.expo/vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/tag.core@file:../fotos.expo/vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/transport.browser@file:../fotos.expo/vendor/refinio-transport.browser-0.1.0-0d7c78e08a5837e9.tgz(2w6r6mo4bi7jrjio25vxdbnb4q)':
+  '@refinio/transport.browser@file:../fotos.expo/vendor/refinio-transport.browser-0.1.0-0d7c78e08a5837e9.tgz(gqon36zsby5bghgeuqfv3pmz2m)':
     dependencies:
-      '@refinio/connection.core': file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(obfxbvcq3qlmvbgm3unghobiru)
-      '@refinio/transport.core': file:../fotos.expo/vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/connection.core': file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(uq5sutqlnv2pgu3ju66ocjkdbe)
+      '@refinio/transport.core': file:../fotos.expo/vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
     transitivePeerDependencies:
       - '@refinio/assembly.core'
       - '@refinio/device.core'
@@ -6181,61 +6181,61 @@ snapshots:
       - supports-color
       - ws
 
-  '@refinio/transport.core@file:../fotos.expo/vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/transport.core@file:../fotos.expo/vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
 
-  '@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/trust.abac@file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(dvp42g22vylh32ejm2meqtjnei)':
+  '@refinio/trust.abac@file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(zn3cok4n7pzidhhxezmw34ve7a)':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/tag.core': file:../fotos.expo/vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/tag.core': file:../fotos.expo/vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trie.core': file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
 
-  '@refinio/trust.api@file:../fotos.expo/vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/trust.api@file:../fotos.expo/vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/trust.core@file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/trust.core@file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/trust.me@file:../fotos.expo/vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(2h4zijtewmghp5d5pemvnomypa)':
+  '@refinio/trust.me@file:../fotos.expo/vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(yfkvjomazefgica6vwjqx6n7ri)':
     dependencies:
-      '@refinio/api': file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(ha3f56zlvdps3dkqnj5byzl3qi)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/sync.core': file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/api': file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(xq5epr6rwrsknysu67ho2hktiu)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/sync.core': file:../fotos.expo/vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
 
-  '@refinio/trust.pdf@file:../fotos.expo/vendor/refinio-trust.pdf-0.1.0-2699dc2098955b6d.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/trust.pdf@file:../fotos.expo/vendor/refinio-trust.pdf-0.1.0-2699dc2098955b6d.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/ui.core@file:../fotos.expo/vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz(ar52tyooqyhwzb5jesj5cphdq4)':
+  '@refinio/ui.core@file:../fotos.expo/vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz(jiufwfykzndziyubis4gky43jq)':
     dependencies:
-      '@refinio/api': file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(ha3f56zlvdps3dkqnj5byzl3qi)
-      '@refinio/chat.core': file:../fotos.expo/vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(3r5azzdur7747z3k5fhf5aulb4)
-      '@refinio/connection.core': file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(obfxbvcq3qlmvbgm3unghobiru)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.abac': file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(dvp42g22vylh32ejm2meqtjnei)
-      '@refinio/trust.api': file:../fotos.expo/vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.me': file:../fotos.expo/vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(2h4zijtewmghp5d5pemvnomypa)
-      '@vger/vger.core': file:../fotos.expo/vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(rf4wygdr7job2lgyqxhhn7saoe)
+      '@refinio/api': file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(xq5epr6rwrsknysu67ho2hktiu)
+      '@refinio/chat.core': file:../fotos.expo/vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(ublohwq5muthd7ruiafmx753aq)
+      '@refinio/connection.core': file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(uq5sutqlnv2pgu3ju66ocjkdbe)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.abac': file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(zn3cok4n7pzidhhxezmw34ve7a)
+      '@refinio/trust.api': file:../fotos.expo/vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.me': file:../fotos.expo/vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(yfkvjomazefgica6vwjqx6n7ri)
+      '@vger/vger.core': file:../fotos.expo/vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(a6mplcr67ersdgsc6olezudb5i)
       react: 19.2.3
 
   '@resvg/resvg-js-android-arm-eabi@2.6.2':
@@ -6421,30 +6421,30 @@ snapshots:
 
   '@ungap/structured-clone@1.4.0': {}
 
-  '@vger/vger.core@file:../fotos.expo/vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(rf4wygdr7job2lgyqxhhn7saoe)':
+  '@vger/vger.core@file:../fotos.expo/vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(a6mplcr67ersdgsc6olezudb5i)':
     dependencies:
       '@anthropic-ai/sdk': 0.65.0(zod@4.6.7)
-      '@glueone/glue.core': file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q)
-      '@refinio/api': file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(ha3f56zlvdps3dkqnj5byzl3qi)
-      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee)
-      '@refinio/chat.core': file:../fotos.expo/vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(3r5azzdur7747z3k5fhf5aulb4)
-      '@refinio/group.core': file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/instrumentation.core': file:../fotos.expo/vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/knowledge.core': file:../fotos.expo/vendor/refinio-knowledge.core-0.1.0-0dd19d9d81afd211.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/matching.core': file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/media.core': file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/provenance.core': file:../fotos.expo/vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/settings.core': file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3)
-      '@refinio/settings.devices': file:../fotos.expo/vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3))
-      '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/tag.core': file:../fotos.expo/vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.abac': file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(dvp42g22vylh32ejm2meqtjnei)
-      '@refinio/trust.api': file:../fotos.expo/vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.me': file:../fotos.expo/vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(2h4zijtewmghp5d5pemvnomypa)
-      '@refinio/trust.pdf': file:../fotos.expo/vendor/refinio-trust.pdf-0.1.0-2699dc2098955b6d.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@glueone/glue.core': file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm)
+      '@refinio/api': file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(xq5epr6rwrsknysu67ho2hktiu)
+      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm)
+      '@refinio/chat.core': file:../fotos.expo/vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(ublohwq5muthd7ruiafmx753aq)
+      '@refinio/group.core': file:../fotos.expo/vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/instrumentation.core': file:../fotos.expo/vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/knowledge.core': file:../fotos.expo/vendor/refinio-knowledge.core-0.1.0-0dd19d9d81afd211.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/source.core@file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/matching.core': file:../fotos.expo/vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/media.core': file:../fotos.expo/vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/provenance.core': file:../fotos.expo/vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/settings.core': file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3)
+      '@refinio/settings.devices': file:../fotos.expo/vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3))
+      '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/tag.core': file:../fotos.expo/vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:../fotos.expo/vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.abac': file:../fotos.expo/vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(zn3cok4n7pzidhhxezmw34ve7a)
+      '@refinio/trust.api': file:../fotos.expo/vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.me': file:../fotos.expo/vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(yfkvjomazefgica6vwjqx6n7ri)
+      '@refinio/trust.pdf': file:../fotos.expo/vendor/refinio-trust.pdf-0.1.0-2699dc2098955b6d.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       ajv: 8.20.0
       docx: 9.14.0
       fast-xml-parser: 4.5.7
@@ -6458,19 +6458,19 @@ snapshots:
       - supports-color
       - zod
 
-  '@vger/vger.glue@file:../fotos.expo/vendor/vger-vger.glue-1.0.0-e5cd9c867c936e07.tgz(ie3cukeyyua3nob4y2vjtvrfwq)':
+  '@vger/vger.glue@file:../fotos.expo/vendor/vger-vger.glue-1.0.0-e5cd9c867c936e07.tgz(bczpjs7xw2dptkn5ptkvpot3mi)':
     dependencies:
-      '@glueone/glue.core': file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q)
-      '@refinio/api': file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(ha3f56zlvdps3dkqnj5byzl3qi)
-      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee)
-      '@refinio/connection.core': file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(obfxbvcq3qlmvbgm3unghobiru)
-      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/settings.core': file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(svv2jfcaiayew67qmzkmyjlx3q))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3)
-      '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(gegdnlxmym2uj4t3eiarich3ee))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.me': file:../fotos.expo/vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(2h4zijtewmghp5d5pemvnomypa)
-      '@vger/vger.core': file:../fotos.expo/vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(rf4wygdr7job2lgyqxhhn7saoe)
+      '@glueone/glue.core': file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm)
+      '@refinio/api': file:../fotos.expo/vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(xq5epr6rwrsknysu67ho2hktiu)
+      '@refinio/assembly.core': file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm)
+      '@refinio/connection.core': file:../fotos.expo/vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(uq5sutqlnv2pgu3ju66ocjkdbe)
+      '@refinio/one.core': file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/settings.core': file:../fotos.expo/vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:../fotos.expo/vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(fzissuhlhebkwj4qfotmf7wyzm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3)
+      '@refinio/source.core': file:../fotos.expo/vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:../fotos.expo/vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(higrzlwjazx7u3hxfgasm7lbpm))(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:../fotos.expo/vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:../fotos.expo/vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:../fotos.expo/vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.me': file:../fotos.expo/vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(yfkvjomazefgica6vwjqx6n7ri)
+      '@vger/vger.core': file:../fotos.expo/vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(a6mplcr67ersdgsc6olezudb5i)
       base64-js: 1.5.1
 
   '@vitest/expect@3.2.7':

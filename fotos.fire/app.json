@@ -3,7 +3,7 @@
     "name": "fotos.one",
     "slug": "fotos-fire",
     "scheme": "fotosfire",
-    "version": "0.1.32",
+    "version": "0.1.33",
     "orientation": "landscape",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -19,7 +19,7 @@
         "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "versionCode": 33
+      "versionCode": 34
     },
     "plugins": [
       [

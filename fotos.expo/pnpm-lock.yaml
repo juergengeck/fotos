@@ -12,7 +12,7 @@ overrides:
   '@refinio/device.core': file:./vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz
   '@glueone/glue.core': file:./vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz
   '@refinio/meaning.core': file:./vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz
-  '@refinio/one.core': file:./vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+  '@refinio/one.core': file:./vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
   '@refinio/one.core-expo': file:./vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz
   '@refinio/one.models': file:./vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
   '@refinio/api': file:./vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz
@@ -65,10 +65,10 @@ importers:
         version: 2.36.2(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
       '@glueone/auth.core':
         specifier: file:vendor/glueone-auth.core-1.0.0-cc065116886511cb.tgz
-        version: file:vendor/glueone-auth.core-1.0.0-cc065116886511cb.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trust.abac@file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(7q7vm5ormkta6xpm4q67ynkuuy))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))
+        version: file:vendor/glueone-auth.core-1.0.0-cc065116886511cb.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trust.abac@file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(37miimm47jiug5bektdh5pme7y))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))
       '@glueone/glue.core':
         specifier: file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz
-        version: file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i)
+        version: file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u)
       '@react-native-async-storage/async-storage':
         specifier: ~2.2.0
         version: 2.2.0(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))
@@ -77,100 +77,100 @@ importers:
         version: 7.2.4(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
       '@refinio/api':
         specifier: file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz
-        version: file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(72lyp22buujlng7oxd5kdmuif4)
+        version: file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(by64lms4ai5bacswlt7ylgrbka)
       '@refinio/assembly.core':
         specifier: file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
-        version: file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4)
+        version: file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe)
       '@refinio/chat.core':
         specifier: file:vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz
-        version: file:vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(nqrtvx3p6cdya32lcudm7ahhxu)
+        version: file:vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(uc4dgrjifowet3yyj4o7tcmtwe)
       '@refinio/connection.core':
         specifier: file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz
-        version: file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(ayqb2t6lspufothpszykivzexi)
+        version: file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(q43m2sdsjk6hkkrblps53kb6ju)
       '@refinio/cube.core':
         specifier: file:vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz
-        version: file:vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/device.core':
         specifier: file:vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz
-        version: file:vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(nzrnjk3hamz4zb7p5sldo47sre)
+        version: file:vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(cogm3cdmxnzjr3kya6bekjpke4)
       '@refinio/fotos.core':
         specifier: file:vendor/refinio-fotos.core-0.1.0-647aa0ade0cfb1c6.tgz
-        version: file:vendor/refinio-fotos.core-0.1.0-647aa0ade0cfb1c6.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))
+        version: file:vendor/refinio-fotos.core-0.1.0-647aa0ade0cfb1c6.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))
       '@refinio/group.core':
         specifier: file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz
-        version: file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/instrumentation.core':
         specifier: file:vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz
-        version: file:vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/matching.core':
         specifier: file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz
-        version: file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/meaning.core':
         specifier: file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz
-        version: file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/media.core':
         specifier: file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz
-        version: file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/media.expo':
         specifier: file:vendor/refinio-media.expo-0.1.0-4df5969da7db809e.tgz
         version: file:vendor/refinio-media.expo-0.1.0-4df5969da7db809e.tgz(expo@57.0.33)
       '@refinio/one.core':
-        specifier: file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-        version: file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+        specifier: file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+        version: file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.core-expo':
         specifier: file:vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz
-        version: file:vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(expo-crypto@57.0.4(expo@57.0.33))(expo-file-system@57.0.7(expo@57.0.33)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3)))(expo-secure-store@57.0.4(expo@57.0.33))(expo@57.0.33)
+        version: file:vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(expo-crypto@57.0.4(expo@57.0.33))(expo-file-system@57.0.7(expo@57.0.33)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3)))(expo-secure-store@57.0.4(expo@57.0.33))(expo@57.0.33)
       '@refinio/one.models':
         specifier: file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
-        version: file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/provenance.core':
         specifier: file:vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz
-        version: file:vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/settings.core':
         specifier: file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz
-        version: file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3)
+        version: file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3)
       '@refinio/settings.devices':
         specifier: file:vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz
-        version: file:vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3))
+        version: file:vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3))
       '@refinio/source.core':
         specifier: file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz
-        version: file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/source.media':
         specifier: file:vendor/refinio-source.media-0.1.0-75064dd55994453a.tgz
-        version: file:vendor/refinio-source.media-0.1.0-75064dd55994453a.tgz(@refinio/media.core@file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:vendor/refinio-source.media-0.1.0-75064dd55994453a.tgz(@refinio/media.core@file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/space.core':
         specifier: file:vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz
-        version: file:vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/sync.core':
         specifier: file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz
-        version: file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/tag.core':
         specifier: file:vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz
-        version: file:vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/transport.browser':
         specifier: file:vendor/refinio-transport.browser-0.1.0-0d7c78e08a5837e9.tgz
-        version: file:vendor/refinio-transport.browser-0.1.0-0d7c78e08a5837e9.tgz(fi7hcanqexn2wb57k6646qlfae)
+        version: file:vendor/refinio-transport.browser-0.1.0-0d7c78e08a5837e9.tgz(7hh5jcqejsmm73go43i3ipbnym)
       '@refinio/transport.core':
         specifier: file:vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz
-        version: file:vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/trie.core':
         specifier: file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz
-        version: file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+        version: file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       '@refinio/trust.abac':
         specifier: file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz
-        version: file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(7q7vm5ormkta6xpm4q67ynkuuy)
+        version: file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(37miimm47jiug5bektdh5pme7y)
       '@refinio/trust.api':
         specifier: file:vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz
-        version: file:vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/trust.core':
         specifier: file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
-        version: file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+        version: file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@refinio/trust.me':
         specifier: file:vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz
-        version: file:vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(@refinio/api@file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(72lyp22buujlng7oxd5kdmuif4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))
+        version: file:vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(@refinio/api@file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(by64lms4ai5bacswlt7ylgrbka))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))
       '@refinio/ui.core':
         specifier: file:vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz
-        version: file:vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz(ohmdiic5mkwxn7uellidxcapey)
+        version: file:vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz(ejl2m7esgp6mdsekj6sppjsypa)
       '@shopify/flash-list':
         specifier: 2.0.2
         version: 2.0.2(patch_hash=mgw7ct2elsxlyaxscjfbc5pvy4)(@babel/runtime@7.29.2)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
@@ -179,10 +179,10 @@ importers:
         version: 19.2.7(@types/react@19.2.18)
       '@vger/vger.core':
         specifier: file:vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz
-        version: file:vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(5lhy4zbd3c3a3uj37743riwzqm)
+        version: file:vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(tavrbdq7nbhh6lh4zbokeifhxy)
       '@vger/vger.glue':
         specifier: file:vendor/vger-vger.glue-1.0.0-e5cd9c867c936e07.tgz
-        version: file:vendor/vger-vger.glue-1.0.0-e5cd9c867c936e07.tgz(vdzlmm3dkoj57p2jl6mci4x3se)
+        version: file:vendor/vger-vger.glue-1.0.0-e5cd9c867c936e07.tgz(kvwn7d2wcbefomd7ogafr2wdua)
       '@vger/vger.ui':
         specifier: link:../../one/packages/vger.ui
         version: link:../../one/packages/vger.ui
@@ -1118,7 +1118,7 @@ packages:
     version: 1.0.0
     peerDependencies:
       '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trust.abac': file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz
       '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
@@ -1130,7 +1130,7 @@ packages:
       '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
       '@refinio/group.core': file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz
       '@refinio/meaning.core': file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
 
@@ -1561,7 +1561,7 @@ packages:
       '@refinio/instrumentation.core': file:vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz
       '@refinio/llm.one': '*'
       '@refinio/media.core': file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/qa.protocol': '*'
       '@refinio/settings.core': file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz
@@ -1591,7 +1591,7 @@ packages:
     version: 1.0.0
     peerDependencies:
       '@refinio/cube.core': file:vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
 
@@ -1603,7 +1603,7 @@ packages:
       '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
       '@refinio/chat.surface': '*'
       '@refinio/device.core': file:vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz
       '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
@@ -1616,7 +1616,7 @@ packages:
       '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
       '@refinio/device.core': file:vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz
       '@refinio/group.core': file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/space.core': file:vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz
       '@refinio/sync.core': file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz
@@ -1638,7 +1638,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
 
@@ -1647,7 +1647,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/meaning.core': file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz
 
@@ -1656,7 +1656,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/cube.space': '*'
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.discovery': '*'
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/space.core': file:vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz
@@ -1672,13 +1672,13 @@ packages:
     resolution: {integrity: sha512-Y0KAFjUz3c9kIO+7uV/rLb/ZE66SvB7xq7ZPRFoPPSY6VYM7Dh8VGXlu0Rq/PviMzOLKUpfn/b9hE7GUzGJhew==, tarball: file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/instrumentation.core@file:vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz':
     resolution: {integrity: sha512-bE4s/zjzH20lGhpl/Ircgotox/NqqIxasYzVI0TYKusAUxKvqmyZmMo38Jq0i04ZOTSbb/xFXYo15iGeJhVPuQ==, tarball: file:vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz
 
   '@refinio/knowledge.core@file:vendor/refinio-knowledge.core-0.1.0-0dd19d9d81afd211.tgz':
@@ -1686,7 +1686,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/source.agent': 0.1.0
       '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz
 
@@ -1694,19 +1694,19 @@ packages:
     resolution: {integrity: sha512-VZzDrX+xK8mxV7TUti0LvoE0cycu4yFfEcjo2TApH2eMd/wR9jxcg1C8MfDI0N1btEoMQilGr5N3mhHMhjAwxg==, tarball: file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/meaning.core@file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz':
     resolution: {integrity: sha512-lFjxyEzUIysiKz+xph0eqjCKFrmgPgS+0JLynDUhnN+pUDOWjjpGeM6Xn2MO2HNZDb9SzLJwpsRIIYXcPLvxuQ==, tarball: file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/media.core@file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz':
     resolution: {integrity: sha512-dXFsWs7I8M7WLKXDFZ2KeqHQkKdXv7k0i4xkuJYcqIUxXTHCnaI0590tN06RXBDbsvkUEmjQdAJbMqoUfcP4xw==, tarball: file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/media.expo@file:vendor/refinio-media.expo-0.1.0-4df5969da7db809e.tgz':
     resolution: {integrity: sha512-W9n020gD6WHc76+PQNa/Ulrk9KsRfJ+IdIfM3E6ODlaw+iR7+dLmEUH/TiqonYaaXThjhDLQ157kPaOv6nRJJA==, tarball: file:vendor/refinio-media.expo-0.1.0-4df5969da7db809e.tgz}
@@ -1718,34 +1718,34 @@ packages:
     resolution: {integrity: sha512-IqN6HpzoJG9AsPJBMQU4awHDGZb8XVZYZjqcdAcRaLXoT96VxS10MnWHjlZCVqaVy0y9cONyqo3z2f/GaAji3g==, tarball: file:vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       expo: '*'
       expo-crypto: '*'
       expo-file-system: '>=19.0.0'
       expo-secure-store: '*'
 
-  '@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz':
-    resolution: {integrity: sha512-ugPbTtO4rrBOnL/mIv5JvxAUH+uEeb+DYN2NJSYoOecqAyB5C+JANjLM6v6yL7sxzSO5UExGIvTmntzbx0x4YQ==, tarball: file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz}
+  '@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz':
+    resolution: {integrity: sha512-AS3syMMmaM5vZMX8ZQPwub03zTFOzuzF7xXDe429D4WWeyCYKO07HuSgvxfa2eKFQXqNZT4YqwsQC1qweN4EbQ==, tarball: file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz}
     version: 0.6.1-beta-4
 
   '@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz':
     resolution: {integrity: sha512-ksk6MH2HZtpPAqgazC0soZ37NZkRB8VIU7X/gTg5a1VikUHL+GC1xjB2oySKAqndC3K5q8QK7wiLTYIjhezOmA==, tarball: file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz}
     version: 14.1.0-beta-8
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/provenance.core@file:vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz':
     resolution: {integrity: sha512-3DMX6YglJL/v97ObDBJgXEhNmUGZ+Omji8CqRjDKT++WAc0ClkvVtMrhejKsK9hQedgoUb5mjm3hiUPxlsO6yw==, tarball: file:vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/settings.core@file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz':
     resolution: {integrity: sha512-koZrpbSUArJ5VrNncN65D96qfDTNpCKbLzeIB+pQIgRelFwE61LpJ7MvvzzXHyYDjLNooxyGa4kwBJxReQmIOQ==, tarball: file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz}
     version: 0.1.0
     peerDependencies:
       '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       react: '>=17.0.0'
 
@@ -1760,7 +1760,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/trust.pdf': file:vendor/refinio-trust.pdf-0.1.0-2699dc2098955b6d.tgz
 
   '@refinio/source.media@file:vendor/refinio-source.media-0.1.0-75064dd55994453a.tgz':
@@ -1768,7 +1768,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/media.core': file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz
 
@@ -1777,7 +1777,7 @@ packages:
     version: 0.1.0
     peerDependencies:
       '@refinio/matching.core': file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz
 
   '@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz':
@@ -1788,7 +1788,7 @@ packages:
     resolution: {integrity: sha512-mg7445HIWdAFSsE0RgwzFPrvPxWq7nv7it7HLewPF8Run1x9fbwKWF8n3/W26b/oxSvBR7wF9dbZviFiGuJwBg==, tarball: file:vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz
 
@@ -1802,20 +1802,20 @@ packages:
     version: 0.1.0
     engines: {node: '>=18.0.0'}
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
 
   '@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz':
     resolution: {integrity: sha512-E7uF/r1zzYyQ++0Vsq0ifB5OdqHeF4TJ/jwCt3UoSlF+RuobLPLTgIVnUYZd1MSLDvvHvcwUdLmrSSQlCdYC0Q==, tarball: file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz}
     version: 0.0.1
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/trust.abac@file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz':
     resolution: {integrity: sha512-YIraO8Oq5VmJmdmkaZi9P/nNEsZVz/SiEhj3OhYPP9sdOHqvZpfKyicFSjzQdtI+nb6u0jfRROzTy2ByJ8U8dg==, tarball: file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/tag.core': file:vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz
       '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz
@@ -1825,14 +1825,14 @@ packages:
     resolution: {integrity: sha512-lTkpq7s26Zy7PFtPrpS51C2XYiocxi2u1Gqdea/M5ERctOo8lcER6Q/nYFrc+Pxy93IWH5rfzyC/V7y8hu9U8w==, tarball: file:vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz}
     version: 1.0.0
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
 
   '@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz':
     resolution: {integrity: sha512-0ACT6U24i9d9egtZn0na4KuytYlWP+CLJVutUD1pa2tXusXHYyciIbtJHyNfuHRFW7A2xkQX7IxaeudB2eppbQ==, tarball: file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz}
     version: 1.0.0
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
 
   '@refinio/trust.me@file:vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz':
@@ -1840,7 +1840,7 @@ packages:
     version: 1.0.0
     peerDependencies:
       '@refinio/api': file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/sync.core': file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz
       '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz
@@ -1849,7 +1849,7 @@ packages:
     resolution: {integrity: sha512-D1/EfbSbeo5YK65EBlvbgNvimyo/X1cYTl8M6SKMJlgtmrbZk7qCMDivw+sjGEwQ2UiekGVj4NJQGOma6SShlg==, tarball: file:vendor/refinio-trust.pdf-0.1.0-2699dc2098955b6d.tgz}
     version: 0.1.0
     peerDependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/ui.core@file:vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz':
     resolution: {integrity: sha512-oqW3oc43QY8z3CD3Uifq5kO5Yd2LPHhumjB/7M+ux70jibZMWICi1kS2I9MiEf1YwZmvhQdc/AKGNpKRCFTzwA==, tarball: file:vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz}
@@ -1862,7 +1862,7 @@ packages:
       '@refinio/contact.core': file:vendor/refinio-contact.core-0.1.0-1f822003651c4f4e.tgz
       '@refinio/job.core': '*'
       '@refinio/memory.core': 0.1.0
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz
       '@refinio/trust.abac': file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz
@@ -2164,7 +2164,7 @@ packages:
       '@refinio/memory.core': 0.1.0
       '@refinio/memory.refinement': 0.1.0
       '@refinio/module.core': 0.1.0
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/orchestration.ai': 1.0.0
       '@refinio/orchestration.core': 1.0.0
@@ -2220,7 +2220,7 @@ packages:
       '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz
       '@refinio/calendar.core': '*'
       '@refinio/connection.core': file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz
       '@refinio/settings.core': file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz
       '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz
@@ -6382,27 +6382,27 @@ snapshots:
       chalk: 4.1.2
       js-yaml: 4.1.1
 
-  '@glueone/auth.core@file:vendor/glueone-auth.core-1.0.0-cc065116886511cb.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trust.abac@file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(7q7vm5ormkta6xpm4q67ynkuuy))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))':
+  '@glueone/auth.core@file:vendor/glueone-auth.core-1.0.0-cc065116886511cb.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trust.abac@file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(37miimm47jiug5bektdh5pme7y))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))':
     dependencies:
-      '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.abac': file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(7q7vm5ormkta6xpm4q67ynkuuy)
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.abac': file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(37miimm47jiug5bektdh5pme7y)
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       base64-js: 1.5.1
       hash-wasm: 4.12.0
       tweetnacl: 1.0.3
 
-  '@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i)':
+  '@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u)':
     dependencies:
-      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4)
-      '@refinio/group.core': file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/matching.core': file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/meaning.core': file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe)
+      '@refinio/group.core': file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/matching.core': file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/meaning.core': file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       base64-js: 1.5.1
 
   '@hono/node-server@1.19.14(hono@4.12.18)':
@@ -6857,104 +6857,104 @@ snapshots:
     dependencies:
       nanoid: 3.3.12
 
-  '@refinio/api@file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(72lyp22buujlng7oxd5kdmuif4)':
+  '@refinio/api@file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(by64lms4ai5bacswlt7ylgrbka)':
     dependencies:
       '@modelcontextprotocol/sdk': 1.29.0
-      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4)
-      '@refinio/connection.core': file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(ayqb2t6lspufothpszykivzexi)
-      '@refinio/cube.core': file:vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/instrumentation.core': file:vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/media.core': file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/tag.core': file:vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/transport.core': file:vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.abac': file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(7q7vm5ormkta6xpm4q67ynkuuy)
-      '@refinio/trust.api': file:vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe)
+      '@refinio/connection.core': file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(q43m2sdsjk6hkkrblps53kb6ju)
+      '@refinio/cube.core': file:vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/instrumentation.core': file:vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/media.core': file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/tag.core': file:vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/transport.core': file:vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.abac': file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(37miimm47jiug5bektdh5pme7y)
+      '@refinio/trust.api': file:vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       '@resvg/resvg-js': 2.6.2
       express: 4.22.1
       fflate: 0.8.2
       node-fetch: 3.3.2
     optionalDependencies:
-      '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i)
-      '@refinio/device.core': file:vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(nzrnjk3hamz4zb7p5sldo47sre)
-      '@refinio/settings.core': file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3)
-      '@refinio/settings.devices': file:vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3))
+      '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u)
+      '@refinio/device.core': file:vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(cogm3cdmxnzjr3kya6bekjpke4)
+      '@refinio/settings.core': file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3)
+      '@refinio/settings.devices': file:vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3))
     transitivePeerDependencies:
       - '@cfworker/json-schema'
       - supports-color
 
-  '@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4)':
+  '@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe)':
     dependencies:
-      '@refinio/cube.core': file:vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/cube.core': file:vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       base64-js: 1.5.1
 
-  '@refinio/chat.core@file:vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(nqrtvx3p6cdya32lcudm7ahhxu)':
+  '@refinio/chat.core@file:vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(uc4dgrjifowet3yyj4o7tcmtwe)':
     dependencies:
-      '@refinio/api': file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(72lyp22buujlng7oxd5kdmuif4)
-      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4)
-      '@refinio/contact.core': file:vendor/refinio-contact.core-0.1.0-1f822003651c4f4e.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))
-      '@refinio/device.core': file:vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(nzrnjk3hamz4zb7p5sldo47sre)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/api': file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(by64lms4ai5bacswlt7ylgrbka)
+      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe)
+      '@refinio/contact.core': file:vendor/refinio-contact.core-0.1.0-1f822003651c4f4e.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))
+      '@refinio/device.core': file:vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(cogm3cdmxnzjr3kya6bekjpke4)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
 
-  '@refinio/connection.core@file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(ayqb2t6lspufothpszykivzexi)':
+  '@refinio/connection.core@file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(q43m2sdsjk6hkkrblps53kb6ju)':
     dependencies:
-      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4)
-      '@refinio/device.core': file:vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(nzrnjk3hamz4zb7p5sldo47sre)
-      '@refinio/group.core': file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/space.core': file:vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/sync.core': file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/transport.core': file:vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.abac': file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(7q7vm5ormkta6xpm4q67ynkuuy)
+      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe)
+      '@refinio/device.core': file:vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(cogm3cdmxnzjr3kya6bekjpke4)
+      '@refinio/group.core': file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/space.core': file:vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/sync.core': file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/transport.core': file:vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.abac': file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(37miimm47jiug5bektdh5pme7y)
       bonjour-service: 1.3.0
       debug: 4.4.3
     optionalDependencies:
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       ws: 8.20.0
     transitivePeerDependencies:
       - supports-color
 
-  '@refinio/contact.core@file:vendor/refinio-contact.core-0.1.0-1f822003651c4f4e.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))':
+  '@refinio/contact.core@file:vendor/refinio-contact.core-0.1.0-1f822003651c4f4e.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))':
     dependencies:
-      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
 
-  '@refinio/cube.core@file:vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/cube.core@file:vendor/refinio-cube.core-0.1.0-0de825fb3a6389b7.tgz(@refinio/meaning.core@file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/meaning.core': file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/meaning.core': file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/device.core@file:vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(nzrnjk3hamz4zb7p5sldo47sre)':
+  '@refinio/device.core@file:vendor/refinio-device.core-0.1.0-4706d24e19c100da.tgz(cogm3cdmxnzjr3kya6bekjpke4)':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/space.core': file:vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/space.core': file:vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
 
-  '@refinio/fotos.core@file:vendor/refinio-fotos.core-0.1.0-647aa0ade0cfb1c6.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))':
+  '@refinio/fotos.core@file:vendor/refinio-fotos.core-0.1.0-647aa0ade0cfb1c6.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))':
     dependencies:
-      '@refinio/matching.core': file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/meaning.core': file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/media.core': file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/provenance.core': file:vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/sync.core': file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/matching.core': file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/meaning.core': file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/media.core': file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/provenance.core': file:vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/sync.core': file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
       exifreader: 4.55.0
     transitivePeerDependencies:
       - '@refinio/one.models'
@@ -6962,47 +6962,47 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@refinio/group.core@file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/group.core@file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/instrumentation.core@file:vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/instrumentation.core@file:vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/knowledge.core@file:vendor/refinio-knowledge.core-0.1.0-0dd19d9d81afd211.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/knowledge.core@file:vendor/refinio-knowledge.core-0.1.0-0dd19d9d81afd211.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/matching.core@file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/matching.core@file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/meaning.core@file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/meaning.core@file:vendor/refinio-meaning.core-0.1.0-724dba8971ce873f.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/media.core@file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/media.core@file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
   '@refinio/media.expo@file:vendor/refinio-media.expo-0.1.0-4df5969da7db809e.tgz(expo@57.0.33)':
     dependencies:
       expo: 57.0.33(@babel/core@7.29.0)(@expo/metro-runtime@57.0.18)(expo-router@57.0.31)(react-dom@19.2.3(react@19.2.3))(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.0(@babel/core@7.29.0)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
 
-  '@refinio/one.core-expo@file:vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(expo-crypto@57.0.4(expo@57.0.33))(expo-file-system@57.0.7(expo@57.0.33)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3)))(expo-secure-store@57.0.4(expo@57.0.33))(expo@57.0.33)':
+  '@refinio/one.core-expo@file:vendor/refinio-one.core-expo-0.1.0-284941ea0c6e7798.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(expo-crypto@57.0.4(expo@57.0.33))(expo-file-system@57.0.7(expo@57.0.33)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3)))(expo-secure-store@57.0.4(expo@57.0.33))(expo@57.0.33)':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       expo: 57.0.33(@babel/core@7.29.0)(@expo/metro-runtime@57.0.18)(expo-router@57.0.31)(react-dom@19.2.3(react@19.2.3))(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.0(@babel/core@7.29.0)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
       expo-crypto: 57.0.4(expo@57.0.33)
       expo-file-system: 57.0.7(expo@57.0.33)(react-native@0.86.0(@types/react@19.2.18)(react@19.2.3))
       expo-secure-store: 57.0.4(expo@57.0.33)
       tweetnacl: 1.0.3
 
-  '@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz':
+  '@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz':
     dependencies:
       '@noble/curves': 1.9.7
       base64-js: 1.5.1
@@ -7015,9 +7015,9 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
       base64-js: 1.5.1
       isomorphic-ws: 5.0.0(ws@8.20.0)
       node-fetch: 3.3.2
@@ -7028,59 +7028,59 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@refinio/provenance.core@file:vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/provenance.core@file:vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/settings.core@file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3)':
+  '@refinio/settings.core@file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3)':
     dependencies:
-      '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       react: 19.2.3
 
-  '@refinio/settings.devices@file:vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3))':
+  '@refinio/settings.devices@file:vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3))':
     dependencies:
-      '@refinio/settings.core': file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3)
+      '@refinio/settings.core': file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3)
 
-  '@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/source.media@file:vendor/refinio-source.media-0.1.0-75064dd55994453a.tgz(@refinio/media.core@file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/source.media@file:vendor/refinio-source.media-0.1.0-75064dd55994453a.tgz(@refinio/media.core@file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/media.core': file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/media.core': file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/space.core@file:vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/space.core@file:vendor/refinio-space.core-0.1.0-c6fcd387593bd13f.tgz(@refinio/matching.core@file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/matching.core': file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/matching.core': file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
     transitivePeerDependencies:
       - '@refinio/one.models'
       - bufferutil
       - supports-color
       - utf-8-validate
 
-  '@refinio/tag.core@file:vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/tag.core@file:vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/transport.browser@file:vendor/refinio-transport.browser-0.1.0-0d7c78e08a5837e9.tgz(fi7hcanqexn2wb57k6646qlfae)':
+  '@refinio/transport.browser@file:vendor/refinio-transport.browser-0.1.0-0d7c78e08a5837e9.tgz(7hh5jcqejsmm73go43i3ipbnym)':
     dependencies:
-      '@refinio/connection.core': file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(ayqb2t6lspufothpszykivzexi)
-      '@refinio/transport.core': file:vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/connection.core': file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(q43m2sdsjk6hkkrblps53kb6ju)
+      '@refinio/transport.core': file:vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
     transitivePeerDependencies:
       - '@refinio/assembly.core'
       - '@refinio/device.core'
@@ -7095,61 +7095,61 @@ snapshots:
       - supports-color
       - ws
 
-  '@refinio/transport.core@file:vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/transport.core@file:vendor/refinio-transport.core-0.1.0-19c40bf62e3d9143.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
 
-  '@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/trust.abac@file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(7q7vm5ormkta6xpm4q67ynkuuy)':
+  '@refinio/trust.abac@file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(37miimm47jiug5bektdh5pme7y)':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/tag.core': file:vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/tag.core': file:vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trie.core': file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
 
-  '@refinio/trust.api@file:vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/trust.api@file:vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))':
+  '@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
 
-  '@refinio/trust.me@file:vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(@refinio/api@file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(72lyp22buujlng7oxd5kdmuif4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))':
+  '@refinio/trust.me@file:vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(@refinio/api@file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(by64lms4ai5bacswlt7ylgrbka))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))':
     dependencies:
-      '@refinio/api': file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(72lyp22buujlng7oxd5kdmuif4)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/sync.core': file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
+      '@refinio/api': file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(by64lms4ai5bacswlt7ylgrbka)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/sync.core': file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
 
-  '@refinio/trust.pdf@file:vendor/refinio-trust.pdf-0.1.0-2699dc2098955b6d.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)':
+  '@refinio/trust.pdf@file:vendor/refinio-trust.pdf-0.1.0-2699dc2098955b6d.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)':
     dependencies:
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
 
-  '@refinio/ui.core@file:vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz(ohmdiic5mkwxn7uellidxcapey)':
+  '@refinio/ui.core@file:vendor/refinio-ui.core-1.0.0-55201209f2b95950.tgz(ejl2m7esgp6mdsekj6sppjsypa)':
     dependencies:
-      '@refinio/api': file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(72lyp22buujlng7oxd5kdmuif4)
-      '@refinio/chat.core': file:vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(nqrtvx3p6cdya32lcudm7ahhxu)
-      '@refinio/connection.core': file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(ayqb2t6lspufothpszykivzexi)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.abac': file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(7q7vm5ormkta6xpm4q67ynkuuy)
-      '@refinio/trust.api': file:vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.me': file:vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(@refinio/api@file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(72lyp22buujlng7oxd5kdmuif4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))
-      '@vger/vger.core': file:vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(5lhy4zbd3c3a3uj37743riwzqm)
+      '@refinio/api': file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(by64lms4ai5bacswlt7ylgrbka)
+      '@refinio/chat.core': file:vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(uc4dgrjifowet3yyj4o7tcmtwe)
+      '@refinio/connection.core': file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(q43m2sdsjk6hkkrblps53kb6ju)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.abac': file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(37miimm47jiug5bektdh5pme7y)
+      '@refinio/trust.api': file:vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.me': file:vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(@refinio/api@file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(by64lms4ai5bacswlt7ylgrbka))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))
+      '@vger/vger.core': file:vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(tavrbdq7nbhh6lh4zbokeifhxy)
       react: 19.2.3
 
   '@resvg/resvg-js-android-arm-eabi@2.6.2':
@@ -7340,30 +7340,30 @@ snapshots:
 
   '@ungap/structured-clone@1.3.1': {}
 
-  '@vger/vger.core@file:vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(5lhy4zbd3c3a3uj37743riwzqm)':
+  '@vger/vger.core@file:vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(tavrbdq7nbhh6lh4zbokeifhxy)':
     dependencies:
       '@anthropic-ai/sdk': 0.65.0(zod@4.4.3)
-      '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i)
-      '@refinio/api': file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(72lyp22buujlng7oxd5kdmuif4)
-      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4)
-      '@refinio/chat.core': file:vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(nqrtvx3p6cdya32lcudm7ahhxu)
-      '@refinio/group.core': file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/instrumentation.core': file:vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/knowledge.core': file:vendor/refinio-knowledge.core-0.1.0-0dd19d9d81afd211.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/matching.core': file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/media.core': file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/provenance.core': file:vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/settings.core': file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3)
-      '@refinio/settings.devices': file:vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3))
-      '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/tag.core': file:vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.abac': file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(7q7vm5ormkta6xpm4q67ynkuuy)
-      '@refinio/trust.api': file:vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.me': file:vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(@refinio/api@file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(72lyp22buujlng7oxd5kdmuif4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))
-      '@refinio/trust.pdf': file:vendor/refinio-trust.pdf-0.1.0-2699dc2098955b6d.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
+      '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u)
+      '@refinio/api': file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(by64lms4ai5bacswlt7ylgrbka)
+      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe)
+      '@refinio/chat.core': file:vendor/refinio-chat.core-1.0.0-abfc6d476b69c0d9.tgz(uc4dgrjifowet3yyj4o7tcmtwe)
+      '@refinio/group.core': file:vendor/refinio-group.core-0.1.0-11bc4665f6259340.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/instrumentation.core': file:vendor/refinio-instrumentation.core-0.1.0-ddba3828b8d60189.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/knowledge.core': file:vendor/refinio-knowledge.core-0.1.0-0dd19d9d81afd211.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/source.core@file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/matching.core': file:vendor/refinio-matching.core-0.1.0-40ac97e56da94a90.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/media.core': file:vendor/refinio-media.core-0.1.0-1d30bf8523a55559.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/provenance.core': file:vendor/refinio-provenance.core-0.1.0-c616a522c2a13652.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/settings.core': file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3)
+      '@refinio/settings.devices': file:vendor/refinio-settings.devices-0.1.0-6f7639fbe281ed27.tgz(@refinio/settings.core@file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3))
+      '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/tag.core': file:vendor/refinio-tag.core-0.1.0-607a4e46bd41ee4a.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/trie.core@file:vendor/refinio-trie.core-0.0.1-d8e40c3e58862e19.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.abac': file:vendor/refinio-trust.abac-0.1.0-18fa4e890696103a.tgz(37miimm47jiug5bektdh5pme7y)
+      '@refinio/trust.api': file:vendor/refinio-trust.api-1.0.0-245d0c55ae1477b8.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.me': file:vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(@refinio/api@file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(by64lms4ai5bacswlt7ylgrbka))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))
+      '@refinio/trust.pdf': file:vendor/refinio-trust.pdf-0.1.0-2699dc2098955b6d.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
       ajv: 8.20.0
       docx: 9.7.1
       fast-xml-parser: 4.5.6
@@ -7377,19 +7377,19 @@ snapshots:
       - supports-color
       - zod
 
-  '@vger/vger.glue@file:vendor/vger-vger.glue-1.0.0-e5cd9c867c936e07.tgz(vdzlmm3dkoj57p2jl6mci4x3se)':
+  '@vger/vger.glue@file:vendor/vger-vger.glue-1.0.0-e5cd9c867c936e07.tgz(kvwn7d2wcbefomd7ogafr2wdua)':
     dependencies:
-      '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i)
-      '@refinio/api': file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(72lyp22buujlng7oxd5kdmuif4)
-      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4)
-      '@refinio/connection.core': file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(ayqb2t6lspufothpszykivzexi)
-      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz
-      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/settings.core': file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(dzynukic53krhxxbu3jtolyr7i))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(react@19.2.3)
-      '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(h2ysigbdjwxi3awabip6luz6r4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)
-      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))
-      '@refinio/trust.me': file:vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(@refinio/api@file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(72lyp22buujlng7oxd5kdmuif4))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-2b4f82a64d77090a.tgz)))
-      '@vger/vger.core': file:vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(5lhy4zbd3c3a3uj37743riwzqm)
+      '@glueone/glue.core': file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u)
+      '@refinio/api': file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(by64lms4ai5bacswlt7ylgrbka)
+      '@refinio/assembly.core': file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe)
+      '@refinio/connection.core': file:vendor/refinio-connection.core-0.1.0-1e79d0447a80f664.tgz(q43m2sdsjk6hkkrblps53kb6ju)
+      '@refinio/one.core': file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz
+      '@refinio/one.models': file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/settings.core': file:vendor/refinio-settings.core-0.1.0-8d6c2d2560a0833c.tgz(@glueone/glue.core@file:vendor/glueone-glue.core-1.0.0-f6355232f3707a6f.tgz(nkzy7r4m3oqcatnr5m5uudng6u))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(react@19.2.3)
+      '@refinio/source.core': file:vendor/refinio-source.core-0.1.0-c6e28a29bafeb68c.tgz(@refinio/assembly.core@file:vendor/refinio-assembly.core-1.0.0-b6d9eaac76df0bca.tgz(sp7g5rwtjo6gdrootplazyu3qe))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)
+      '@refinio/trust.core': file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))
+      '@refinio/trust.me': file:vendor/refinio-trust.me-1.0.0-71c8517b92270770.tgz(@refinio/api@file:vendor/refinio-api-0.1.0-31300fc42c7f2161.tgz(by64lms4ai5bacswlt7ylgrbka))(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz))(@refinio/sync.core@file:vendor/refinio-sync.core-0.1.0-58858480d4724fc4.tgz(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))(@refinio/trust.core@file:vendor/refinio-trust.core-1.0.0-32adf83a38adf534.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)(@refinio/one.models@file:vendor/refinio-one.models-14.1.0-beta-8-fd6fde2bb0857967.tgz(@refinio/one.core@file:vendor/refinio-one.core-0.6.1-beta-4-4eef9085c45ca837.tgz)))
+      '@vger/vger.core': file:vendor/vger-vger.core-1.0.0-a4b71cc2eafd7cf5.tgz(tavrbdq7nbhh6lh4zbokeifhxy)
       base64-js: 1.5.1
 
   '@vitest/expect@3.2.7':
