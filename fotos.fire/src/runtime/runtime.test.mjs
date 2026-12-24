@@ -1527,3 +1527,46 @@ test('RuntimeController hydrates cached boot snapshot while opening, settles on 
 
   await controller.dispose();
 });
+
+test('concurrent media arrivals during projection do not starve status ready after authorization reset, while newer authorization stays fail-closed', async () => {
+  const pass2 = deferred();
+  const pass3 = deferred();
+  let calls = 0;
+  const initialPhoto = {id: 'photo-1', name: 'Initial', mediaUri: 'file:///cache/1.jpg'};
+  const refreshedPhoto = {id: 'photo-2', name: 'Refreshed', mediaUri: 'file:///cache/2.jpg'};
+  const latestPhoto = {id: 'photo-3', name: 'Latest', mediaUri: 'file:///cache/3.jpg'};
+  const port = backend({
+    projectPhotos: async () => {
+      calls += 1;
+      if (calls === 1) return [initialPhoto];
+      if (calls === 2) return pass2.promise;
+      return pass3.promise;
+    },
+  });
+  const controller = new RuntimeController(port);
+  await controller.start();
+  assert.equal(controller.getSnapshot().status, 'ready');
+
+  // Authorization retires displayed photos with explicit verification progress.
+  port.arrival('authorization');
+  assert.equal(controller.getSnapshot().status, 'starting');
+  assert.equal(controller.getSnapshot().startupStage, 'Verifying shared library…');
+
+  // A media arrival mid-projection dirties another pass, but pass 2 is still authorization-current
+  // and must publish `ready` instead of staying stuck on "Opening your library".
+  port.arrival('media');
+  pass2.resolve([refreshedPhoto]);
+  await flush();
+  assert.equal(controller.getSnapshot().status, 'ready');
+  assert.deepEqual(controller.getSnapshot().photos.map(p => p.id), ['photo-2']);
+
+  // Meanwhile pass 3 is running for the dirty media batch; a newer authorization event
+  // invalidates pass 3 so stale pre-revocation photos are never published (fail-closed).
+  port.arrival('authorization');
+  assert.equal(controller.getSnapshot().status, 'starting');
+  pass3.resolve([latestPhoto]);
+  await flush();
+  assert.equal(controller.getSnapshot().status, 'ready');
+
+  await controller.dispose();
+});

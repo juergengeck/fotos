@@ -255,3 +255,42 @@ test('FireTvLiveFeedsManager reconciles peer supplies by IoM or selected demand 
   assert.equal(manager.hasActiveWatchDemand('peer-iphone', 'local:cam:back'), false);
   manager.dispose();
 });
+
+test('activateFeed moves watched remote supply into Now immediately before durable storage write finishes', async () => {
+  let resolveWatch;
+  const watchPending = new Promise(resolve => { resolveWatch = resolve; });
+  const manager = new FireTvLiveFeedsManager({
+    acceptWebRtcOffer: async () => {},
+    rejectWebRtcOffer: async () => {},
+    stopWebRtcSession: async () => {},
+    connectDirectCamera: async () => {},
+    stopDirectFeed: async () => {},
+    setRemoteStreamWatch: async () => {
+      await watchPending;
+    },
+  });
+
+  manager.setKnownPeers([{personId: 'peer-iphone', name: 'fotos-ios', isIom: true}]);
+  manager.setPeerLiveSupply('peer-iphone', {
+    version: 1,
+    supplierPersonId: 'peer-iphone',
+    deviceName: 'fotos-ios',
+    feeds: [{
+      streamId: 'local:cam:back',
+      title: 'Back Camera',
+      sourceKind: 'local-camera',
+      mediaKinds: 'av',
+      state: 'live',
+      remoteWakePolicy: 'live-only',
+      transports: ['webrtc-live-cast'],
+    }],
+  });
+
+  // Before watch write resolves, the feed is already in Now (connecting).
+  const activating = manager.activateFeed('supply:peer-iphone:local:cam:back');
+  assert.ok(manager.getSnapshot().now.some(f => f.feedId === 'supply:peer-iphone:local:cam:back'));
+  assert.equal(manager.getSnapshot().now[0].phase, 'connecting');
+  resolveWatch();
+  await activating;
+  manager.dispose();
+});

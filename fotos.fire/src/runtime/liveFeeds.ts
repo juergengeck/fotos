@@ -428,6 +428,10 @@ export class FireTvLiveFeedsManager {
           now: this.now(),
         });
         this.peerDemands.set(parsed.supplierPersonId, nextDemand);
+        // Move the watched supply into `Now` immediately before awaiting durable storage
+        // so the TV fullscreen `Connecting…` viewer opens with zero latency and never races
+        // with `FireTvApp`'s active-feed auto-close effect.
+        this.recomputeAndPublish();
         await this.deps.setRemoteStreamWatch?.(parsed.supplierPersonId, parsed.streamId, 'watch', nextDemand);
         this.recomputeAndPublish();
         return;

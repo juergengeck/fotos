@@ -132,7 +132,6 @@ class NativeFireTvBackend implements FireTvBackend {
   private liveSupplyRefreshDirty = false;
   private liveSupplyRefreshTimer?: ReturnType<typeof setTimeout>;
   private readonly liveStreamSyncHashes = new Set<string>();
-  private readonly grantedLiveDemandAccessKeys = new Set<string>();
   private readonly watchDemandStartedAt = new Map<string, number>();
   private activePeerProjection?: Promise<FireTvPeerStatus[]>;
   private readonly entryIdCache = new Map<string, string>();
@@ -656,9 +655,6 @@ class NativeFireTvBackend implements FireTvBackend {
           } else {
             this.watchDemandStartedAt.delete(supplierPersonId);
           }
-          // Fast path: nudge the supplier immediately over the already-open CHUM lane (~30ms)
-          // in parallel with the durable RuntimeDemand storage write.
-          this.sendLiveWatchNudge(supplierPersonId, streamId, mode, demand);
           await this.writeLocalLiveStreamDemand(supplierPersonId, String(localPersonId), demand);
         },
         openLocalMicrophone: async () => {
@@ -723,6 +719,7 @@ class NativeFireTvBackend implements FireTvBackend {
         supplierPersonId: peerId,
         runtimeInstanceId: buildFotosLiveStreamSupplyRuntimeId(localPersonId),
       } as never);
+      this.recordLiveStreamSyncHash(idHash);
       const stored = await getObjectByIdHash(idHash as never);
       return extractFotosLiveStreamSupply(stored?.obj);
     } catch {
@@ -741,39 +738,12 @@ class NativeFireTvBackend implements FireTvBackend {
         demanderPersonId: localPersonId,
         demandId: buildFotosLiveStreamDemandId(peerId),
       } as never);
+      this.recordLiveStreamSyncHash(idHash);
       const stored = await getObjectByIdHash(idHash as never);
       return extractFotosLiveStreamDemand(stored?.obj);
     } catch {
       return null;
     }
-  }
-
-  private sendLiveWatchNudge(
-    supplierPersonId: string,
-    streamId: string,
-    mode: 'watch' | 'dismiss' | 'clear',
-    demand: FotosLiveStreamDemandPayload,
-  ): void {
-    const lane = this.laneSource.active().find(
-      candidate => candidate.peerPersonId === supplierPersonId && typeof candidate.connection?.sendWithOptions === 'function',
-    );
-    if (!lane) return;
-    const t0 = Date.now();
-    void lane.connection
-      .sendWithOptions!({responseMode: 'json', timeoutMs: 2500}, 0x4c4957, {
-        type: 'live-watch-demand',
-        streamId,
-        mode,
-        demand,
-      })
-      .then(() => {
-        console.log(
-          `[FireTvRuntime][perf] live-watch-nudge ack: peer=${supplierPersonId.slice(0, 8)} stream=${streamId} mode=${mode} rtt=${Date.now() - t0}ms`,
-        );
-      })
-      .catch(() => {
-        // Best-effort fast path: older peers ignore unknown service IDs and fall back to RuntimeDemand CHUM sync.
-      });
   }
 
   private async writeLocalLiveStreamDemand(
@@ -795,16 +765,14 @@ class NativeFireTvBackend implements FireTvBackend {
       demandId: record.demandId,
     } as never);
     this.recordLiveStreamSyncHash(idHash);
-    const accessKey = `${String(idHash)}:${peerId}`;
-    if (!this.grantedLiveDemandAccessKeys.has(accessKey)) {
-      await createAccess([{
-        id: idHash as never,
-        person: [peerId as SHA256IdHash<Person>],
-        hashGroup: [],
-        mode: SET_ACCESS_MODE.ADD,
-      }]);
-      this.grantedLiveDemandAccessKeys.add(accessKey);
-    }
+    // Always invoke createAccess(ADD): one.core skips disk writes when the grant set is
+    // unchanged while ensuring KNOWN_ACCESS_GRANTS is hydrated for CHUM live wakeups.
+    await createAccess([{
+      id: idHash as never,
+      person: [peerId as SHA256IdHash<Person>],
+      hashGroup: [],
+      mode: SET_ACCESS_MODE.ADD,
+    }]);
     await storeVersionedObject(record as never);
     console.log(
       `[FireTvRuntime] live-demand write (${Date.now() - t0}ms): peer=${peerId.slice(0, 8)} watches=${demand.watches.map(w => `${w.streamId}:${w.mode}`).join(',') || 'none'}`,
@@ -1923,7 +1891,6 @@ class NativeFireTvBackend implements FireTvBackend {
       this.liveSupplyRefreshTimer = undefined;
     }
     this.liveStreamSyncHashes.clear();
-    this.grantedLiveDemandAccessKeys.clear();
     this.watchDemandStartedAt.clear();
     this.projectedVideosByPeer.clear();
     this.stopRenewals([...this.renewalStops.keys()]);

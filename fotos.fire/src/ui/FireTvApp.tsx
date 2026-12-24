@@ -166,8 +166,8 @@ function PeerStatusButton({
         minHeight: 38 * scale,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 7 * scale,
-        paddingHorizontal: 13 * scale,
+        gap: 6 * scale,
+        paddingHorizontal: 11 * scale,
         borderRadius: 999,
         backgroundColor,
         borderWidth: 2 * scale,
@@ -177,7 +177,7 @@ function PeerStatusButton({
       }}
     >
       <View style={{width: 7 * scale, height: 7 * scale, borderRadius: 4 * scale, backgroundColor: dotColor}} />
-      <Text numberOfLines={1} style={{color: textColor, fontSize: 13 * scale, fontWeight: '600', maxWidth: 185 * scale}}>
+      <Text numberOfLines={1} style={{color: textColor, fontSize: 13 * scale, fontWeight: '600', maxWidth: 165 * scale}}>
         {label}
       </Text>
       {pendingCount > 0 && (
@@ -1438,9 +1438,9 @@ export function FireTvApp({status, booting = false, startupStage, startupProgres
             contentContainerStyle={{
               flexDirection: 'row',
               alignItems: 'center',
-              gap: 10 * scale,
+              gap: 8 * scale,
               paddingVertical: 4 * scale,
-              paddingHorizontal: 6 * scale,
+              paddingHorizontal: 4 * scale,
               flexGrow: 1,
               justifyContent: 'flex-end',
             }}
@@ -1540,7 +1540,9 @@ export function FireTvApp({status, booting = false, startupStage, startupProgres
       )) : <View style={[styles.empty, {height: effectiveGridViewportHeight}]}>
         {status === 'starting' ? <>
           <ActivityIndicator color={fireTvColors.accentBright} size="large" />
-          <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600', marginTop: 22 * scale}}>Opening your library</Text>
+          <Text style={{color: '#f2f5f3', fontSize: 28 * scale, fontWeight: '600', marginTop: 22 * scale}}>
+            {peers.length > 0 && startupStage === 'Verifying shared library…' ? 'Refreshing your library' : 'Opening your library'}
+          </Text>
           <Text style={{color: '#9eafb9', fontSize: 17 * scale, marginTop: 10 * scale}}>{startupStage || 'Getting Fotos ready on this TV…'}</Text>
           <View style={{width: 340 * scale, height: 6 * scale, borderRadius: 999, backgroundColor: '#1d2d38', overflow: 'hidden', marginTop: 18 * scale}}>
             <View style={{width: `${Math.round(Math.max(0.08, Math.min(1, startupProgress ?? 0.15)) * 100)}%`, height: '100%', borderRadius: 999, backgroundColor: fireTvColors.accent}} />
@@ -1610,12 +1612,12 @@ export function FireTvApp({status, booting = false, startupStage, startupProgres
           {usbVolumes.length > 0 ? ` · USB: ${usbVolumes.map(v => v.label).join(', ')}` : ''}
           {status === 'error' && error ? ` · ${error}` : status === 'starting' && startupStage ? ` · ${startupStage}` : ''}
         </Text>
-        <Text style={{color: '#718591', fontSize: 12 * scale}}>
+        <Text numberOfLines={1} style={{color: '#718591', fontSize: 12 * scale, flexShrink: 1}}>
           {showGalleriesHome
-            ? 'D-pad  Choose gallery     ·     Select  Open     ·     Play  Slideshow'
+            ? 'D-pad Choose gallery  ·  Select Open  ·  Play Slideshow'
             : hasMultipleGalleries && photos.length > 0
-              ? 'D-pad  Explore     ·     Select  Open     ·     Back  Galleries'
-              : 'D-pad  Explore     ·     Select  Open     ·     Play  Slideshow'}
+              ? 'D-pad Explore  ·  Select Open  ·  Back Galleries'
+              : 'D-pad Explore  ·  Select Open  ·  Play Slideshow'}
         </Text>
       </View>
     </View>}
@@ -1731,7 +1733,7 @@ export function FireTvApp({status, booting = false, startupStage, startupProgres
       onSetLiveAudience={onSetLiveAudience}
       onToggleCollectionDemand={onToggleCollectionDemand}
       onSetPeerDemandPolicy={onSetPeerDemandPolicy}
-      renderButton={props => <TvButton {...props} />}
+      renderButton={props => <TvButton {...props} scale={scale} />}
     />
     <LiveStreamInfoModal
       visible={Boolean(infoFeed)}
@@ -1758,7 +1760,7 @@ export function FireTvApp({status, booting = false, startupStage, startupProgres
       onDeactivate={feedId => onDeactivateLiveFeed?.(feedId)}
       onDismiss={feedId => onDismissLiveFeed?.(feedId)}
       onOpenViewer={feed => handleSelectNowLiveFeed(feed)}
-      renderButton={props => <TvButton {...props} />}
+      renderButton={props => <TvButton {...props} scale={scale} />}
     />
     {showLiveViewer && (
       <LiveCastView

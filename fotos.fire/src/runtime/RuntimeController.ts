@@ -172,6 +172,7 @@ export class RuntimeController {
   private refreshCoalesceKind?: FireTvChange;
   private receivedSyncItems = 0;
   private dirty = false;
+  private authorizationEpoch = 0;
   private peersDirty = false;
   private disposed = false;
   private pairingGeneration = 0;
@@ -240,6 +241,9 @@ export class RuntimeController {
       if (this.disposed) return;
       this.publish({startupStage: 'Loading your gallery…', startupProgress: 0.9});
       this.unsubscribe = this.backend.subscribeChanges(change => {
+        if (change === 'authorization') {
+          this.authorizationEpoch += 1;
+        }
         if (change === 'authorization' && this.snapshot.photos.length > 0) {
           // Retire fullscreen and gallery content synchronously. Materializing
           // the next verified projection may take much longer than revocation.
@@ -254,6 +258,8 @@ export class RuntimeController {
             this.publish({
               status: 'starting',
               booting: false,
+              startupStage: 'Verifying shared library…',
+              startupProgress: 0.65,
               photos: this.usbDiscovery.photos,
               collections: this.buildCollections(this.sharedPhotos, this.sharedCollections, this.usbDiscovery.collections),
               error: undefined,
@@ -688,39 +694,47 @@ export class RuntimeController {
     // projection ran. No timer, fetch retry, or missing-prerequisite loop exists.
     while (this.dirty && !this.disposed) {
       this.dirty = false;
+      const passAuthEpoch = this.authorizationEpoch;
       try {
         const projected = this.backend.projectGalleries
           ? await this.backend.projectGalleries()
           : {photos: await this.backend.projectPhotos(), collections: []};
+        if (this.disposed || passAuthEpoch !== this.authorizationEpoch) {
+          continue;
+        }
         this.sharedPhotos = projected.photos;
         this.sharedCollections = projected.collections;
         const cacheStats = await this.backend.getCacheStats?.() ?? undefined;
-        if (!this.dirty) {
-          const merged = this.mergePhotos(projected.photos, this.usbDiscovery.photos);
-          const nextCollections = this.buildCollections(projected.photos, projected.collections, this.usbDiscovery.collections);
-          const nextPeerSync = projected.peerSync ?? this.snapshot.peerSync;
-          this.publish({
-            status: 'ready',
-            booting: false,
-            startupStage: undefined,
-            startupProgress: undefined,
-            photos: this.reattachStreams(merged),
-            collections: nextCollections,
-            ...(projected.peerSync !== undefined ? {peerSync: projected.peerSync} : {}),
-            usbVolumes: this.usbDiscovery.volumes.length > 0 ? this.usbDiscovery.volumes : this.snapshot.usbVolumes,
-            cacheStats,
-            error: undefined,
-          });
-          void this.backend.saveBootSnapshot?.({
-            photos: projected.photos,
-            collections: projected.collections,
-            peers: this.snapshot.peers,
-            peerSync: nextPeerSync ?? [],
-            ...(cacheStats ? {cacheStats} : {}),
-          });
+        if (this.disposed || passAuthEpoch !== this.authorizationEpoch) {
+          continue;
         }
+        // Publish every verified projection that is still authorization-current even when
+        // a concurrent media batch dirtied another pass; otherwise continuous CHUM photo
+        // sync starves `status: 'ready'` and traps the TV on "Opening your library".
+        const merged = this.mergePhotos(projected.photos, this.usbDiscovery.photos);
+        const nextCollections = this.buildCollections(projected.photos, projected.collections, this.usbDiscovery.collections);
+        const nextPeerSync = projected.peerSync ?? this.snapshot.peerSync;
+        this.publish({
+          status: 'ready',
+          booting: false,
+          startupStage: undefined,
+          startupProgress: undefined,
+          photos: this.reattachStreams(merged),
+          collections: nextCollections,
+          ...(projected.peerSync !== undefined ? {peerSync: projected.peerSync} : {}),
+          usbVolumes: this.usbDiscovery.volumes.length > 0 ? this.usbDiscovery.volumes : this.snapshot.usbVolumes,
+          cacheStats,
+          error: undefined,
+        });
+        void this.backend.saveBootSnapshot?.({
+          photos: projected.photos,
+          collections: projected.collections,
+          peers: this.snapshot.peers,
+          peerSync: nextPeerSync ?? [],
+          ...(cacheStats ? {cacheStats} : {}),
+        });
       } catch (error) {
-        if (!this.dirty) {
+        if (!this.dirty && passAuthEpoch === this.authorizationEpoch) {
           this.dropAllStreams();
           this.publish({
             status: 'error',

@@ -62,7 +62,7 @@ const TvLiveCard = memo(function TvLiveCard({
       onBlur={() => setFocused(false)}
       onPress={() => onPress(feed)}
       style={{
-        width: (isNow ? 196 : 176) * scale,
+        width: (isNow ? 192 : 168) * scale,
         height: 76 * scale,
         borderRadius: 10 * scale,
         overflow: 'hidden',
@@ -147,10 +147,10 @@ export const FireTvLiveSections = memo(function FireTvLiveSections({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{flexDirection: 'row', alignItems: 'center', gap: 10 * scale, paddingVertical: 2 * scale}}
+        contentContainerStyle={{flexDirection: 'row', alignItems: 'center', gap: 8 * scale, paddingVertical: 2 * scale}}
       >
         {nowFeeds.length > 0 ? (
-          <View style={{flexDirection: 'row', alignItems: 'center', gap: 8 * scale}}>
+          <View style={{flexDirection: 'row', alignItems: 'center', gap: 7 * scale}}>
             <View style={{paddingHorizontal: 8 * scale, paddingVertical: 4 * scale, borderRadius: 8 * scale, backgroundColor: '#28171c', borderWidth: scale, borderColor: '#69323d'}}>
               <Text style={{color: '#ff8a8a', fontSize: 10.5 * scale, fontWeight: '800', letterSpacing: 1 * scale}}>
                 NOW · {nowFeeds.length}
@@ -169,7 +169,7 @@ export const FireTvLiveSections = memo(function FireTvLiveSections({
         ) : null}
 
         {availableFeeds.length > 0 ? (
-          <View style={{flexDirection: 'row', alignItems: 'center', gap: 8 * scale, marginLeft: nowFeeds.length > 0 ? 8 * scale : 0}}>
+          <View style={{flexDirection: 'row', alignItems: 'center', gap: 7 * scale, marginLeft: nowFeeds.length > 0 ? 6 * scale : 0}}>
             <View style={{paddingHorizontal: 8 * scale, paddingVertical: 4 * scale, borderRadius: 8 * scale, backgroundColor: '#16242e', borderWidth: scale, borderColor: '#2c4150'}}>
               <Text style={{color: '#9db5c4', fontSize: 10.5 * scale, fontWeight: '800', letterSpacing: 1 * scale}}>
                 AVAILABLE · {availableFeeds.length}
