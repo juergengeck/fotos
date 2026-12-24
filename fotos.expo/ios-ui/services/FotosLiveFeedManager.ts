@@ -77,6 +77,7 @@ export interface LiveCastServiceLike {
     getSnapshot(): FotosLiveCastSnapshot;
     subscribe(listener: (snapshot: FotosLiveCastSnapshot) => void): () => void;
     canReachPeer?(peerPersonId: string, preferredInstanceId?: string): boolean;
+    prewarmRuntime?(): void;
     startCast(request: StartLiveCastRequest): Promise<string>;
     toggleMute(): Promise<boolean>;
     switchCamera(): 'environment' | 'user';
@@ -121,7 +122,8 @@ export interface FotosLiveFeedManagerDeps {
     ) => Promise<FotosLiveStreamIngestResult>;
     resolvePeerName?: (peerPersonOrInstanceId: string) => string;
     startPeerCast?: (request: StartLiveCastRequest) => Promise<string>;
-    onSupplyStateChanged?: () => void;
+    onPreparePeerConnectivity?: () => void;
+    onSupplyStateChanged?: (immediate?: boolean) => void;
     onSetRemoteWatch?: (
         supplierPersonId: string,
         streamId: string,
@@ -712,6 +714,9 @@ export class FotosLiveFeedManager {
 
         try {
             if (feed.sourceKind === 'local-camera' || feed.sourceKind === 'local-microphone') {
+                // Pre-warm native WebRTC and wake offline trusted peers in parallel with AVCaptureSession startup.
+                this.deps.getLiveCastService()?.prewarmRuntime?.();
+                this.deps.onPreparePeerConnectivity?.();
                 if (nextConfig.shareToPeerPersonId && feed.sourceKind === 'local-camera') {
                     const peerName = this.deps.resolvePeerName?.(nextConfig.shareToPeerPersonId) ?? 'Paired device';
                     const request: StartLiveCastRequest = {
@@ -732,7 +737,7 @@ export class FotosLiveFeedManager {
                     this.locallyOpenedFeeds.add(feedId);
                 }
                 this.recomputeAndPublish();
-                this.deps.onSupplyStateChanged?.();
+                this.deps.onSupplyStateChanged?.(true);
                 return;
             }
 
@@ -855,10 +860,10 @@ export class FotosLiveFeedManager {
                     await this.deps.getLiveCastService()?.stopCast();
                 }
             }
-            this.deps.onSupplyStateChanged?.();
+            this.deps.onSupplyStateChanged?.(true);
         } else if (feedId.startsWith('esp32:')) {
             await this.deps.getEsp32Service()?.stop();
-            this.deps.onSupplyStateChanged?.();
+            this.deps.onSupplyStateChanged?.(true);
         } else if (feedId.startsWith('supply:')) {
             const parsed = parseFotosLiveSupplyFeedId(feedId);
             if (parsed) {

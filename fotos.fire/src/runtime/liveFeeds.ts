@@ -279,6 +279,23 @@ export class FireTvLiveFeedsManager {
     this.recomputeAndPublish();
   }
 
+  ensureKnownPeer(peer: FotosLivePeerIdentity): void {
+    const id = peer.personId.trim();
+    if (!id) return;
+    const existing = this.knownPeers.get(id);
+    if (existing && (!peer.name || existing.name === peer.name)) return;
+    this.knownPeers.set(id, {
+      personId: id,
+      ...(peer.name ? {name: peer.name} : existing?.name ? {name: existing.name} : {}),
+      ...(peer.groupIds ? {groupIds: [...peer.groupIds]} : existing?.groupIds ? {groupIds: [...existing.groupIds]} : {}),
+      isIom: peer.isIom === true || existing?.isIom === true,
+    });
+  }
+
+  getPeerLiveDemand(supplierPersonId: string): FotosLiveStreamDemandPayload | null {
+    return this.peerDemands.get(supplierPersonId.trim()) ?? null;
+  }
+
   setPeerLiveSupply(peerPersonId: string, supply: FotosLiveStreamSupplyPayload | null): void {
     const id = peerPersonId.trim();
     if (!id) return;

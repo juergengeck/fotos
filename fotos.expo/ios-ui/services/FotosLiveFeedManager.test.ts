@@ -489,4 +489,46 @@ describe('FotosLiveFeedManager', () => {
         expect(manager.getSnapshot().now.map(f => f.feedId)).toContain('supply:peer-alice:local:cam:back');
         manager.dispose();
     });
+
+    it('prewarms WebRTC and wakes offline peers before local camera startup finishes and notifies supply immediately', async () => {
+        const events: string[] = [];
+        const esp32 = createMockEsp32();
+        const cast = createMockLiveCast();
+        cast.service.prewarmRuntime = vi.fn(() => {
+            events.push('prewarmRuntime');
+        });
+        const onPreparePeerConnectivity = vi.fn(() => {
+            events.push('preparePeerConnectivity');
+        });
+        const onSupplyStateChanged = vi.fn((immediate?: boolean) => {
+            events.push(`supplyChanged:${immediate === true ? 'immediate' : 'debounced'}`);
+        });
+        const localSources = new FotosLocalMediaSources({
+            acquireLocalStream: async () => {
+                events.push('acquireLocalStream');
+                return createFakeStream('local://cam-back');
+            },
+        });
+
+        const manager = new FotosLiveFeedManager({
+            localSources,
+            getEsp32Service: () => esp32.service,
+            getLiveCastService: () => cast.service,
+            onPreparePeerConnectivity,
+            onSupplyStateChanged,
+        });
+
+        await manager.activateFeed('local:cam:back');
+        expect(events).toEqual([
+            'prewarmRuntime',
+            'preparePeerConnectivity',
+            'acquireLocalStream',
+            'supplyChanged:immediate',
+        ]);
+
+        events.length = 0;
+        await manager.deactivateFeed('local:cam:back');
+        expect(events).toContain('supplyChanged:immediate');
+        manager.dispose();
+    });
 });

@@ -158,6 +158,10 @@ export class FotosLiveCastService {
         return Boolean(this.deps.resolvePeerInstanceId(peerPersonId, preferredInstanceId));
     }
 
+    prewarmRuntime(): void {
+        void this.ensureRuntime().catch(() => {});
+    }
+
     async startCast(request: StartLiveCastRequest): Promise<string> {
         await this.stopCast();
         const sourceKind = request.sourceKind ?? 'local-camera';
@@ -205,7 +209,9 @@ export class FotosLiveCastService {
         });
 
         try {
+            const t0 = Date.now();
             await this.ensureRuntime();
+            const runtimeMs = Date.now() - t0;
             const wireStreamId = toLiveWireStreamId(streamId);
             const streamTable: LiveStreamTable = {
                 version: 1,
@@ -227,6 +233,9 @@ export class FotosLiveCastService {
                 }],
             };
             const {id} = await this.plan.start({peerInstanceId, streamTable});
+            console.log(
+                `[FotosLiveCastService] startCast offer sent: runtime=${runtimeMs}ms total=${Date.now() - t0}ms reusedStream=${Boolean(request.existingStream)} peer=${request.peerPersonId.slice(0, 8)}`,
+            );
             this.publish({
                 ...this.snapshot,
                 sessionId: id,

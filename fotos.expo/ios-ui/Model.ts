@@ -15,7 +15,12 @@ import type {FotosShareSnapshotBlobPolicy} from '@refinio/fotos.core/share-publi
 import type {FotosCollection, FotosCollectionDemandPayload, FotosEntry, FotosManifest} from '@refinio/fotos.core';
 import {
     FOTOS_LIVE_STREAM_SYNC_DOMAIN,
+    FOTOS_LIVE_STREAM_SYNC_VERSION,
+    extractFotosLiveStreamDemand,
+    extractFotosLiveStreamSupply,
     type FotosLivePeerIdentity,
+    type FotosLiveStreamDemandPayload,
+    type FotosLiveStreamSupplyPayload,
 } from '@refinio/fotos.core/live-stream-sync';
 import {
     publishFotosCollectionSupplyForPeer,
@@ -127,7 +132,11 @@ import {
     type FotosLiveStreamIngestResult,
 } from './services/FotosLiveStreamIngestService';
 import type {LiveIngestSelection} from '@refinio/fotos.core/live-streams';
-import {startLiveStreamSignaling} from '@vger/vger.core/services/LiveStreamSignaling.js';
+import {
+    startLiveStreamSignaling,
+    type LiveStatePeer,
+    type LiveStateSignal,
+} from '@vger/vger.core/services/LiveStreamSignaling.js';
 import type {NativeMediaStream, NativeWebRtcRuntime} from '@vger/vger.core/services/NativeLiveConnection.js';
 import {createExpoChumLaneSource} from './services/chumLanes';
 import {createNativeRangeServer, type FotosRangeServerNativeModule} from './services/nativeRangeServer';
@@ -211,6 +220,14 @@ export default class Model {
     private _fotosLiveCastService: FotosLiveCastService | null = null;
     private _fotosLiveCastSignalingStop: (() => void) | null = null;
     private _fotosLiveCastAppStateSub: {remove(): void} | null = null;
+    private _liveSignalSendState: ((peer: LiveStatePeer, message: LiveStateSignal) => Promise<void>) | null = null;
+    private readonly _liveSignalPeersByPerson = new Map<string, LiveStatePeer[]>();
+    private _liveSignalSeq = 0;
+    private _cachedTrustedLivePeers: FotosLivePeerIdentity[] | null = null;
+    private readonly _lastLiveDemandTimestampByPeer = new Map<string, number>();
+    private readonly _latestLiveDemandByPeer = new Map<string, FotosLiveStreamDemandPayload>();
+    private readonly _lastLiveSupplyTimestampByPeer = new Map<string, number>();
+    private readonly _latestLiveSupplyByPeer = new Map<string, FotosLiveStreamSupplyPayload>();
     private _fotosEsp32CameraService: FotosEsp32CameraService | null = null;
     private _fotosEsp32CameraAppStateSub: {remove(): void} | null = null;
     private _networkReconnectAppStateSub: {remove(): void} | null = null;
@@ -871,6 +888,13 @@ export default class Model {
                 this._liveStreamSyncStop = null;
                 this._lastPublishedLiveSupplyDigestByPeer.clear();
                 this._knownPeerNames.clear();
+                this._liveSignalSendState = null;
+                this._liveSignalPeersByPerson.clear();
+                this._cachedTrustedLivePeers = null;
+                this._lastLiveDemandTimestampByPeer.clear();
+                this._latestLiveDemandByPeer.clear();
+                this._lastLiveSupplyTimestampByPeer.clear();
+                this._latestLiveSupplyByPeer.clear();
             },
             () => this._fotosLiveFeedManager?.dispose(),
             () => this._fotosEsp32CameraAppStateSub?.remove(),
@@ -1080,17 +1104,38 @@ export default class Model {
                 getLiveCastService: () => this.fotosLiveCastService,
                 resolvePeerName: id => this._knownPeerNames.get(id) ?? 'Paired device',
                 startPeerCast: request => this.startLiveCast(request),
-                onSupplyStateChanged: () => this.schedulePublishLiveStreamSupplies(),
+                onPreparePeerConnectivity: () => {
+                    void this.wakeOfflineTrustedLivePeers();
+                },
+                onSupplyStateChanged: immediate => this.schedulePublishLiveStreamSupplies(immediate ? 0 : 150),
                 onSetRemoteWatch: async (supplierPersonId, _streamId, _mode, demand) => {
                     const owner = this.ownerId;
                     if (!owner || !/^[a-f0-9]{64}$/.test(supplierPersonId)) return;
-                    await publishFotosLiveStreamDemandForPeer({
+                    const updatedAt = Date.now();
+                    const sentDirect = this.sendLiveStateFrameToPeer(
+                        supplierPersonId,
+                        'fotos:live-demand',
+                        'fotos.live-demand.v1',
+                        demand,
+                        updatedAt,
+                    );
+                    const persistPromise = publishFotosLiveStreamDemandForPeer({
                         ownerPersonId: owner,
                         supplierPersonId,
                         audience: demand.audience,
                         watches: demand.watches,
+                        now: updatedAt,
                     });
-                    void this.ensureFotosPeerConnection(supplierPersonId);
+                    if (sentDirect) {
+                        void persistPromise.catch(error => {
+                            console.warn(`[Model] Background live demand persist failed for ${supplierPersonId.slice(0, 8)}:`, error);
+                        });
+                    } else {
+                        await persistPromise;
+                        if (demand.watches.some(w => w.mode === 'watch')) {
+                            void this.ensureFotosPeerConnection(supplierPersonId);
+                        }
+                    }
                 },
                 stagingCache: {
                     configure: async (feedId, streamId, mode, maxBytes, maxDurationMs) => {
@@ -1182,9 +1227,20 @@ export default class Model {
                     await service.plan.receive(peer, message);
                 },
                 connectionId => {
+                    this.removeLiveSignalPeer(connectionId);
                     void service.plan.peerClosed(connectionId).catch(console.error);
                 },
+                {
+                    opened: peer => {
+                        this.addLiveSignalPeer(peer);
+                        void this.pushLiveSupplyDirectlyOnPeerOpened(peer);
+                    },
+                    receive: (peer, message) => {
+                        this.handleIncomingLiveStateSignal(peer, message);
+                    },
+                },
             );
+            this._liveSignalSendState = signaling.sendStateSignal;
             service = new FotosLiveCastService(signaling, {
                 localInstanceId: String(this.instanceId),
                 resolvePeerInstanceId: (peerPersonId, preferredInstanceId) => {
@@ -1241,7 +1297,11 @@ export default class Model {
             this._fotosLiveCastService = service;
             this._fotosLiveFeedManager?.attachTransportListeners();
             this.startLiveStreamSupplyDemandSync();
-            this._fotosLiveCastSignalingStop = () => signaling.stop();
+            this._fotosLiveCastSignalingStop = () => {
+                this._liveSignalSendState = null;
+                this._liveSignalPeersByPerson.clear();
+                signaling.stop();
+            };
             this._fotosLiveCastAppStateSub = AppState.addEventListener('change', nextState => {
                 if (nextState === 'background' && this._fotosLiveCastService?.getSnapshot().state !== 'idle') {
                     void this._fotosLiveCastService?.stopCast();
@@ -1252,15 +1312,165 @@ export default class Model {
         }
     }
 
+    private addLiveSignalPeer(peer: LiveStatePeer): void {
+        const list = this._liveSignalPeersByPerson.get(peer.personId) ?? [];
+        const filtered = list.filter(existing => existing.connectionId !== peer.connectionId);
+        filtered.push(peer);
+        this._liveSignalPeersByPerson.set(peer.personId, filtered);
+    }
+
+    private removeLiveSignalPeer(connectionId: number): void {
+        for (const [personId, list] of this._liveSignalPeersByPerson.entries()) {
+            const next = list.filter(existing => existing.connectionId !== connectionId);
+            if (next.length === list.length) continue;
+            if (next.length === 0) {
+                this._liveSignalPeersByPerson.delete(personId);
+                this._lastLiveDemandTimestampByPeer.delete(personId);
+                this._latestLiveDemandByPeer.delete(personId);
+                this._lastLiveSupplyTimestampByPeer.delete(personId);
+                this._latestLiveSupplyByPeer.delete(personId);
+            } else {
+                this._liveSignalPeersByPerson.set(personId, next);
+            }
+            break;
+        }
+    }
+
+    private sendLiveStateFrameToPeer(
+        peerPersonId: string,
+        streamId: 'fotos:live-supply' | 'fotos:live-demand',
+        schema: 'fotos.live-supply.v1' | 'fotos.live-demand.v1',
+        payload: FotosLiveStreamSupplyPayload | FotosLiveStreamDemandPayload,
+        timestamp: number,
+    ): boolean {
+        const sendState = this._liveSignalSendState;
+        const peers = this._liveSignalPeersByPerson.get(peerPersonId);
+        if (!sendState || !peers || peers.length === 0) return false;
+        const frame = {
+            schema,
+            sequence: ++this._liveSignalSeq,
+            timestamp,
+            payload,
+        };
+        const message = {
+            type: 'state-frame' as const,
+            streamId,
+            frame,
+        } as unknown as LiveStateSignal;
+        for (const peer of peers) {
+            void sendState(peer, message).catch(() => {
+                // Older peers or closing lanes fall back cleanly to durable CHUM sync.
+            });
+        }
+        return true;
+    }
+
+    private async pushLiveSupplyDirectlyOnPeerOpened(peer: LiveStatePeer): Promise<void> {
+        const owner = this.ownerId;
+        if (!this.initialized || !owner || peer.personId === owner) return;
+        const peers = await this.listTrustedLivePeerIdentities();
+        const identity = peers.find(candidate => candidate.personId === peer.personId);
+        if (!identity) return;
+        const manager = this.fotosLiveFeedManager;
+        const feeds = manager.getSuppliedLocalFeedsForRecipient(identity);
+        if (!feeds.some(feed => feed.state === 'live')) return;
+        const deviceName = this.modelOptions.defaultInstanceName || 'Fotos iPhone';
+        const payload: FotosLiveStreamSupplyPayload = {
+            version: FOTOS_LIVE_STREAM_SYNC_VERSION,
+            supplierPersonId: owner,
+            ...(this.instanceId ? {supplierInstanceId: String(this.instanceId)} : {}),
+            deviceName,
+            feeds,
+        };
+        this.sendLiveStateFrameToPeer(peer.personId, 'fotos:live-supply', 'fotos.live-supply.v1', payload, Date.now());
+    }
+
+    private handleIncomingLiveStateSignal(peer: LiveStatePeer, message: LiveStateSignal): void {
+        if (message.type !== 'state-frame' || !this.initialized || !this.ownerId) return;
+        const frame = message.frame as unknown as {timestamp?: number; payload?: unknown};
+        const ts = typeof frame?.timestamp === 'number' && Number.isFinite(frame.timestamp) ? frame.timestamp : Date.now();
+        if (message.streamId === 'fotos:live-demand') {
+            const demand = extractFotosLiveStreamDemand({
+                $type$: 'RuntimeDemand',
+                domain: FOTOS_LIVE_STREAM_SYNC_DOMAIN,
+                metadata: frame?.payload,
+            });
+            if (!demand || demand.supplierPersonId !== this.ownerId) return;
+            const prevTs = this._lastLiveDemandTimestampByPeer.get(peer.personId) ?? 0;
+            if (ts < prevTs) return;
+            this._lastLiveDemandTimestampByPeer.set(peer.personId, ts);
+            this._latestLiveDemandByPeer.set(peer.personId, demand);
+            console.log(
+                `[Model] Direct live demand from ${peer.personId.slice(0, 8)}: watches=${demand.watches.map(w => `${w.streamId}:${w.mode}`).join(',') || 'none'}`,
+            );
+            void this.reconcileDirectPeerDemand(peer.personId, demand);
+        } else if (message.streamId === 'fotos:live-supply') {
+            const supply = extractFotosLiveStreamSupply({
+                $type$: 'RuntimeSupply',
+                domain: FOTOS_LIVE_STREAM_SYNC_DOMAIN,
+                supplierPersonId: peer.personId,
+                metadata: frame?.payload,
+            });
+            if (!supply || supply.supplierPersonId !== peer.personId) return;
+            const prevTs = this._lastLiveSupplyTimestampByPeer.get(peer.personId) ?? 0;
+            if (ts < prevTs) return;
+            this._lastLiveSupplyTimestampByPeer.set(peer.personId, ts);
+            this._latestLiveSupplyByPeer.set(peer.personId, supply);
+            this.fotosLiveFeedManager.setPeerLiveSupply(peer.personId, supply);
+        }
+    }
+
+    private async reconcileDirectPeerDemand(
+        peerPersonId: string,
+        demand: FotosLiveStreamDemandPayload,
+    ): Promise<void> {
+        if (!this.initialized || !this.ownerId) return;
+        const peers = await this.listTrustedLivePeerIdentities();
+        const identity = peers.find(candidate => candidate.personId === peerPersonId);
+        if (!identity) return;
+        const manager = this.fotosLiveFeedManager;
+        manager.setKnownPeers(peers);
+        const plan = await manager.reconcileIncomingPeerDemand(identity, demand);
+        if (demand.watches.length > 0 || plan.stop.length > 0) {
+            console.log(
+                `[Model] Reconciled live demand from ${identity.name ?? peerPersonId.slice(0, 8)} (${peerPersonId.slice(0, 8)}): watches=${demand.watches.map(w => `${w.streamId}:${w.mode}`).join(',') || 'none'} start=${plan.start.length} prompt=${plan.prompt.length} stop=${plan.stop.length}`,
+            );
+        }
+    }
+
     private startLiveStreamSupplyDemandSync(): void {
         if (this._liveStreamSyncStop || !this.initialized) return;
         const stopVersioned = onVersionedObj.addListener(({obj}) => {
             if (
-                (obj.$type$ === 'RuntimeDemand' || obj.$type$ === 'RuntimeSupply')
-                && (obj as any).domain === FOTOS_LIVE_STREAM_SYNC_DOMAIN
+                (obj.$type$ !== 'RuntimeDemand' && obj.$type$ !== 'RuntimeSupply')
+                || (obj as any).domain !== FOTOS_LIVE_STREAM_SYNC_DOMAIN
             ) {
-                void this.reconcileLiveStreamSyncForTrustedPeers();
+                return;
             }
+            const owner = this.ownerId;
+            if (!owner) return;
+            const updatedAt = typeof (obj as any).updatedAt === 'number' ? (obj as any).updatedAt : 0;
+            if (obj.$type$ === 'RuntimeDemand') {
+                const demanderId = typeof (obj as any).demanderPersonId === 'string' ? (obj as any).demanderPersonId.trim() : '';
+                if (!demanderId || demanderId === owner) return;
+                const demand = extractFotosLiveStreamDemand(obj);
+                if (!demand || demand.supplierPersonId !== owner) return;
+                const prevTs = this._lastLiveDemandTimestampByPeer.get(demanderId) ?? 0;
+                if (updatedAt > 0 && updatedAt <= prevTs && this._latestLiveDemandByPeer.has(demanderId)) return;
+                if (updatedAt > prevTs) this._lastLiveDemandTimestampByPeer.set(demanderId, updatedAt);
+                this._latestLiveDemandByPeer.set(demanderId, demand);
+                void this.reconcileDirectPeerDemand(demanderId, demand);
+                return;
+            }
+            const supplierId = typeof (obj as any).supplierPersonId === 'string' ? (obj as any).supplierPersonId.trim() : '';
+            if (!supplierId || supplierId === owner) return;
+            const supply = extractFotosLiveStreamSupply(obj);
+            if (!supply) return;
+            const prevTs = this._lastLiveSupplyTimestampByPeer.get(supplierId) ?? 0;
+            if (updatedAt > 0 && updatedAt <= prevTs && this._latestLiveSupplyByPeer.has(supplierId)) return;
+            if (updatedAt > prevTs) this._lastLiveSupplyTimestampByPeer.set(supplierId, updatedAt);
+            this._latestLiveSupplyByPeer.set(supplierId, supply);
+            this.fotosLiveFeedManager.setPeerLiveSupply(supplierId, supply);
         });
         const stopChumBatch = onChumImportBatch.addListener(({batch}) => {
             if (batch.imported.some(item => item.type === 'RuntimeDemand' || item.type === 'RuntimeSupply')) {
@@ -1270,7 +1480,7 @@ export default class Model {
         const stopChumStart = onChumStart.addListener(options => {
             const peerId = options?.remotePersonId ? String(options.remotePersonId).trim() : undefined;
             this._fotosLiveFeedManager?.clearFulfillmentCooldowns(peerId);
-            this.schedulePublishLiveStreamSupplies(200);
+            this.schedulePublishLiveStreamSupplies(100);
             void this.reconcileLiveStreamSyncForTrustedPeers();
         });
         const stopChumEnd = onChumEnd.addListener(() => {
@@ -1281,6 +1491,7 @@ export default class Model {
             void this.reconcileLiveStreamSyncForTrustedPeers();
         });
         const stopContacts = this.onContactsChanged.listen(() => {
+            this._cachedTrustedLivePeers = null;
             this.schedulePublishLiveStreamSupplies(250);
         });
         this._liveStreamSyncStop = () => {
@@ -1299,6 +1510,11 @@ export default class Model {
         if (!this.initialized || !this.ownerId) return;
         if (this._liveStreamSupplyTimer) {
             clearTimeout(this._liveStreamSupplyTimer);
+            this._liveStreamSupplyTimer = null;
+        }
+        if (delayMs <= 0) {
+            void this.publishLiveStreamSuppliesToTrustedPeers();
+            return;
         }
         this._liveStreamSupplyTimer = setTimeout(() => {
             this._liveStreamSupplyTimer = null;
@@ -1306,7 +1522,10 @@ export default class Model {
         }, delayMs);
     }
 
-    private async listTrustedLivePeerIdentities(): Promise<FotosLivePeerIdentity[]> {
+    private async listTrustedLivePeerIdentities(forceRefresh = false): Promise<FotosLivePeerIdentity[]> {
+        if (!forceRefresh && this._cachedTrustedLivePeers) {
+            return this._cachedTrustedLivePeers;
+        }
         const peers = await this.listTrustedFotosPeers().catch(() => []);
         const identities: FotosLivePeerIdentity[] = [];
         for (const peer of peers) {
@@ -1319,7 +1538,23 @@ export default class Model {
                 isIom: true,
             });
         }
+        this._cachedTrustedLivePeers = identities;
         return identities;
+    }
+
+    private async wakeOfflineTrustedLivePeers(): Promise<void> {
+        if (!this.initialized || !this.ownerId) return;
+        const peers = await this.listTrustedLivePeerIdentities();
+        const activePeerIds = new Set(
+            getActiveChumSyncOptions()
+                .map(lane => String(lane.remotePersonId ?? '').trim())
+                .filter(Boolean),
+        );
+        for (const peer of peers) {
+            if (!activePeerIds.has(peer.personId)) {
+                void this.ensureFotosPeerConnection(peer.personId);
+            }
+        }
     }
 
     async publishLiveStreamSuppliesToTrustedPeers(): Promise<void> {
@@ -1329,6 +1564,11 @@ export default class Model {
         const peers = await this.listTrustedLivePeerIdentities();
         manager.setKnownPeers(peers);
         const deviceName = this.modelOptions.defaultInstanceName || 'Fotos iPhone';
+        const activePeerIds = new Set(
+            getActiveChumSyncOptions()
+                .map(lane => String(lane.remotePersonId ?? '').trim())
+                .filter(Boolean),
+        );
 
         let publishedAnyLive = false;
         for (const peer of peers) {
@@ -1339,27 +1579,55 @@ export default class Model {
                 deviceName,
                 feeds: feeds.map(({updatedAt: _ignored, ...stable}) => stable),
             });
+            const hasActiveLane = activePeerIds.has(peer.personId);
             if (this._lastPublishedLiveSupplyDigestByPeer.get(peer.personId) === digest) {
-                if (liveCount > 0) {
+                if (liveCount > 0 && !hasActiveLane) {
                     void this.ensureFotosPeerConnection(peer.personId);
                 }
                 continue;
             }
-            try {
-                await publishFotosLiveStreamSupplyForPeer({
-                    ownerPersonId: owner,
-                    recipientPersonId: peer.personId,
-                    supplierInstanceId: this.instanceId ? String(this.instanceId) : undefined,
-                    deviceName,
-                    feeds,
+            const updatedAt = Date.now();
+            const supplyPayload: FotosLiveStreamSupplyPayload = {
+                version: FOTOS_LIVE_STREAM_SYNC_VERSION,
+                supplierPersonId: owner,
+                ...(this.instanceId ? {supplierInstanceId: String(this.instanceId)} : {}),
+                deviceName,
+                feeds,
+            };
+            const sentDirect = this.sendLiveStateFrameToPeer(
+                peer.personId,
+                'fotos:live-supply',
+                'fotos.live-supply.v1',
+                supplyPayload,
+                updatedAt,
+            );
+            this._lastPublishedLiveSupplyDigestByPeer.set(peer.personId, digest);
+            console.log(
+                `[Model] Published live stream supply to ${peer.name} (${peer.personId.slice(0, 8)}): feeds=${feeds.length} live=${liveCount} direct=${sentDirect}`,
+            );
+            const persistPromise = publishFotosLiveStreamSupplyForPeer({
+                ownerPersonId: owner,
+                recipientPersonId: peer.personId,
+                supplierInstanceId: this.instanceId ? String(this.instanceId) : undefined,
+                deviceName,
+                feeds,
+                now: updatedAt,
+            });
+            if (sentDirect) {
+                void persistPromise.catch(error => {
+                    this._lastPublishedLiveSupplyDigestByPeer.delete(peer.personId);
+                    console.warn(`[Model] Failed to persist live stream supply to ${peer.personId.slice(0, 8)}:`, error);
                 });
-                this._lastPublishedLiveSupplyDigestByPeer.set(peer.personId, digest);
-                console.log(
-                    `[Model] Published live stream supply to ${peer.name} (${peer.personId.slice(0, 8)}): feeds=${feeds.length} live=${liveCount}`,
-                );
-                void this.ensureFotosPeerConnection(peer.personId);
-            } catch (error) {
-                console.warn(`[Model] Failed to publish live stream supply to ${peer.personId.slice(0, 8)}:`, error);
+            } else {
+                try {
+                    await persistPromise;
+                    if (!hasActiveLane) {
+                        void this.ensureFotosPeerConnection(peer.personId);
+                    }
+                } catch (error) {
+                    this._lastPublishedLiveSupplyDigestByPeer.delete(peer.personId);
+                    console.warn(`[Model] Failed to publish live stream supply to ${peer.personId.slice(0, 8)}:`, error);
+                }
             }
         }
         if (publishedAnyLive) {
@@ -1388,14 +1656,30 @@ export default class Model {
 
                 for (const peer of peers) {
                     const isOnline = activePeerIds.has(peer.personId);
+                    if (!isOnline) {
+                        this._latestLiveSupplyByPeer.delete(peer.personId);
+                        this._lastLiveSupplyTimestampByPeer.delete(peer.personId);
+                        this._latestLiveDemandByPeer.delete(peer.personId);
+                        this._lastLiveDemandTimestampByPeer.delete(peer.personId);
+                        manager.setPeerLiveSupply(peer.personId, null);
+                        continue;
+                    }
+                    const cachedSupply = this._latestLiveSupplyByPeer.get(peer.personId);
+                    const cachedDemand = this._latestLiveDemandByPeer.get(peer.personId);
                     const [remoteSupply, remoteDemand] = await Promise.all([
-                        isOnline
-                            ? readPeerFotosLiveStreamSupply({ownerPersonId: currentOwner, peerPersonId: peer.personId})
-                            : Promise.resolve(null),
-                        isOnline
-                            ? readPeerFotosLiveStreamDemand({ownerPersonId: currentOwner, peerPersonId: peer.personId})
-                            : Promise.resolve(null),
+                        cachedSupply !== undefined
+                            ? Promise.resolve(cachedSupply)
+                            : readPeerFotosLiveStreamSupply({ownerPersonId: currentOwner, peerPersonId: peer.personId}),
+                        cachedDemand !== undefined
+                            ? Promise.resolve(cachedDemand)
+                            : readPeerFotosLiveStreamDemand({ownerPersonId: currentOwner, peerPersonId: peer.personId}),
                     ]);
+                    if (remoteSupply && cachedSupply === undefined) {
+                        this._latestLiveSupplyByPeer.set(peer.personId, remoteSupply);
+                    }
+                    if (remoteDemand && cachedDemand === undefined) {
+                        this._latestLiveDemandByPeer.set(peer.personId, remoteDemand);
+                    }
                     manager.setPeerLiveSupply(peer.personId, remoteSupply);
                     if (remoteDemand) {
                         const plan = await manager.reconcileIncomingPeerDemand(peer, remoteDemand);
@@ -1812,6 +2096,9 @@ export default class Model {
 
     private async ensureFotosPeerConnection(peerId: string): Promise<void> {
         try {
+            if (getActiveChumSyncOptions().some(opt => String(opt.remotePersonId ?? '') === peerId)) {
+                return;
+            }
             const connections = this.modules.get('connection')?.connectionsModel;
             if (!connections || connections.state?.currentState !== 'Initialised') return;
             await connections.ensureCommServerConnectionsActive?.();
