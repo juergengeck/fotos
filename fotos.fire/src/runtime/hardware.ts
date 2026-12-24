@@ -78,6 +78,44 @@ export interface NativeStorageChangedEvent {
   uri?: string;
 }
 
+export interface NativeEsp32CameraDiscovered {
+  deviceId: string;
+  name: string;
+  address: string;
+  port: number;
+  deviceType?: string;
+  capabilities?: string;
+}
+
+export interface NativeEsp32CameraCapabilitiesEvent {
+  feedId?: string;
+  json: string;
+}
+
+export interface NativeEsp32CameraFrameEvent {
+  feedId?: string;
+  uri: string;
+  sequence: number;
+  timestampTicks: number;
+  bytes: number;
+}
+
+export interface NativeEsp32CameraStateEvent {
+  feedId?: string;
+  state: 'connecting' | 'connected' | 'stopped' | 'error' | string;
+  address?: string;
+  port?: number;
+  reason?: string;
+  error?: string;
+}
+
+export interface NativeEsp32CameraStatsEvent {
+  feedId?: string;
+  completedFrames: number;
+  incompleteFrames: number;
+  frameLossRatio: number;
+}
+
 export interface NativePermissionResponse {
   granted?: boolean;
   status?: string;
@@ -98,10 +136,21 @@ export interface FotosFireHardwareNativeModule {
   stopVoiceCapture(): Promise<boolean>;
   playPcmBase64(pcmBase64: string, sampleRate?: number): Promise<boolean>;
   stopPlayback(): Promise<boolean>;
+  discoverEsp32Cameras?(timeoutMs?: number): Promise<NativeEsp32CameraDiscovered[]>;
+  startEsp32CameraStream?(address: string, port: number, localDeviceId: string, localPubkeyHex: string): Promise<boolean>;
+  startEsp32CameraFeed?(feedId: string, address: string, port: number, localDeviceId: string, localPubkeyHex: string): Promise<boolean>;
+  configureEsp32Camera?(configJson: string): Promise<boolean>;
+  configureEsp32CameraFeed?(feedId: string, configJson: string): Promise<boolean>;
+  stopEsp32CameraStream?(): Promise<boolean>;
+  stopEsp32CameraFeed?(feedId: string): Promise<boolean>;
   addListener(eventName: 'onStorageChanged', listener: (event: NativeStorageChangedEvent) => void): {remove(): void};
   addListener(eventName: 'onVoiceState', listener: (event: NativeVoiceStateEvent) => void): {remove(): void};
   addListener(eventName: 'onVoiceChunk', listener: (event: NativeVoiceChunkEvent) => void): {remove(): void};
   addListener(eventName: 'onVoiceUtteranceEnd', listener: (event: NativeVoiceUtteranceEndEvent) => void): {remove(): void};
+  addListener(eventName: 'onEsp32CameraCapabilities', listener: (event: NativeEsp32CameraCapabilitiesEvent) => void): {remove(): void};
+  addListener(eventName: 'onEsp32CameraFrame', listener: (event: NativeEsp32CameraFrameEvent) => void): {remove(): void};
+  addListener(eventName: 'onEsp32CameraState', listener: (event: NativeEsp32CameraStateEvent) => void): {remove(): void};
+  addListener(eventName: 'onEsp32CameraStats', listener: (event: NativeEsp32CameraStatsEvent) => void): {remove(): void};
 }
 
 let cached: FotosFireHardwareNativeModule | null | undefined;

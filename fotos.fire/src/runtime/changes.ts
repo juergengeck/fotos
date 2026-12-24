@@ -16,8 +16,16 @@ const TRUST_TYPES = new Set([
   'PersonalTrustSource', 'PersonalTrustState', 'OwnerCredentialTrustProjection', 'OwnerCredentialTrustState',
 ]);
 
-export function classifyFotosArrival(imported: {kind: string; type: string}): FireTvChange | undefined {
+const LIVE_STREAM_SYNC_DOMAIN = 'fotos-live-streams';
+
+export function classifyFotosArrival(imported: {kind: string; type: string; domain?: string}): FireTvChange | undefined {
   if (AUTHORIZATION_TYPES.has(imported.type) || TRUST_TYPES.has(imported.type)) return 'authorization';
+  if (
+    (imported.type === 'RuntimeSupply' || imported.type === 'RuntimeDemand')
+    && imported.domain === LIVE_STREAM_SYNC_DOMAIN
+  ) {
+    return undefined;
+  }
   if (imported.kind === 'blob' || MEDIA_TYPES.has(imported.type)) return 'media';
   return undefined;
 }

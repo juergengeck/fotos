@@ -18,7 +18,7 @@ import type {Signature} from '@refinio/one.models/lib/recipes/SignatureRecipes.j
 import {getInstanceIdHash, getInstanceOwnerIdHash} from '@refinio/one.core/lib/instance.js';
 import {createAccess} from '@refinio/one.core/lib/access.js';
 import {SET_ACCESS_MODE} from '@refinio/one.core/lib/storage-base-common.js';
-import {getObjectByIdHash, onVersionedObj, storeVersionedObject} from '@refinio/one.core/lib/storage-versioned-objects.js';
+import {getCurrentVersionHash, getObjectByIdHash, onVersionedObj, storeVersionedObject} from '@refinio/one.core/lib/storage-versioned-objects.js';
 import {getObject, getObjectWithType, storeUnversionedObject} from '@refinio/one.core/lib/storage-unversioned-objects.js';
 import {calculateHashOfObj, calculateIdHashOfObj} from '@refinio/one.core/lib/util/object.js';
 import {readBlobAsArrayBuffer} from '@refinio/one.core/lib/storage-blob.js';
@@ -59,6 +59,17 @@ import {
   type FotosCollectionDemandPayload,
   type FotosCollectionSupplyPayload,
 } from '@refinio/fotos.core/collection-sync';
+import {
+  FOTOS_LIVE_STREAM_SYNC_DOMAIN,
+  buildFotosLiveStreamDemandId,
+  buildFotosLiveStreamRuntimeDemand,
+  buildFotosLiveStreamSupplyRuntimeId,
+  extractFotosLiveStreamDemand,
+  extractFotosLiveStreamSupply,
+  type FotosLiveAudienceFilter,
+  type FotosLiveStreamDemandPayload,
+  type FotosLiveStreamSupplyPayload,
+} from '@refinio/fotos.core/live-stream-sync';
 import type {FotosMediaVariant} from '@refinio/fotos.core';
 import {DEVICE_NAME, DEVICE_STORAGE_DIRECTORY, loadDeviceIdentity, openDeviceAccount} from './identity';
 import {BlobMediaCache, deriveSharedGalleryTitle, indexProjectedVideosByPeer, projectVerifiedGalleries, sharedGalleryId, type BlobMediaCacheStats, type ProjectedGalleriesResult} from './media';
@@ -71,6 +82,16 @@ import {getActiveChumSyncOptions, onChumStart} from '@refinio/one.core/lib/chum-
 import {startLiveStreamSignaling} from '@vger/vger.core/services/LiveStreamSignaling.js';
 import type {NativeWebRtcRuntime} from '@vger/vger.core/services/NativeLiveConnection.js';
 import {FireTvLiveReceiver} from './liveReceiver';
+import type {FotosLiveFeedConfig} from '@refinio/fotos.core/live-streams';
+import {
+  DirectEsp32CameraReceiver,
+  type DirectEsp32CameraDemand,
+  type DirectEsp32CameraEndpoint,
+} from './directEsp32Camera';
+import {
+  FireTvLiveFeedsManager,
+  type FireTvGalleryLiveSnapshot,
+} from './liveFeeds';
 import type {FireTvLiveCastState, FireTvPeerStatus, FireTvPeerSyncItem, FireTvPeerSyncOverview, FireVoiceStatus} from '../ui/types';
 import {classifyFotosArrival, type FireTvChange} from './changes';
 import {createPeerConnectionDemander} from './peerConnections';
@@ -105,12 +126,31 @@ class NativeFireTvBackend implements FireTvBackend {
   });
   private readonly renewalStops = new Map<string, () => void>();
   private readonly peerNames = new Map<string, string>();
+  private readonly cachedContactNames = new Map<string, string>();
+  private contactsCacheDirty = true;
+  private liveSupplyRefreshActive?: Promise<void>;
+  private liveSupplyRefreshDirty = false;
+  private liveSupplyRefreshTimer?: ReturnType<typeof setTimeout>;
+  private readonly liveStreamSyncHashes = new Set<string>();
+  private readonly grantedLiveDemandAccessKeys = new Set<string>();
+  private readonly watchDemandStartedAt = new Map<string, number>();
+  private activePeerProjection?: Promise<FireTvPeerStatus[]>;
+  private readonly entryIdCache = new Map<string, string>();
+  private readonly variantCache = new Map<string, FotosMediaVariant>();
   private lastConnectedPeerIds = new Set<string>();
   private readonly voiceListeners = new Set<(voice: FireVoiceStatus) => void>();
   private readonly liveCastListeners = new Set<(liveCast: FireTvLiveCastState | undefined) => void>();
+  private readonly liveFeedListeners = new Set<(feeds: FireTvLiveCastState[]) => void>();
+  private galleryLiveManager?: FireTvLiveFeedsManager;
   private liveReceiver?: FireTvLiveReceiver;
   private liveSignalingCleanup?: () => void;
   private liveReceiverUnsub?: () => void;
+  private directCameraReceiver?: DirectEsp32CameraReceiver;
+  private directCameraUnsub?: () => void;
+  private webRtcLiveFeeds: FireTvLiveCastState[] = [];
+  private directLiveFeeds: FireTvLiveCastState[] = [];
+  private readonly autoAcceptedLiveSessions = new Set<string>();
+  private liveFeedsState: FireTvLiveCastState[] = [];
   private liveCastState?: FireTvLiveCastState;
   private webRtcRuntimePromise?: Promise<NativeWebRtcRuntime>;
   private voiceHardwareCleanups: Array<() => void> = [];
@@ -224,11 +264,13 @@ class NativeFireTvBackend implements FireTvBackend {
     if (this.initialized) return;
     const openStartedAt = Date.now();
     onProgress?.('Opening secure storage…', 0.12);
-    await Promise.all([
+    const preAuthStartedAt = Date.now();
+    const [, , identity] = await Promise.all([
       this.cache.restore(),
       this.persistedSignatureProofs.load(this.bootStorage),
+      loadDeviceIdentity(SecureStore, getRandomBytesAsync),
     ]);
-    const identity = await loadDeviceIdentity(SecureStore, getRandomBytesAsync);
+    console.log(`[FireTvRuntime][perf] preAuth: ${Date.now() - preAuthStartedAt}ms`);
     this.one = new MultiUser({
       directory: DEVICE_STORAGE_DIRECTORY,
       recipes: fireOneCoreConfig.recipes,
@@ -246,10 +288,13 @@ class NativeFireTvBackend implements FireTvBackend {
     if (!instanceId || !ownerId) throw new Error('ONE did not publish the Fire TV identity');
     onProgress?.('Checking gallery schema…', 0.3);
     const schemaStartedAt = Date.now();
-    const storedInstance = await getObjectByIdHash(instanceId);
+    const instanceVersionHash = await getCurrentVersionHash(instanceId);
     const schemaDigest = computeSchemaDefinitionDigest(fireOneCoreConfig);
-    const stampCurrent = await isSchemaStampCurrent(this.bootStorage, String(storedInstance.hash), schemaDigest);
+    const stampCurrent = instanceVersionHash
+      ? await isSchemaStampCurrent(this.bootStorage, String(instanceVersionHash), schemaDigest)
+      : false;
     if (!stampCurrent) {
+      const storedInstance = await getObjectByIdHash(instanceId);
       await admitRuntimeSchema(storedInstance.obj, fireOneCoreConfig, {
         hashRecipe: calculateHashOfObj,
         publish: additions => updateInstance({
@@ -258,8 +303,9 @@ class NativeFireTvBackend implements FireTvBackend {
           enabledReverseMapTypesForIdObjects: additions.enabledReverseMapTypesForIdObjects as Instance['enabledReverseMapTypesForIdObjects'],
         }),
       });
-      const latestInstance = await getObjectByIdHash(instanceId);
-      await saveSchemaStamp(this.bootStorage, String(latestInstance.hash), schemaDigest);
+      const latestVersionHash = await getCurrentVersionHash(instanceId)
+        ?? (await getObjectByIdHash(instanceId)).hash;
+      await saveSchemaStamp(this.bootStorage, String(latestVersionHash), schemaDigest);
     }
     console.log(`[FireTvRuntime][perf] admitRuntimeSchema: ${Date.now() - schemaStartedAt}ms${stampCurrent ? ' (cached)' : ''}`);
     registerBuiltInSettings();
@@ -355,6 +401,7 @@ class NativeFireTvBackend implements FireTvBackend {
         PostStoreImportBatch: onChumImportBatch,
       },
       storageFunction: storeVersionedObject,
+      concurrency: 'layer',
     });
     this.initialized = true;
     const trust = this.registry.getModule<TrustModule>('TrustModule');
@@ -407,14 +454,41 @@ class NativeFireTvBackend implements FireTvBackend {
       this.laneSource.onStart(lane => {
         this.streamClient.bindLane(lane.connection);
         this.voiceStream.bindLane(lane);
+        console.log(`[FireTvRuntime] CHUM lane started: peer=${lane.peerPersonId.slice(0, 8)} inst=${lane.instanceId.slice(0, 8)}`);
+        void this.refreshLiveStreamSupplies();
       }),
       this.laneSource.onEnd(lane => {
         this.streamClient.unbindLane(lane.connectionId);
         this.voiceStream.unbindLane(lane.connectionId);
+        void this.refreshLiveStreamSupplies();
+      }),
+      onChumEnd.addListener(() => {
+        void this.refreshLiveStreamSupplies();
+      }),
+      onChumImportBatch.addListener(event => {
+        if (event.batch.imported.some(item => item.type === 'RuntimeSupply' || item.type === 'RuntimeDemand')) {
+          this.scheduleLiveStreamSupplyRefresh();
+        }
+      }),
+      onVersionedObj.addListener(({obj, hash, idHash}) => {
+        if (
+          (obj.$type$ === 'RuntimeSupply' || obj.$type$ === 'RuntimeDemand')
+          && (obj as {domain?: string}).domain === FOTOS_LIVE_STREAM_SYNC_DOMAIN
+        ) {
+          this.recordLiveStreamSyncHash(hash);
+          this.recordLiveStreamSyncHash(idHash);
+          this.scheduleLiveStreamSupplyRefresh();
+        }
       }),
     );
     this.startLiveCastReceiver();
-    void connection.startDeferredNetworking();
+    void this.ensureGalleryLiveManager().refreshAvailableSources(1800).catch(() => {});
+    void this.refreshLiveStreamSupplies();
+    void connection.startDeferredNetworking().then(() => {
+      if (this.initialized) {
+        void this.refreshLiveStreamSupplies();
+      }
+    });
   }
 
   private async loadNativeWebRtcRuntime(): Promise<NativeWebRtcRuntime> {
@@ -446,7 +520,20 @@ class NativeFireTvBackend implements FireTvBackend {
     let receiver!: FireTvLiveReceiver;
     const signaling = startLiveStreamSignaling(
       async (peer, message) => {
-        await receiver.plan.receive(peer, message);
+        const demandAt = message.type === 'offer' ? this.watchDemandStartedAt.get(peer.personId) : undefined;
+        const sinceDemand = demandAt !== undefined ? ` (+${Date.now() - demandAt}ms since watch demand)` : '';
+        console.log(
+          `[FireTvRuntime] live-signal received: type=${message.type} id=${message.id.slice(0, 8)} peer=${peer.personId.slice(0, 8)} conn=${peer.connectionId}${sinceDemand}`,
+        );
+        try {
+          await receiver.plan.receive(peer, message);
+        } catch (error) {
+          console.error(
+            `[FireTvRuntime] live-signal receive failed: type=${message.type} id=${message.id.slice(0, 8)}:`,
+            error,
+          );
+          throw error;
+        }
       },
       connectionId => {
         void receiver.plan.peerClosed(connectionId).catch(console.error);
@@ -463,15 +550,347 @@ class NativeFireTvBackend implements FireTvBackend {
         }
         return 'Fotos device';
       },
+      resolvePeerPersonId: peerInstanceId => {
+        const lane = this.laneSource.active().find(candidate => candidate.instanceId === peerInstanceId);
+        return lane?.peerPersonId;
+      },
     });
     this.liveReceiver = receiver;
     this.liveSignalingCleanup = () => signaling.stop();
-    this.liveReceiverUnsub = receiver.subscribe(state => {
-      this.liveCastState = state;
-      for (const listener of this.liveCastListeners) {
-        listener(state);
+    this.liveReceiverUnsub = receiver.subscribeFeeds(feeds => {
+      this.webRtcLiveFeeds = feeds;
+      if (feeds.length > 0) {
+        console.log(
+          '[FireTvRuntime] live-webrtc feeds:',
+          feeds.map(f => `${f.sessionId.slice(0, 8)}:${f.streamId ?? 'cast'}:${f.phase}:url=${Boolean(f.streamUrl)}`).join(', '),
+        );
+      }
+      const activeIds = new Set(feeds.map(f => f.sessionId));
+      for (const id of [...this.autoAcceptedLiveSessions]) {
+        if (!activeIds.has(id)) this.autoAcceptedLiveSessions.delete(id);
+      }
+      for (const feed of feeds) {
+        if (
+          feed.phase === 'offered'
+          && feed.peerPersonId
+          && !this.autoAcceptedLiveSessions.has(feed.sessionId)
+          && this.galleryLiveManager?.hasActiveWatchDemand(feed.peerPersonId, feed.streamId)
+        ) {
+          this.autoAcceptedLiveSessions.add(feed.sessionId);
+          console.log(
+            `[FireTvRuntime] Auto-accepting demanded live stream: session=${feed.sessionId.slice(0, 8)} stream=${feed.streamId ?? 'cast'} peer=${feed.peerPersonId.slice(0, 8)}`,
+          );
+          void this.acceptLiveCast(feed.sessionId).catch(error => {
+            this.autoAcceptedLiveSessions.delete(feed.sessionId);
+            console.warn('[FireTvRuntime] Auto-accept demanded live stream failed:', error);
+          });
+        }
+      }
+      this.publishMergedLiveCastState();
+    });
+    if (!this.directCameraReceiver) {
+      const localId = String(instanceId);
+      const pubkeyHex = localId.replace(/[^0-9a-f]/gi, '').padEnd(64, '0').slice(0, 64);
+      this.directCameraReceiver = new DirectEsp32CameraReceiver({
+        localDeviceId: `fotos-fire-${localId.slice(0, 12)}`,
+        localPubkeyHex: pubkeyHex,
+        getHardware: getFireHardwareModule,
+      });
+      this.directCameraUnsub = this.directCameraReceiver.subscribeFeeds(feeds => {
+        this.directLiveFeeds = feeds;
+        this.publishMergedLiveCastState();
+      });
+    }
+  }
+
+  private publishMergedLiveCastState(): void {
+    const nextFeeds: FireTvLiveCastState[] = [
+      ...this.webRtcLiveFeeds,
+      ...this.directLiveFeeds,
+    ];
+    this.liveFeedsState = nextFeeds;
+    this.liveCastState = nextFeeds[0];
+    this.galleryLiveManager?.updateWebRtcFeeds(this.webRtcLiveFeeds);
+    this.galleryLiveManager?.updateDirectFeeds(this.directLiveFeeds);
+    for (const listener of this.liveFeedListeners) {
+      listener(nextFeeds);
+    }
+    for (const listener of this.liveCastListeners) {
+      listener(this.liveCastState);
+    }
+  }
+
+  private ensureGalleryLiveManager(): FireTvLiveFeedsManager {
+    if (!this.galleryLiveManager) {
+      this.galleryLiveManager = new FireTvLiveFeedsManager({
+        discoverEsp32Cameras: async timeoutMs => {
+          const hw = getFireHardwareModule();
+          return (await hw?.discoverEsp32Cameras?.(timeoutMs)) ?? [];
+        },
+        listAudioInputDevices: async () => {
+          const hw = getFireHardwareModule();
+          return (await hw?.listAudioInputDevices?.()) ?? [];
+        },
+        acceptWebRtcOffer: sessionId => this.acceptLiveCast(sessionId),
+        rejectWebRtcOffer: sessionId => this.rejectLiveCast(sessionId),
+        stopWebRtcSession: sessionId => this.stopLiveFeed(sessionId),
+        connectDirectCamera: (endpoint, demand) => this.connectDirectEsp32Camera(endpoint, demand),
+        configureDirectCamera: async (feedId, config) => {
+          const hw = getFireHardwareModule();
+          if (!hw || !config) return;
+          const json = JSON.stringify(config);
+          if (hw.configureEsp32CameraFeed) {
+            await hw.configureEsp32CameraFeed(feedId, json);
+          } else if (hw.configureEsp32Camera) {
+            await hw.configureEsp32Camera(json);
+          }
+        },
+        stopDirectFeed: feedIdOrSessionId => this.stopLiveFeed(feedIdOrSessionId),
+        setRemoteStreamWatch: async (supplierPersonId, streamId, mode, demand) => {
+          const localPersonId = getInstanceOwnerIdHash();
+          if (!localPersonId || !supplierPersonId) return;
+          if (mode === 'watch') {
+            this.watchDemandStartedAt.set(supplierPersonId, Date.now());
+            // Pre-warm react-native-webrtc in parallel with CHUM demand sync & peer offer creation.
+            this.liveReceiver?.prewarmRuntime();
+          } else {
+            this.watchDemandStartedAt.delete(supplierPersonId);
+          }
+          // Fast path: nudge the supplier immediately over the already-open CHUM lane (~30ms)
+          // in parallel with the durable RuntimeDemand storage write.
+          this.sendLiveWatchNudge(supplierPersonId, streamId, mode, demand);
+          await this.writeLocalLiveStreamDemand(supplierPersonId, String(localPersonId), demand);
+        },
+        openLocalMicrophone: async () => {
+          await this.openVoice();
+        },
+        closeLocalMicrophone: async () => {
+          await this.closeVoice();
+        },
+      });
+      this.galleryLiveManager.updateWebRtcFeeds(this.webRtcLiveFeeds);
+      this.galleryLiveManager.updateDirectFeeds(this.directLiveFeeds);
+      this.galleryLiveManager.updateVoiceStatus(this.voiceStatus);
+    }
+    return this.galleryLiveManager;
+  }
+
+  subscribeGalleryLive(listener: (snapshot: FireTvGalleryLiveSnapshot) => void): () => void {
+    return this.ensureGalleryLiveManager().subscribe(listener);
+  }
+
+  async activateLiveFeed(feedId: string, config?: Partial<FotosLiveFeedConfig>): Promise<void> {
+    await this.ensureGalleryLiveManager().activateFeed(feedId, config);
+  }
+
+  async deactivateLiveFeed(feedId: string): Promise<void> {
+    await this.ensureGalleryLiveManager().deactivateFeed(feedId);
+  }
+
+  async dismissLiveFeed(feedId: string): Promise<void> {
+    await this.ensureGalleryLiveManager().dismissFeed(feedId);
+  }
+
+  updateLiveFeedConfig(feedId: string, config: Partial<FotosLiveFeedConfig>): void {
+    this.ensureGalleryLiveManager().updateFeedConfig(feedId, config);
+  }
+
+  setVisibleLiveFeeds(feedIds: string[]): void {
+    this.ensureGalleryLiveManager().setVisibleFeeds(feedIds);
+  }
+
+  async refreshLiveSources(): Promise<void> {
+    await Promise.all([
+      this.ensureGalleryLiveManager().refreshAvailableSources(2000),
+      this.refreshLiveStreamSupplies(),
+    ]);
+  }
+
+  async setLiveAudience(filter: FotosLiveAudienceFilter): Promise<void> {
+    const manager = this.ensureGalleryLiveManager();
+    manager.setAudience(filter);
+    await this.refreshLiveStreamSupplies();
+  }
+
+  private async readPeerLiveStreamSupply(
+    peerId: string,
+    localPersonId: string,
+  ): Promise<FotosLiveStreamSupplyPayload | null> {
+    try {
+      const idHash = await calculateIdHashOfObj({
+        $type$: 'RuntimeSupply',
+        domain: FOTOS_LIVE_STREAM_SYNC_DOMAIN,
+        supplierPersonId: peerId,
+        runtimeInstanceId: buildFotosLiveStreamSupplyRuntimeId(localPersonId),
+      } as never);
+      const stored = await getObjectByIdHash(idHash as never);
+      return extractFotosLiveStreamSupply(stored?.obj);
+    } catch {
+      return null;
+    }
+  }
+
+  private async readLocalLiveStreamDemand(
+    peerId: string,
+    localPersonId: string,
+  ): Promise<FotosLiveStreamDemandPayload | null> {
+    try {
+      const idHash = await calculateIdHashOfObj({
+        $type$: 'RuntimeDemand',
+        domain: FOTOS_LIVE_STREAM_SYNC_DOMAIN,
+        demanderPersonId: localPersonId,
+        demandId: buildFotosLiveStreamDemandId(peerId),
+      } as never);
+      const stored = await getObjectByIdHash(idHash as never);
+      return extractFotosLiveStreamDemand(stored?.obj);
+    } catch {
+      return null;
+    }
+  }
+
+  private sendLiveWatchNudge(
+    supplierPersonId: string,
+    streamId: string,
+    mode: 'watch' | 'dismiss' | 'clear',
+    demand: FotosLiveStreamDemandPayload,
+  ): void {
+    const lane = this.laneSource.active().find(
+      candidate => candidate.peerPersonId === supplierPersonId && typeof candidate.connection?.sendWithOptions === 'function',
+    );
+    if (!lane) return;
+    const t0 = Date.now();
+    void lane.connection
+      .sendWithOptions!({responseMode: 'json', timeoutMs: 2500}, 0x4c4957, {
+        type: 'live-watch-demand',
+        streamId,
+        mode,
+        demand,
+      })
+      .then(() => {
+        console.log(
+          `[FireTvRuntime][perf] live-watch-nudge ack: peer=${supplierPersonId.slice(0, 8)} stream=${streamId} mode=${mode} rtt=${Date.now() - t0}ms`,
+        );
+      })
+      .catch(() => {
+        // Best-effort fast path: older peers ignore unknown service IDs and fall back to RuntimeDemand CHUM sync.
+      });
+  }
+
+  private async writeLocalLiveStreamDemand(
+    peerId: string,
+    localPersonId: string,
+    demand: FotosLiveStreamDemandPayload,
+  ): Promise<void> {
+    const t0 = Date.now();
+    const record = buildFotosLiveStreamRuntimeDemand({
+      demanderPersonId: localPersonId,
+      supplierPersonId: peerId,
+      audience: demand.audience,
+      watches: demand.watches,
+    });
+    const idHash = await calculateIdHashOfObj({
+      $type$: 'RuntimeDemand',
+      domain: record.domain,
+      demanderPersonId: record.demanderPersonId,
+      demandId: record.demandId,
+    } as never);
+    this.recordLiveStreamSyncHash(idHash);
+    const accessKey = `${String(idHash)}:${peerId}`;
+    if (!this.grantedLiveDemandAccessKeys.has(accessKey)) {
+      await createAccess([{
+        id: idHash as never,
+        person: [peerId as SHA256IdHash<Person>],
+        hashGroup: [],
+        mode: SET_ACCESS_MODE.ADD,
+      }]);
+      this.grantedLiveDemandAccessKeys.add(accessKey);
+    }
+    await storeVersionedObject(record as never);
+    console.log(
+      `[FireTvRuntime] live-demand write (${Date.now() - t0}ms): peer=${peerId.slice(0, 8)} watches=${demand.watches.map(w => `${w.streamId}:${w.mode}`).join(',') || 'none'}`,
+    );
+    const hasActiveLane = this.laneSource.active().some(lane => lane.peerPersonId === peerId);
+    const connectionsModel = this.connectionModule?.connectionsModel;
+    if (!hasActiveLane && connectionsModel?.state?.currentState === 'Initialised') {
+      void Promise.resolve(connectionsModel.ensureCommServerConnectionsActive?.())
+        .catch(() => {})
+        .then(() => connectionsModel.enableConnectionsToPerson(peerId as SHA256IdHash<Person>))
+        .catch(error => {
+          console.warn(`[FireTvRuntime] Failed to wake CHUM route for live demand peer=${peerId.slice(0, 8)}:`, error);
+        });
+    }
+  }
+
+  private recordLiveStreamSyncHash(hash: unknown): void {
+    const key = typeof hash === 'string' ? hash : String(hash ?? '');
+    if (!key) return;
+    if (this.liveStreamSyncHashes.size > 256) {
+      this.liveStreamSyncHashes.clear();
+    }
+    this.liveStreamSyncHashes.add(key);
+  }
+
+  private scheduleLiveStreamSupplyRefresh(delayMs = 60): void {
+    if (!this.initialized) return;
+    if (this.liveSupplyRefreshTimer) {
+      clearTimeout(this.liveSupplyRefreshTimer);
+    }
+    this.liveSupplyRefreshTimer = setTimeout(() => {
+      this.liveSupplyRefreshTimer = undefined;
+      void this.refreshLiveStreamSupplies();
+    }, delayMs);
+  }
+
+  private async refreshLiveStreamSupplies(): Promise<void> {
+    if (!this.initialized) return;
+    this.liveSupplyRefreshDirty = true;
+    if (this.liveSupplyRefreshActive) return this.liveSupplyRefreshActive;
+    const run = (async () => {
+      while (this.liveSupplyRefreshDirty && this.initialized) {
+        this.liveSupplyRefreshDirty = false;
+        const localPersonId = getInstanceOwnerIdHash();
+        if (!localPersonId) return;
+        const localId = String(localPersonId);
+        const manager = this.ensureGalleryLiveManager();
+        try {
+          const peers = this.peerNames.size > 0
+            ? [...this.peerNames.entries()].map(([id, name]) => ({
+                id,
+                name,
+                connected: this.lastConnectedPeerIds.has(id),
+              }))
+            : await this.projectPeers();
+          manager.setKnownPeers(peers.map(peer => ({
+            personId: peer.id,
+            name: peer.name,
+            isIom: true,
+          })));
+          const activePeerIds = new Set(this.laneSource.active().map(lane => lane.peerPersonId));
+          let totalFeeds = 0;
+          await Promise.all(peers.map(async peer => {
+            const isOnline = activePeerIds.has(peer.id);
+            const [supply, demand] = await Promise.all([
+              isOnline ? this.readPeerLiveStreamSupply(peer.id, localId) : Promise.resolve(null),
+              this.readLocalLiveStreamDemand(peer.id, localId),
+            ]);
+            if (supply) totalFeeds += supply.feeds.length;
+            manager.setPeerLiveSupply(peer.id, supply);
+            if (demand) {
+              manager.setPeerLiveDemand(peer.id, demand);
+            }
+          }));
+          console.log(`[FireTvRuntime] live-supply refresh: peers=${peers.length} onlinePeers=${activePeerIds.size} suppliedFeeds=${totalFeeds}`);
+        } catch (error) {
+          console.warn('[FireTvRuntime] Failed to refresh live stream supplies:', error);
+        }
+      }
+    })().finally(() => {
+      if (this.liveSupplyRefreshActive === run) {
+        this.liveSupplyRefreshActive = undefined;
       }
     });
+    this.liveSupplyRefreshActive = run;
+    return run;
   }
 
   subscribeLiveCast(listener: (liveCast: FireTvLiveCastState | undefined) => void): () => void {
@@ -482,16 +901,66 @@ class NativeFireTvBackend implements FireTvBackend {
     };
   }
 
+  subscribeLiveFeeds(listener: (feeds: FireTvLiveCastState[]) => void): () => void {
+    this.liveFeedListeners.add(listener);
+    listener(this.liveFeedsState);
+    return () => {
+      this.liveFeedListeners.delete(listener);
+    };
+  }
+
   async acceptLiveCast(sessionId: string): Promise<void> {
     await this.liveReceiver?.accept(sessionId);
+    // When combining WebRTC + direct QuicVC simultaneously from a shared ESP32-CAM,
+    // dial direct feeds to balanced VGA so both streams share the 2.4 GHz link cleanly.
+    if (this.directLiveFeeds.length > 0) {
+      const hw = getFireHardwareModule();
+      const balanced = JSON.stringify({frameSize: 'VGA', fps: 12, jpegQuality: 16});
+      for (const feed of this.directLiveFeeds) {
+        if (feed.feedId && hw?.configureEsp32CameraFeed) {
+          void hw.configureEsp32CameraFeed(feed.feedId, balanced).catch(() => {});
+        } else if (hw?.configureEsp32Camera) {
+          void hw.configureEsp32Camera(balanced).catch(() => {});
+        }
+      }
+    }
   }
 
   async rejectLiveCast(sessionId: string): Promise<void> {
     await this.liveReceiver?.reject(sessionId);
   }
 
+  async stopLiveFeed(sessionId: string): Promise<void> {
+    const stoppedDirect = await this.directCameraReceiver?.stopFeed(sessionId);
+    if (stoppedDirect) return;
+    const rtc = this.webRtcLiveFeeds.find(candidate => candidate.sessionId === sessionId);
+    if (rtc?.peerPersonId) {
+      await this.galleryLiveManager?.clearRemoteWatch(rtc.peerPersonId, rtc.streamId);
+    }
+    await this.liveReceiver?.stopSession(sessionId);
+  }
+
   async stopLiveCast(): Promise<void> {
-    await this.liveReceiver?.stopActive();
+    await Promise.all([
+      this.galleryLiveManager?.clearAllRemoteWatches(),
+      this.liveReceiver?.stopActive(),
+      this.directCameraReceiver?.stop(),
+    ]);
+    this.publishMergedLiveCastState();
+  }
+
+  async connectDirectEsp32Camera(
+    endpoint: DirectEsp32CameraEndpoint,
+    demand?: DirectEsp32CameraDemand,
+  ): Promise<void> {
+    if (!this.directCameraReceiver) {
+      this.startLiveCastReceiver();
+    }
+    const multiFeedDemand: DirectEsp32CameraDemand =
+      this.webRtcLiveFeeds.length > 0
+        ? {targetWidth: 640, targetHeight: 480, preferredFps: 12, ...demand}
+        : (demand ?? {});
+    await this.directCameraReceiver?.connectFeed(endpoint, multiFeedDemand);
   }
 
   private wirePairedPeerConnections(connection: ConnectionModule, trust: TrustModule | undefined): void {
@@ -594,16 +1063,30 @@ class NativeFireTvBackend implements FireTvBackend {
   private async ensureDeviceProfileName(): Promise<boolean> {
     try {
       const me = await this.core.leuteModel.me();
+      const mainProfileId = me.mainProfileLazyLoad().idHash;
+      const {obj: rawProfile} = await getObjectByIdHash(mainProfileId);
+      const descriptionHashes = Array.isArray(rawProfile.personDescription) ? rawProfile.personDescription : [];
+      const descriptions = await Promise.all(
+        descriptionHashes.map(hash => getObject(hash).catch(() => undefined)),
+      );
+      const names = descriptions.filter(
+        (d): d is {$type$: 'PersonName'; name: string} => d?.$type$ === 'PersonName' && typeof d.name === 'string',
+      );
+      const needsCreate = names.length === 0;
+      const needsLegacyRename = !needsCreate && names.every(entry => /^Fire-[a-f0-9]{32}$/i.test(entry.name.trim()));
+      if (!needsCreate && !needsLegacyRename) {
+        return false;
+      }
       const profile = await me.mainProfile();
-      const names = profile.personDescriptions.filter(
+      const loadedNames = profile.personDescriptions.filter(
         (d): d is {$type$: 'PersonName'; name: string} => d.$type$ === 'PersonName',
       );
-      if (names.length === 0) {
+      if (loadedNames.length === 0) {
         profile.personDescriptions.push({$type$: 'PersonName', name: DEVICE_NAME});
         await profile.saveAndLoad();
         return true;
-      } else if (names.every(entry => /^Fire-[a-f0-9]{32}$/i.test(entry.name.trim()))) {
-        for (const entry of names) entry.name = DEVICE_NAME;
+      } else if (loadedNames.every(entry => /^Fire-[a-f0-9]{32}$/i.test(entry.name.trim()))) {
+        for (const entry of loadedNames) entry.name = DEVICE_NAME;
         await profile.saveAndLoad();
         return true;
       }
@@ -777,6 +1260,11 @@ class NativeFireTvBackend implements FireTvBackend {
       ...(scope.invalidReason ? {invalidReason: scope.invalidReason} : {}),
     })));
 
+    // If initial peer projection is running concurrently, wait for it only after
+    // scope verification has overlapped with it so knownPeerIds is complete.
+    if (this.peerNames.size === 0 && this.activePeerProjection) {
+      await this.activePeerProjection.catch(() => {});
+    }
     // Read collection Supply (from peers) and local Demand (from this TV) in parallel.
     const knownPeerIds = new Set<string>(this.peerNames.keys());
     for (const scope of scopes) {
@@ -800,8 +1288,20 @@ class NativeFireTvBackend implements FireTvBackend {
     this.cache.setBudgetBytes(budgetBytes);
     this.photoBlobs.clear();
     const result = await projectVerifiedGalleries(scopes, {
-      entryId: async entry => String(await calculateIdHashOfObj({$type$: 'FotosEntry', contentHash: entry.contentHash})),
-      getVariant: hash => getObjectWithType(hash as SHA256Hash<FotosMediaVariant>, 'FotosMediaVariant'),
+      entryId: async entry => {
+        const cached = this.entryIdCache.get(entry.contentHash);
+        if (cached) return cached;
+        const computed = String(await calculateIdHashOfObj({$type$: 'FotosEntry', contentHash: entry.contentHash}));
+        this.entryIdCache.set(entry.contentHash, computed);
+        return computed;
+      },
+      getVariant: async hash => {
+        const cached = this.variantCache.get(hash);
+        if (cached) return cached;
+        const loaded = await getObjectWithType(hash as SHA256Hash<FotosMediaVariant>, 'FotosMediaVariant');
+        this.variantCache.set(hash, loaded);
+        return loaded;
+      },
       mediaUri: (hash, mime) => this.cache.resolve(hash, mime),
     }, {
       cache: this.cache,
@@ -860,76 +1360,125 @@ class NativeFireTvBackend implements FireTvBackend {
   }
 
   async projectPeers(): Promise<FireTvPeerStatus[]> {
-    const ownerId = getInstanceOwnerIdHash();
-    const module = this.registry?.getModule<ConnectionModule>('ConnectionModule');
-    const connectionsInfo = module?.connectionsModel?.connectionsInfo?.() ?? [];
-    const connectedPersonIds = new Set<string>();
-    for (const info of connectionsInfo) {
-      if (info?.isConnected && typeof info.remotePersonId === 'string' && info.remotePersonId !== ownerId) {
-        connectedPersonIds.add(info.remotePersonId);
-      }
-    }
-
-    const peersById = new Map<string, FireTvPeerStatus>();
-    try {
-      const others = await this.core.leuteModel.others();
-      for (const someone of others) {
-        const personId = String(await someone.mainIdentity());
-        if (!personId || personId === ownerId) continue;
-        let name = 'Fotos device';
-        try {
-          const profile = await someone.mainProfile();
-          const personName = profile.personDescriptions.find(
-            (d): d is {$type$: 'PersonName'; name: string} => d.$type$ === 'PersonName' && typeof d.name === 'string' && d.name.trim().length > 0,
-          );
-          if (personName) name = personName.name.trim();
-        } catch {
-          // Keep default fallback display name if profile descriptions are unavailable.
+    const startedAt = Date.now();
+    const run = (async (): Promise<FireTvPeerStatus[]> => {
+      const ownerId = getInstanceOwnerIdHash();
+      const module = this.registry?.getModule<ConnectionModule>('ConnectionModule');
+      const connectionsInfo = module?.connectionsModel?.connectionsInfo?.() ?? [];
+      const connectedPersonIds = new Set<string>();
+      for (const info of connectionsInfo) {
+        if (info?.isConnected && typeof info.remotePersonId === 'string' && info.remotePersonId !== ownerId) {
+          connectedPersonIds.add(info.remotePersonId);
         }
+      }
+
+      if (this.contactsCacheDirty || this.cachedContactNames.size === 0) {
+        try {
+          const others = await this.core.leuteModel.others();
+          const resolved = await Promise.all(others.map(async someone => {
+            const personId = String(await someone.mainIdentity());
+            if (!personId || personId === ownerId) return null;
+            let name = 'Fotos device';
+            try {
+              // Read only Profile.personDescription instead of someone.mainProfile() so a peer
+              // with dozens of historical OneInstanceEndpoints does not trigger 50+ bridge reads
+              // just to resolve a display name.
+              const mainProfileId = someone.mainProfileLazyLoad().idHash;
+              const {obj: rawProfile} = await getObjectByIdHash(mainProfileId);
+              const descriptionHashes = Array.isArray(rawProfile.personDescription) ? rawProfile.personDescription : [];
+              const descriptions = await Promise.all(
+                descriptionHashes.map(hash => getObject(hash).catch(() => undefined)),
+              );
+              const personName = descriptions.find(
+                (d): d is {$type$: 'PersonName'; name: string} =>
+                  d?.$type$ === 'PersonName' && typeof d.name === 'string' && d.name.trim().length > 0,
+              );
+              if (personName) name = personName.name.trim();
+            } catch {
+              // Keep default fallback display name if profile descriptions are unavailable.
+            }
+            return [personId, name] as const;
+          }));
+          this.cachedContactNames.clear();
+          for (const entry of resolved) {
+            if (entry) this.cachedContactNames.set(entry[0], entry[1]);
+          }
+          this.contactsCacheDirty = false;
+        } catch {
+          // Fall back to cached names / live connections if contact enumeration is temporarily unavailable.
+        }
+      }
+
+      const peersById = new Map<string, FireTvPeerStatus>();
+      for (const [personId, name] of this.cachedContactNames) {
         peersById.set(personId, {
           id: personId,
           name,
           connected: connectedPersonIds.has(personId),
         });
       }
-    } catch {
-      // Fall back to live connections if contact enumeration is temporarily unavailable.
-    }
 
-    for (const personId of connectedPersonIds) {
-      if (!peersById.has(personId)) {
-        peersById.set(personId, {
-          id: personId,
-          name: 'Fotos device',
-          connected: true,
-        });
+      for (const personId of connectedPersonIds) {
+        if (!peersById.has(personId)) {
+          peersById.set(personId, {
+            id: personId,
+            name: 'Fotos device',
+            connected: true,
+          });
+        }
       }
-    }
 
-    const sorted = [...peersById.values()].sort((left, right) => {
-      if (left.connected !== right.connected) return left.connected ? -1 : 1;
-      return left.name.localeCompare(right.name);
-    });
-    this.peerNames.clear();
-    this.lastConnectedPeerIds = new Set(connectedPersonIds);
-    for (const peer of sorted) this.peerNames.set(peer.id, peer.name);
-    return sorted;
+      const sorted = [...peersById.values()].sort((left, right) => {
+        if (left.connected !== right.connected) return left.connected ? -1 : 1;
+        return left.name.localeCompare(right.name);
+      });
+      this.peerNames.clear();
+      this.lastConnectedPeerIds = new Set(connectedPersonIds);
+      for (const peer of sorted) this.peerNames.set(peer.id, peer.name);
+      console.log(`[FireTvRuntime][perf] projectPeers: ${Date.now() - startedAt}ms (others=${this.cachedContactNames.size}, peers=${sorted.length})`);
+      return sorted;
+    })();
+    this.activePeerProjection = run;
+    try {
+      return await run;
+    } finally {
+      if (this.activePeerProjection === run) this.activePeerProjection = undefined;
+    }
   }
 
   subscribePeers(listener: () => void): () => void {
     const module = this.registry?.getModule<ConnectionModule>('ConnectionModule');
     const cleanups: Array<() => void> = [];
+    let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleNotify = () => {
+      if (debounceTimer) return;
+      debounceTimer = setTimeout(() => {
+        debounceTimer = undefined;
+        listener();
+      }, 120);
+    };
+    cleanups.push(() => {
+      if (debounceTimer) {
+        clearTimeout(debounceTimer);
+        debounceTimer = undefined;
+      }
+    });
     if (module?.connectionsModel?.onConnectionsChange) {
-      cleanups.push(module.connectionsModel.onConnectionsChange.listen(() => listener()));
-    }
-    if (module?.onConnectionsChanged) {
-      cleanups.push(module.onConnectionsChanged.listen(() => listener()));
+      cleanups.push(module.connectionsModel.onConnectionsChange.listen(scheduleNotify));
+    } else if (module?.onConnectionsChanged) {
+      cleanups.push(module.onConnectionsChanged.listen(scheduleNotify));
     }
     if (module?.onContactsChanged) {
-      cleanups.push(module.onContactsChanged.listen(() => listener()));
+      cleanups.push(module.onContactsChanged.listen(() => {
+        this.contactsCacheDirty = true;
+        scheduleNotify();
+      }));
     }
     if (this.core.leuteModel.onProfileUpdate) {
-      cleanups.push(this.core.leuteModel.onProfileUpdate.listen(() => listener()));
+      cleanups.push(this.core.leuteModel.onProfileUpdate.listen(() => {
+        this.contactsCacheDirty = true;
+        listener();
+      }));
     }
     return () => { for (const cleanup of cleanups) cleanup(); };
   }
@@ -1012,6 +1561,7 @@ class NativeFireTvBackend implements FireTvBackend {
 
   private updateVoiceStatus(patch: Partial<FireVoiceStatus>): FireVoiceStatus {
     this.voiceStatus = {...this.voiceStatus, ...patch};
+    this.galleryLiveManager?.updateVoiceStatus(this.voiceStatus);
     for (const listener of this.voiceListeners) listener(this.voiceStatus);
     return this.voiceStatus;
   }
@@ -1196,7 +1746,16 @@ class NativeFireTvBackend implements FireTvBackend {
     if (!personalTrust) throw new Error('The Fire TV personal trust owner is unavailable');
     const cleanups = [
       onVersionedObj.addListener(result => {
-        const change = classifyFotosArrival({kind: 'object', type: result.obj.$type$});
+        const domain = (result.obj as {domain?: string}).domain;
+        if (
+          (result.obj.$type$ === 'RuntimeSupply' || result.obj.$type$ === 'RuntimeDemand')
+          && domain === FOTOS_LIVE_STREAM_SYNC_DOMAIN
+        ) {
+          this.recordLiveStreamSyncHash(result.hash);
+          this.recordLiveStreamSyncHash(result.idHash);
+          return;
+        }
+        const change = classifyFotosArrival({kind: 'object', type: result.obj.$type$, domain});
         // Immediate revocation/authorization reactivity; media batches are handled via onChumImportBatch.
         if (change === 'authorization') listener(change);
       }),
@@ -1205,7 +1764,11 @@ class NativeFireTvBackend implements FireTvBackend {
         let change: FireTvChange | undefined;
         for (const imported of event.batch.imported) {
           typeCounts.set(imported.type, (typeCounts.get(imported.type) ?? 0) + 1);
-          const arrivalChange = classifyFotosArrival(imported);
+          const domain = (imported.type === 'RuntimeSupply' || imported.type === 'RuntimeDemand')
+            && this.liveStreamSyncHashes.has(String(imported.hash))
+            ? FOTOS_LIVE_STREAM_SYNC_DOMAIN
+            : undefined;
+          const arrivalChange = classifyFotosArrival(domain ? {...imported, domain} : imported);
           if (arrivalChange === 'authorization' || !change) change = arrivalChange;
         }
         console.log('[FireTvRuntime] CHUM import batch:', {
@@ -1240,8 +1803,14 @@ class NativeFireTvBackend implements FireTvBackend {
           if (imported.type === 'FotosEntry') {
             photoEntries += 1;
             relevant = true;
-          } else if (classifyFotosArrival(imported)) {
-            relevant = true;
+          } else {
+            const domain = (imported.type === 'RuntimeSupply' || imported.type === 'RuntimeDemand')
+              && this.liveStreamSyncHashes.has(String(imported.hash))
+              ? FOTOS_LIVE_STREAM_SYNC_DOMAIN
+              : undefined;
+            if (classifyFotosArrival(domain ? {...imported, domain} : imported)) {
+              relevant = true;
+            }
           }
         }
         if (relevant) listener(photoEntries);
@@ -1345,6 +1914,17 @@ class NativeFireTvBackend implements FireTvBackend {
   async close(): Promise<void> {
     this.initialized = false;
     this.networkingStarted = false;
+    this.cachedContactNames.clear();
+    this.contactsCacheDirty = true;
+    this.liveSupplyRefreshDirty = false;
+    this.liveSupplyRefreshActive = undefined;
+    if (this.liveSupplyRefreshTimer) {
+      clearTimeout(this.liveSupplyRefreshTimer);
+      this.liveSupplyRefreshTimer = undefined;
+    }
+    this.liveStreamSyncHashes.clear();
+    this.grantedLiveDemandAccessKeys.clear();
+    this.watchDemandStartedAt.clear();
     this.projectedVideosByPeer.clear();
     this.stopRenewals([...this.renewalStops.keys()]);
     this.streamClient.handleAuthorizationChanged(() => false);
@@ -1358,8 +1938,23 @@ class NativeFireTvBackend implements FireTvBackend {
     this.liveReceiver = undefined;
     this.liveSignalingCleanup?.();
     this.liveSignalingCleanup = undefined;
+    this.directCameraUnsub?.();
+    this.directCameraUnsub = undefined;
+    try {
+      await this.directCameraReceiver?.dispose();
+    } catch {
+      // Best effort direct camera teardown.
+    }
+    this.directCameraReceiver = undefined;
+    this.webRtcLiveFeeds = [];
+    this.directLiveFeeds = [];
+    this.autoAcceptedLiveSessions.clear();
+    this.liveFeedsState = [];
     this.liveCastState = undefined;
     this.liveCastListeners.clear();
+    this.liveFeedListeners.clear();
+    this.galleryLiveManager?.dispose();
+    this.galleryLiveManager = undefined;
     await this.closeVoice();
     this.voiceStream.dispose();
     this.voiceListeners.clear();

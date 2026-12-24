@@ -1,5 +1,6 @@
 import React, {memo, useCallback, useEffect, useMemo, useState} from 'react';
 import {FlatList, Modal, Pressable, StyleSheet, Text, View} from 'react-native';
+import type {FotosLiveAudienceFilter} from '@refinio/fotos.core/live-stream-sync';
 import type {FireCollection, FireTvPeerStatus, FireTvPeerSyncItem, FireTvPeerSyncOverview, FireUsbVolume} from './types';
 import {fireTvColors} from './theme';
 
@@ -22,9 +23,12 @@ export interface SyncMenuModalProps {
   peerSync: readonly FireTvPeerSyncOverview[];
   usbCollections: readonly FireCollection[];
   usbVolumes: readonly FireUsbVolume[];
+  liveAudience?: FotosLiveAudienceFilter;
   onClose: () => void;
   onOpenPairing: () => void;
   onRescanUsb?: () => void;
+  onRefreshLiveSources?: () => void;
+  onSetLiveAudience?: (filter: FotosLiveAudienceFilter) => void;
   onToggleCollectionDemand?: (peerId: string, item: FireTvPeerSyncItem) => void;
   onSetPeerDemandPolicy?: (peerId: string, action: 'sync-all' | 'pause-all') => void;
   renderButton: (props: SyncMenuButtonProps) => React.ReactElement;
@@ -148,9 +152,12 @@ export function SyncMenuModal({
   peerSync,
   usbCollections,
   usbVolumes,
+  liveAudience,
   onClose,
   onOpenPairing,
   onRescanUsb,
+  onRefreshLiveSources,
+  onSetLiveAudience,
   onToggleCollectionDemand,
   onSetPeerDemandPolicy,
   renderButton,
@@ -355,6 +362,78 @@ export function SyncMenuModal({
             <Text style={{color: '#708794', fontSize: 11.5 * scale, marginTop: 10 * scale}}>
               Showing collections currently shared by {activePeer.peerName}. Update Fotos on {activePeer.peerName} to browse and request additional collections directly from this TV.
             </Text>
+          )}
+
+          {onSetLiveAudience && (
+            <View
+              style={{
+                marginTop: 14 * scale,
+                paddingTop: 12 * scale,
+                borderTopWidth: scale,
+                borderTopColor: '#243542',
+                gap: 8 * scale,
+              }}
+            >
+              <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 * scale}}>
+                <Text style={{color: fireTvColors.accentText, fontSize: 11 * scale, fontWeight: '700', letterSpacing: 1.5 * scale}}>
+                  LIVE STREAMS DEMAND
+                </Text>
+                <View style={{flexDirection: 'row', alignItems: 'center', gap: 8 * scale, flexWrap: 'wrap'}}>
+                  {renderButton({
+                    label: 'My devices (IoM)',
+                    onPress: () => onSetLiveAudience({mode: 'iom'}),
+                    active: (liveAudience?.mode ?? 'iom') === 'iom',
+                    compact: true,
+                    scale,
+                  })}
+                  {renderButton({
+                    label: 'Selected people',
+                    onPress: () => onSetLiveAudience({
+                      mode: 'selected',
+                      personIds: liveAudience?.personIds?.length
+                        ? liveAudience.personIds
+                        : mergedPeers.map(p => p.peerId),
+                    }),
+                    active: liveAudience?.mode === 'selected',
+                    compact: true,
+                    scale,
+                  })}
+                  {onRefreshLiveSources && renderButton({
+                    label: 'Refresh',
+                    onPress: onRefreshLiveSources,
+                    compact: true,
+                    scale,
+                  })}
+                </View>
+              </View>
+              {liveAudience?.mode === 'selected' && mergedPeers.length > 0 && (
+                <View style={{flexDirection: 'row', alignItems: 'center', gap: 8 * scale, flexWrap: 'wrap'}}>
+                  {mergedPeers.map(peer => {
+                    const selectedIds = liveAudience.personIds ?? [];
+                    const selected = selectedIds.includes(peer.peerId);
+                    return (
+                      <React.Fragment key={peer.peerId}>
+                        {renderButton({
+                          label: `${selected ? '✓ ' : ''}${peer.peerName}`,
+                          onPress: () => {
+                            const nextIds = selected
+                              ? selectedIds.filter(id => id !== peer.peerId)
+                              : [...selectedIds, peer.peerId];
+                            onSetLiveAudience({
+                              mode: 'selected',
+                              ...(nextIds.length > 0 ? {personIds: nextIds} : {}),
+                            });
+                          },
+                          active: selected,
+                          compact: true,
+                          scale,
+                        })}
+                      </React.Fragment>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
           )}
 
           {usbVolumes.length > 0 && (

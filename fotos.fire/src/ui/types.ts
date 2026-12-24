@@ -1,3 +1,7 @@
+import type {FotosLiveFeedConfig} from '@refinio/fotos.core/live-streams';
+import type {FotosLiveAudienceFilter} from '@refinio/fotos.core/live-stream-sync';
+import type {FireTvGalleryLiveSnapshot} from '../runtime/liveFeeds';
+
 export interface FirePhoto {
   id: string;
   name: string;
@@ -111,11 +115,24 @@ export interface FireTvSyncActivity {
 
 export interface FireTvLiveCastState {
   sessionId: string;
+  /** Native feed channel identifier for multi-feed direct QuicVC views. */
+  feedId?: string;
+  /** Origin supplied stream ID when fulfilled over WebRTC (e.g. `local:cam:back`). */
+  streamId?: string;
+  /** Supplier person ID when resolved from the authenticated CHUM lane. */
+  peerPersonId?: string;
   peerInstanceId: string;
   peerName: string;
   phase: 'offered' | 'connecting' | 'live' | 'error';
   schema: 'video/camera' | 'video/screen' | 'media/av';
   streamUrl?: string;
+  /** Direct LAN QuicVC ME32 camera frame URI (Path B, rendered natively without WebRTC transcode). */
+  frameUri?: string;
+  transportKind?: 'webrtc-live-cast' | 'direct-quicvc';
+  /** Active resolution badge (e.g. "1280×720"). */
+  resolution?: string;
+  /** Active target/measured FPS badge. */
+  fps?: number;
   error?: string;
 }
 
@@ -142,6 +159,10 @@ export interface FireTvAppProps {
   syncActivity?: FireTvSyncActivity;
   cacheStats?: FireTvCacheStatus;
   liveCast?: FireTvLiveCastState;
+  /** All active/offered live feeds (WebRTC + direct LAN QuicVC) combined for multi-feed wall view. */
+  liveFeeds?: FireTvLiveCastState[];
+  /** Unified Gallery live-stream projection (`Now` & `Available`, including local mics, LAN cameras, and peer offers). */
+  galleryLive?: FireTvGalleryLiveSnapshot;
   onPair: () => void;
   onClosePairing: () => void;
   onRespondKeyMismatch?: (trust: boolean) => void;
@@ -151,7 +172,15 @@ export interface FireTvAppProps {
   onCloseVideoStream?: (id: string) => void;
   onAcceptLiveCast?: (sessionId: string) => void;
   onRejectLiveCast?: (sessionId: string) => void;
+  onStopLiveFeed?: (sessionId: string) => void;
   onStopLiveCast?: () => void;
+  onActivateLiveFeed?: (feedId: string, config?: Partial<FotosLiveFeedConfig>) => void;
+  onDeactivateLiveFeed?: (feedId: string) => void;
+  onDismissLiveFeed?: (feedId: string) => void;
+  onUpdateLiveFeedConfig?: (feedId: string, config: Partial<FotosLiveFeedConfig>) => void;
+  onSetVisibleLiveFeeds?: (feedIds: string[]) => void;
+  onRefreshLiveSources?: () => void;
+  onSetLiveAudience?: (filter: FotosLiveAudienceFilter) => void;
   onOpenVoice?: (context?: {photoId?: string; collectionId?: string}) => void;
   onCloseVoice?: () => void;
   onGrantVoiceConsent?: () => void;

@@ -121,7 +121,9 @@ test('FireTvLiveReceiver defers WebRTC load until accept, surfaces offered -> li
     peerName: 'Juergen iPhone',
     phase: 'offered',
     schema: 'media/av',
+    transportKind: 'webrtc-live-cast',
   });
+  assert.equal(receiver.getFeeds().length, 1);
 
   await receiver.accept(SESSION_ID);
   assert.equal(loadedCount, 1);
@@ -136,5 +138,42 @@ test('FireTvLiveReceiver defers WebRTC load until accept, surfaces offered -> li
   await receiver.stopActive();
   assert.equal(receiver.getState(), undefined);
   assert.equal(pcs[0].closed, true);
+  await receiver.dispose();
+});
+
+test('FireTvLiveReceiver prewarmRuntime loads WebRTC once and reuses it when accept runs', async () => {
+  let loadedCount = 0;
+  const {runtime} = makeFakeWebRtcRuntime();
+  const receiver = new FireTvLiveReceiver(
+    {
+      resolve: () => ({instanceId: 'phone-inst', connectionId: 9}),
+      send: async () => {},
+    },
+    {
+      localInstanceId: 'fire-inst',
+      loadWebRtcRuntime: async () => {
+        loadedCount += 1;
+        return runtime;
+      },
+    },
+  );
+  receiver.prewarmRuntime();
+  receiver.prewarmRuntime();
+  await Promise.resolve();
+  assert.equal(loadedCount, 1);
+
+  await receiver.plan.receive({instanceId: 'phone-inst', connectionId: 9}, {
+    type: 'offer',
+    id: SESSION_ID,
+    profile: {microphone: false, pose: 'latest'},
+    persistence: {audio: 'off', pose: 'off'},
+    sdp: VALID_SDP,
+    streamTable: {
+      version: 1,
+      streams: [{streamId: 'cast', kind: 'media', schema: 'media/av', direction: 'send', delivery: 'ordered', admission: 'consent'}],
+    },
+  });
+  await receiver.accept(SESSION_ID);
+  assert.equal(loadedCount, 1);
   await receiver.dispose();
 });

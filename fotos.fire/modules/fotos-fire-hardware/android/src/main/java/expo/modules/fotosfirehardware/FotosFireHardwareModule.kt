@@ -19,6 +19,9 @@ import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
 import android.net.Uri
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.StatFs
@@ -26,6 +29,7 @@ import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
 import android.provider.Settings
 import android.util.Base64
+import android.util.Log
 import androidx.core.content.ContextCompat
 import expo.modules.interfaces.permissions.Permissions
 import expo.modules.kotlin.Promise
@@ -33,9 +37,14 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
 import java.io.FileOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.SecureRandom
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -72,13 +81,20 @@ class FotosFireHardwareModule : Module() {
 
     private var storageReceiver: BroadcastReceiver? = null
 
+    // Direct LAN QuicVC ME32 camera receivers (Path B, multi-feed keyed by feedId)
+    private val camSessions = ConcurrentHashMap<String, Esp32CamSession>()
+
     override fun definition() = ModuleDefinition {
         Name("FotosFireHardware")
         Events(
             "onStorageChanged",
             "onVoiceState",
             "onVoiceChunk",
-            "onVoiceUtteranceEnd"
+            "onVoiceUtteranceEnd",
+            "onEsp32CameraCapabilities",
+            "onEsp32CameraFrame",
+            "onEsp32CameraState",
+            "onEsp32CameraStats"
         )
 
         OnCreate {
@@ -89,6 +105,7 @@ class FotosFireHardwareModule : Module() {
             unregisterStorageReceiver()
             stopVoiceCaptureInternal("destroyed")
             stopPlaybackInternal()
+            stopEsp32CameraInternal("destroyed")
             playbackExecutor.shutdownNow()
         }
 
@@ -211,6 +228,44 @@ class FotosFireHardwareModule : Module() {
         AsyncFunction("stopPlayback") {
             stopPlaybackInternal()
             true
+        }
+
+        // ---- Direct LAN QuicVC ME32 ESP32 Camera (Path B, multi-feed) ----
+
+        AsyncFunction("discoverEsp32Cameras") { timeoutMs: Int? ->
+            discoverEsp32CamerasInternal(timeoutMs ?: 2200)
+        }
+
+        AsyncFunction("startEsp32CameraStream") { address: String, port: Int, localDeviceId: String, localPubkeyHex: String ->
+            startEsp32CameraInternal(Esp32LiveFrameSink.DEFAULT_FEED_ID, address, port, localDeviceId, localPubkeyHex)
+        }
+
+        AsyncFunction("startEsp32CameraFeed") { feedId: String, address: String, port: Int, localDeviceId: String, localPubkeyHex: String ->
+            startEsp32CameraInternal(feedId, address, port, localDeviceId, localPubkeyHex)
+        }
+
+        AsyncFunction("configureEsp32Camera") { configJson: String ->
+            sendEsp32CameraConfigInternal(Esp32LiveFrameSink.DEFAULT_FEED_ID, configJson)
+        }
+
+        AsyncFunction("configureEsp32CameraFeed") { feedId: String, configJson: String ->
+            sendEsp32CameraConfigInternal(feedId, configJson)
+        }
+
+        AsyncFunction("stopEsp32CameraStream") {
+            stopEsp32CameraInternal("stopped", null)
+            true
+        }
+
+        AsyncFunction("stopEsp32CameraFeed") { feedId: String ->
+            stopEsp32CameraInternal("stopped", feedId)
+            true
+        }
+
+        View(Esp32CameraSurfaceView::class) {
+            Prop("feedId") { view: Esp32CameraSurfaceView, feedId: String? ->
+                view.setFeedId(feedId)
+            }
         }
     }
 
@@ -814,6 +869,700 @@ class FotosFireHardwareModule : Module() {
     private fun stopPlaybackInternal() {
         synchronized(playbackLock) {
             stopPlaybackLocked()
+        }
+    }
+
+    // ---- Direct LAN QuicVC ME32 ESP32 Camera Implementation (Multi-Feed) ----
+
+    private data class PendingCamMessage(
+        val streamId: Int,
+        val chunkCount: Int,
+        val chunks: Array<ByteArray?>,
+        var received: Int = 0,
+        var totalBytes: Int = 0,
+        val createdAtMs: Long = System.currentTimeMillis()
+    )
+
+    private class Esp32CamSession(
+        val feedId: String,
+        val peerAddress: InetAddress,
+        val peerPort: Int,
+        val dcid: ByteArray,
+        val scid: ByteArray
+    ) {
+        val lock = Any()
+        val running = AtomicBoolean(true)
+        var socket: DatagramSocket? = null
+        var rxThread: Thread? = null
+        var heartbeatExec: ScheduledExecutorService? = null
+        var packetNum: Int = 0
+        var msgId: Int = 1
+        var deliveredFrames: Int = 0
+        var completedFrames: Int = 0
+        var incompleteFrames: Int = 0
+        var lastStatsEmitMs: Long = System.currentTimeMillis()
+        var lastFrameEventMs: Long = 0L
+
+        fun buildQuicVcHeaderLocked(packetType: Int): ByteArray {
+            val out = ByteArray(1 + 4 + 1 + dcid.size + 1 + scid.size + 1)
+            var off = 0
+            out[off++] = (0x80 or (packetType and 0x03)).toByte()
+            out[off++] = 0x00; out[off++] = 0x00; out[off++] = 0x00; out[off++] = 0x01
+            out[off++] = dcid.size.toByte()
+            System.arraycopy(dcid, 0, out, off, dcid.size); off += dcid.size
+            out[off++] = scid.size.toByte()
+            System.arraycopy(scid, 0, out, off, scid.size); off += scid.size
+            out[off] = (packetNum++ and 0xFF).toByte()
+            return out
+        }
+    }
+
+    private fun startEsp32CameraInternal(
+        rawFeedId: String,
+        address: String,
+        port: Int,
+        localDeviceId: String,
+        localPubkeyHex: String
+    ): Boolean {
+        val feedId = rawFeedId.takeIf { it.isNotBlank() } ?: Esp32LiveFrameSink.DEFAULT_FEED_ID
+        stopEsp32CameraInternal("restarted", feedId)
+        val inet = InetAddress.getByName(address)
+        val rng = SecureRandom()
+        val session = Esp32CamSession(
+            feedId = feedId,
+            peerAddress = inet,
+            peerPort = port,
+            dcid = ByteArray(8).also { rng.nextBytes(it) },
+            scid = ByteArray(8).also { rng.nextBytes(it) }
+        )
+        camSessions[feedId] = session
+
+        synchronized(session.lock) {
+            val sock = DatagramSocket()
+            sock.soTimeout = 1000
+            sock.receiveBufferSize = 512 * 1024
+            session.socket = sock
+
+            val connectedFlag = AtomicBoolean(false)
+            val challengeBytes = ByteArray(16).also { rng.nextBytes(it) }
+            val challengeHex = challengeBytes.joinToString("") { "%02x".format(it) }
+            val vcInitJson = (
+                "{\"challenge\":\"$challengeHex\",\"credential\":{\"credentialSubject\":{" +
+                "\"id\":\"$localDeviceId\",\"publicKeyHex\":\"$localPubkeyHex\"}}}"
+            ).toByteArray(Charsets.UTF_8)
+
+            fun sendVcInitLocked() {
+                val hdr = session.buildQuicVcHeaderLocked(0x00)
+                val initPkt = ByteArray(hdr.size + 3 + vcInitJson.size)
+                System.arraycopy(hdr, 0, initPkt, 0, hdr.size)
+                var off = hdr.size
+                initPkt[off++] = 0x10.toByte()
+                initPkt[off++] = ((vcInitJson.size shr 8) and 0xFF).toByte()
+                initPkt[off++] = (vcInitJson.size and 0xFF).toByte()
+                System.arraycopy(vcInitJson, 0, initPkt, off, vcInitJson.size)
+                sock.send(DatagramPacket(initPkt, initPkt.size, inet, port))
+                Log.i("FotosFireCam", "[$feedId] Sent QuicVC VC_INIT (${initPkt.size}B) to $address:$port")
+            }
+
+            val rxThread = Thread({
+                val buf = ByteArray(2048)
+                val pending = LinkedHashMap<String, PendingCamMessage>()
+                var rxCount = 0
+                while (session.running.get()) {
+                    try {
+                        val dp = DatagramPacket(buf, buf.size)
+                        sock.receive(dp)
+                        rxCount += 1
+                        if (rxCount <= 5 || rxCount % 100 == 0) {
+                            Log.i("FotosFireCam", "[$feedId] RX datagram #$rxCount (${dp.length}B) from ${dp.address?.hostAddress}:${dp.port} type=0x${"%02x".format(buf[0].toInt() and 0xFF)}")
+                        }
+                        if ((buf[0].toInt() and 0x80) != 0 && (buf[0].toInt() and 0x03) == 0x01) {
+                            connectedFlag.set(true)
+                        }
+                        handleCamDatagram(session, buf, dp.length, pending)
+                    } catch (_: java.net.SocketTimeoutException) {
+                        // continue polling while session.running
+                    } catch (err: Throwable) {
+                        if (session.running.get()) {
+                            Log.w("FotosFireCam", "[$feedId] UDP rx error: ${err.message}")
+                            sendEvent("onEsp32CameraState", Bundle().apply {
+                                putString("feedId", feedId)
+                                putString("state", "error")
+                                putString("error", err.message ?: "UDP receive error")
+                            })
+                        }
+                        break
+                    }
+                }
+            }, "FotosFireEsp32CamRx-$feedId")
+            rxThread.isDaemon = true
+            rxThread.start()
+            session.rxThread = rxThread
+
+            sendVcInitLocked()
+            val hbExec = Executors.newSingleThreadScheduledExecutor()
+            var ticks = 0
+            hbExec.scheduleAtFixedRate({
+                if (!session.running.get()) return@scheduleAtFixedRate
+                ticks += 1
+                try {
+                    synchronized(session.lock) {
+                        val s = session.socket ?: return@synchronized
+                        if (!connectedFlag.get()) {
+                            if (ticks <= 10) {
+                                sendVcInitLocked()
+                            }
+                        } else if (ticks % 5 == 0) {
+                            val hbHdr = session.buildQuicVcHeaderLocked(0x02)
+                            val hb = ByteArray(hbHdr.size + 3)
+                            System.arraycopy(hbHdr, 0, hb, 0, hbHdr.size)
+                            hb[hbHdr.size] = 0x20.toByte()
+                            s.send(DatagramPacket(hb, hb.size, inet, port))
+                        }
+                    }
+                } catch (_: Throwable) {
+                    // best effort retry/heartbeat
+                }
+            }, 1, 1, TimeUnit.SECONDS)
+            session.heartbeatExec = hbExec
+        }
+
+        sendEvent("onEsp32CameraState", Bundle().apply {
+            putString("feedId", feedId)
+            putString("state", "connecting")
+            putString("address", address)
+            putInt("port", port)
+        })
+        return true
+    }
+
+    private fun handleCamDatagram(
+        session: Esp32CamSession,
+        pkt: ByteArray,
+        len: Int,
+        pending: LinkedHashMap<String, PendingCamMessage>
+    ) {
+        if (len < 8 || (pkt[0].toInt() and 0x80) == 0) return
+        val pktType = pkt[0].toInt() and 0x03
+        var off = 5
+        if (off >= len) return
+        val dcidLen = pkt[off++].toInt() and 0xFF
+        off += dcidLen
+        if (off >= len) return
+        val scidLen = pkt[off++].toInt() and 0xFF
+        off += scidLen + 1
+        if (off > len) return
+
+        if (pktType == 0x01) {
+            sendEvent("onEsp32CameraState", Bundle().apply {
+                putString("feedId", session.feedId)
+                putString("state", "connected")
+            })
+            return
+        }
+        if (pktType != 0x02) return
+
+        while (off + 3 <= len) {
+            val fType = pkt[off++].toInt() and 0xFF
+            val fLen = ((pkt[off].toInt() and 0xFF) shl 8) or (pkt[off + 1].toInt() and 0xFF)
+            off += 2
+            if (off + fLen > len) return
+            if (fType == 0x09 && fLen > 9) {
+                val streamId = pkt[off].toInt() and 0xFF
+                val msgId = ((pkt[off + 1].toInt() and 0xFF) shl 24) or
+                    ((pkt[off + 2].toInt() and 0xFF) shl 16) or
+                    ((pkt[off + 3].toInt() and 0xFF) shl 8) or
+                    (pkt[off + 4].toInt() and 0xFF)
+                val chunkIndex = ((pkt[off + 5].toInt() and 0xFF) shl 8) or (pkt[off + 6].toInt() and 0xFF)
+                val chunkCount = ((pkt[off + 7].toInt() and 0xFF) shl 8) or (pkt[off + 8].toInt() and 0xFF)
+                val dataLen = fLen - 9
+                if (chunkCount > 0 && chunkIndex < chunkCount) {
+                    val assembled: ByteArray? = if (chunkCount == 1) {
+                        pkt.copyOfRange(off + 9, off + 9 + dataLen)
+                    } else {
+                        val key = "$streamId:$msgId"
+                        val now = System.currentTimeMillis()
+                        val it = pending.entries.iterator()
+                        while (it.hasNext()) {
+                            val ev = it.next().value
+                            if (now - ev.createdAtMs > 2500L) {
+                                if (ev.streamId == 36) {
+                                    session.incompleteFrames += 1
+                                    if (session.incompleteFrames <= 6 || session.incompleteFrames % 20 == 0) {
+                                        Log.i("FotosFireCam", "[${session.feedId}] Incomplete video frame expired: ${ev.received}/${ev.chunkCount} frags")
+                                    }
+                                    maybeEmitCamStats(session, now)
+                                }
+                                it.remove()
+                            }
+                        }
+                        if (!pending.containsKey(key) && pending.size >= 12) {
+                            val oldestKey = pending.keys.firstOrNull()
+                            val oldestVal = if (oldestKey != null) pending.remove(oldestKey) else null
+                            if (oldestVal != null && oldestVal.streamId == 36) {
+                                session.incompleteFrames += 1
+                                if (session.incompleteFrames <= 6 || session.incompleteFrames % 20 == 0) {
+                                    Log.i("FotosFireCam", "[${session.feedId}] Incomplete video frame evicted: ${oldestVal.received}/${oldestVal.chunkCount} frags")
+                                }
+                                maybeEmitCamStats(session, now)
+                            }
+                        }
+                        val entry = pending.getOrPut(key) {
+                            PendingCamMessage(streamId, chunkCount, arrayOfNulls(chunkCount))
+                        }
+                        if (entry.chunkCount == chunkCount && entry.chunks[chunkIndex] == null) {
+                            entry.chunks[chunkIndex] = pkt.copyOfRange(off + 9, off + 9 + dataLen)
+                            entry.received += 1
+                            entry.totalBytes += dataLen
+                        }
+                        if (entry.received == entry.chunkCount) {
+                            pending.remove(key)
+                            if (streamId == 36) {
+                                session.completedFrames += 1
+                                maybeEmitCamStats(session, now)
+                            }
+                            val full = ByteArray(entry.totalBytes)
+                            var pos = 0
+                            for (c in entry.chunks) {
+                                if (c != null) {
+                                    System.arraycopy(c, 0, full, pos, c.size)
+                                    pos += c.size
+                                }
+                            }
+                            full
+                        } else {
+                            null
+                        }
+                    }
+                    if (assembled != null) {
+                        dispatchAssembledMe32(session, streamId, assembled)
+                    }
+                }
+            }
+            off += fLen
+        }
+    }
+
+    private fun maybeEmitCamStats(session: Esp32CamSession, nowMs: Long) {
+        if (nowMs - session.lastStatsEmitMs < 1500L) return
+        session.lastStatsEmitMs = nowMs
+        val total = session.completedFrames + session.incompleteFrames
+        if (total <= 0) return
+        val lossRatio = session.incompleteFrames.toDouble() / total.toDouble()
+        sendEvent("onEsp32CameraStats", Bundle().apply {
+            putString("feedId", session.feedId)
+            putInt("completedFrames", session.completedFrames)
+            putInt("incompleteFrames", session.incompleteFrames)
+            putDouble("frameLossRatio", lossRatio)
+        })
+    }
+
+    private fun dispatchAssembledMe32(session: Esp32CamSession, streamId: Int, me32: ByteArray) {
+        if (me32.size < 32) return
+        // Verify "ME32" magic (0x4D 0x45 0x33 0x32) and version 1
+        if (me32[0] != 0x4D.toByte() || me32[1] != 0x45.toByte() ||
+            me32[2] != 0x33.toByte() || me32[3] != 0x32.toByte() ||
+            me32[4] != 0x01.toByte()
+        ) {
+            return
+        }
+        val frameType = me32[5].toInt() and 0xFF
+        val codecId = me32[6].toInt() and 0xFF
+        val bb = ByteBuffer.wrap(me32).order(ByteOrder.BIG_ENDIAN)
+        val sequence = bb.getInt(12)
+        val timestampTicks = bb.getLong(16)
+        val payloadLen = bb.getInt(28)
+        if (payloadLen < 0 || 32 + payloadLen != me32.size) return
+
+        if (frameType == 5 && streamId == 24) {
+            val json = String(me32, 32, payloadLen, Charsets.UTF_8)
+            Log.i("FotosFireCam", "[${session.feedId}] CAPABILITIES: $json")
+            sendEvent("onEsp32CameraCapabilities", Bundle().apply {
+                putString("feedId", session.feedId)
+                putString("json", json)
+            })
+        } else if (frameType == 2 && streamId == 36 && (codecId == 3 || codecId == 4) && payloadLen >= 4) {
+            if (me32[32] != 0xFF.toByte() || me32[33] != 0xD8.toByte()) {
+                return
+            }
+            session.deliveredFrames += 1
+            Esp32LiveFrameSink.submitJpeg(session.feedId, me32, 32, payloadLen)
+            if (session.deliveredFrames <= 3 || session.deliveredFrames % 60 == 0) {
+                Log.i("FotosFireCam", "[${session.feedId}] Delivered JPEG frame #${session.deliveredFrames} seq=$sequence (${payloadLen}B) -> GpuView")
+            }
+            val nowMs = System.currentTimeMillis()
+            if (session.deliveredFrames == 1 || nowMs - session.lastFrameEventMs >= 1000L) {
+                session.lastFrameEventMs = nowMs
+                sendEvent("onEsp32CameraFrame", Bundle().apply {
+                    putString("feedId", session.feedId)
+                    putString("uri", "native://esp32-surface/${session.feedId}")
+                    putInt("sequence", sequence)
+                    putDouble("timestampTicks", timestampTicks.toDouble())
+                    putInt("bytes", payloadLen)
+                })
+            }
+        }
+    }
+
+    private fun sendEsp32CameraConfigInternal(rawFeedId: String, configJson: String): Boolean {
+        val feedId = rawFeedId.takeIf { it.isNotBlank() } ?: Esp32LiveFrameSink.DEFAULT_FEED_ID
+        val session = camSessions[feedId] ?: return false
+        val jsonBytes = configJson.toByteArray(Charsets.UTF_8)
+        val me32 = ByteArray(32 + jsonBytes.size)
+        val bb = ByteBuffer.wrap(me32).order(ByteOrder.BIG_ENDIAN)
+        bb.putInt(0, 0x4D453332) // "ME32"
+        me32[4] = 1              // version
+        me32[5] = 8              // CAMERA_CONFIG
+        me32[6] = 0              // CODEC_NONE
+        me32[7] = 0              // flags
+        bb.putInt(28, jsonBytes.size)
+        System.arraycopy(jsonBytes, 0, me32, 32, jsonBytes.size)
+
+        synchronized(session.lock) {
+            val sock = session.socket ?: return false
+            val hdr = session.buildQuicVcHeaderLocked(0x02)
+            val fragLen = 9 + me32.size
+            val pkt = ByteArray(hdr.size + 3 + fragLen)
+            System.arraycopy(hdr, 0, pkt, 0, hdr.size)
+            var off = hdr.size
+            pkt[off++] = 0x09.toByte()
+            pkt[off++] = ((fragLen shr 8) and 0xFF).toByte()
+            pkt[off++] = (fragLen and 0xFF).toByte()
+            pkt[off++] = 24.toByte() // QUICVC_MEDIA_STREAMS.CONTROL
+            val msgId = session.msgId++
+            pkt[off++] = ((msgId shr 24) and 0xFF).toByte()
+            pkt[off++] = ((msgId shr 16) and 0xFF).toByte()
+            pkt[off++] = ((msgId shr 8) and 0xFF).toByte()
+            pkt[off++] = (msgId and 0xFF).toByte()
+            pkt[off++] = 0; pkt[off++] = 0 // chunkIndex = 0
+            pkt[off++] = 0; pkt[off++] = 1 // chunkCount = 1
+            System.arraycopy(me32, 0, pkt, off, me32.size)
+            session.completedFrames = 0
+            session.incompleteFrames = 0
+            session.lastStatsEmitMs = System.currentTimeMillis()
+            Log.i("FotosFireCam", "[$feedId] Sent CAMERA_CONFIG: $configJson")
+            sock.send(DatagramPacket(pkt, pkt.size, session.peerAddress, session.peerPort))
+            return true
+        }
+    }
+
+    private fun stopEsp32CameraInternal(reason: String, targetFeedId: String? = null) {
+        val keys = if (targetFeedId != null) {
+            listOf(targetFeedId.takeIf { it.isNotBlank() } ?: Esp32LiveFrameSink.DEFAULT_FEED_ID)
+        } else {
+            camSessions.keys.toList()
+        }
+        for (feedId in keys) {
+            val session = camSessions.remove(feedId) ?: continue
+            val wasRunning = session.running.getAndSet(false)
+            Esp32LiveFrameSink.clear(feedId)
+            synchronized(session.lock) {
+                try { session.heartbeatExec?.shutdownNow() } catch (_: Throwable) {}
+                session.heartbeatExec = null
+                try { session.socket?.close() } catch (_: Throwable) {}
+                session.socket = null
+                session.rxThread = null
+            }
+            if (wasRunning && reason != "restarted" && reason != "destroyed") {
+                sendEvent("onEsp32CameraState", Bundle().apply {
+                    putString("feedId", feedId)
+                    putString("state", "stopped")
+                    putString("reason", reason)
+                })
+            }
+        }
+        if (targetFeedId == null) {
+            Esp32LiveFrameSink.clear(null)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun discoverEsp32CamerasInternal(timeoutMs: Int): List<Map<String, Any>> {
+        val ctx = reactContext() ?: return emptyList()
+        val nsd = ctx.getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return emptyList()
+        val boundedMs = max(600, min(timeoutMs, 5000)).toLong()
+        val found = LinkedHashMap<String, Map<String, Any>>()
+        val resolveExecutor = Executors.newSingleThreadExecutor()
+        val startedLatch = java.util.concurrent.CountDownLatch(1)
+
+        // Run a lightweight raw UDP mDNS PTR query (224.0.0.251:5353) in parallel with
+        // Android NsdManager, because Fire OS's mDNSResponder can miss or delay replies
+        // from ESP32 devices on busy 2.4 GHz Wi-Fi.
+        val mdnsThread = Thread({
+            var mSock: java.net.MulticastSocket? = null
+            try {
+                val group = InetAddress.getByName("224.0.0.251")
+                mSock = java.net.MulticastSocket(null).apply {
+                    reuseAddress = true
+                    soTimeout = 400
+                }
+                mSock.bind(java.net.InetSocketAddress(0))
+                val query = buildMdnsPtrQuery("_one-refinio._udp.local")
+                mSock.send(DatagramPacket(query, query.size, group, 5353))
+                val deadline = System.currentTimeMillis() + boundedMs
+                val rx = ByteArray(2048)
+                var resent = false
+                while (System.currentTimeMillis() < deadline) {
+                    if (!resent && System.currentTimeMillis() + (boundedMs / 2) > deadline) {
+                        resent = true
+                        try { mSock.send(DatagramPacket(query, query.size, group, 5353)) } catch (_: Throwable) {}
+                    }
+                    try {
+                        val dp = DatagramPacket(rx, rx.size)
+                        mSock.receive(dp)
+                        parseMdnsResponseForEsp32(rx, dp.length, dp.address?.hostAddress ?: "", found)
+                    } catch (_: java.net.SocketTimeoutException) {
+                    }
+                }
+            } catch (_: Throwable) {
+            } finally {
+                try { mSock?.close() } catch (_: Throwable) {}
+            }
+        }, "FotosFireEsp32Mdns")
+        mdnsThread.isDaemon = true
+
+        val discoveryListener = object : NsdManager.DiscoveryListener {
+            override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) {
+                startedLatch.countDown()
+            }
+
+            override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) {}
+
+            override fun onDiscoveryStarted(serviceType: String?) {
+                startedLatch.countDown()
+            }
+
+            override fun onDiscoveryStopped(serviceType: String?) {}
+
+            override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+                resolveExecutor.execute {
+                    val resolveLatch = java.util.concurrent.CountDownLatch(1)
+                    try {
+                        nsd.resolveService(serviceInfo, object : NsdManager.ResolveListener {
+                            override fun onResolveFailed(info: NsdServiceInfo?, errorCode: Int) {
+                                resolveLatch.countDown()
+                            }
+
+                            override fun onServiceResolved(resolved: NsdServiceInfo) {
+                                try {
+                                    val host = resolved.host?.hostAddress ?: ""
+                                    val port = resolved.port
+                                    val attrs = resolved.attributes ?: emptyMap()
+                                    val txt = HashMap<String, String>()
+                                    for ((k, v) in attrs) {
+                                        if (v != null) {
+                                            txt[k] = String(v, Charsets.UTF_8)
+                                        }
+                                    }
+                                    val deviceType = txt["deviceType"] ?: ""
+                                    val capabilities = txt["capabilities"] ?: ""
+                                    val serviceName = resolved.serviceName ?: ""
+                                    val isEspCam = deviceType.equals("esp32-cam", ignoreCase = true) ||
+                                        capabilities.contains("media.esp32", ignoreCase = true) ||
+                                        capabilities.contains("camera", ignoreCase = true) ||
+                                        serviceName.startsWith("esp32cam", ignoreCase = true)
+                                    if (isEspCam && host.isNotEmpty() && !host.contains(":") && port > 0) {
+                                        val deviceId = txt["deviceId"] ?: serviceName
+                                        val name = txt["name"] ?: serviceName
+                                        synchronized(found) {
+                                            found[deviceId] = mapOf(
+                                                "deviceId" to deviceId,
+                                                "name" to name,
+                                                "address" to host,
+                                                "port" to port,
+                                                "deviceType" to deviceType,
+                                                "capabilities" to capabilities
+                                            )
+                                        }
+                                    }
+                                } finally {
+                                    resolveLatch.countDown()
+                                }
+                            }
+                        })
+                        resolveLatch.await(2500, TimeUnit.MILLISECONDS)
+                    } catch (_: Throwable) {
+                        resolveLatch.countDown()
+                    }
+                }
+            }
+
+            override fun onServiceLost(serviceInfo: NsdServiceInfo) {}
+        }
+
+        val multicastLock = try {
+            val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            wm?.createMulticastLock("fotos_fire_esp32_mdns")?.apply {
+                setReferenceCounted(true)
+                acquire()
+            }
+        } catch (_: Throwable) {
+            null
+        }
+
+        try {
+            mdnsThread.start()
+            nsd.discoverServices("_one-refinio._udp", NsdManager.PROTOCOL_DNS_SD, discoveryListener)
+            startedLatch.await(800, TimeUnit.MILLISECONDS)
+            Thread.sleep(boundedMs)
+        } catch (_: Throwable) {
+            // Return whatever cameras were resolved before interruption
+        } finally {
+            try {
+                nsd.stopServiceDiscovery(discoveryListener)
+            } catch (_: Throwable) {
+            }
+            try {
+                mdnsThread.join(400)
+            } catch (_: Throwable) {
+            }
+            try {
+                if (multicastLock?.isHeld == true) multicastLock.release()
+            } catch (_: Throwable) {
+            }
+            resolveExecutor.shutdownNow()
+        }
+
+        synchronized(found) {
+            return found.values.toList()
+        }
+    }
+
+    private fun buildMdnsPtrQuery(name: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        // DNS header: ID=0, flags=0, QDCOUNT=1, AN/NS/AR=0
+        out.write(byteArrayOf(0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0))
+        for (label in name.split('.')) {
+            val bytes = label.toByteArray(Charsets.UTF_8)
+            out.write(bytes.size and 0xFF)
+            out.write(bytes)
+        }
+        out.write(0)
+        // QTYPE=PTR (12), QCLASS=IN with unicast-response bit (0x8001)
+        out.write(byteArrayOf(0, 12, 0x80.toByte(), 1))
+        return out.toByteArray()
+    }
+
+    private fun readDnsName(buf: ByteArray, len: Int, startOff: Int): Pair<String, Int>? {
+        val labels = ArrayList<String>()
+        var off = startOff
+        var endOff = -1
+        var jumps = 0
+        while (off < len && jumps < 12) {
+            val b = buf[off].toInt() and 0xFF
+            if (b == 0) {
+                if (endOff == -1) endOff = off + 1
+                break
+            }
+            if ((b and 0xC0) == 0xC0) {
+                if (off + 1 >= len) return null
+                val ptr = ((b and 0x3F) shl 8) or (buf[off + 1].toInt() and 0xFF)
+                if (endOff == -1) endOff = off + 2
+                off = ptr
+                jumps++
+            } else {
+                off++
+                if (off + b > len) return null
+                labels.add(String(buf, off, b, Charsets.UTF_8))
+                off += b
+            }
+        }
+        if (endOff == -1) return null
+        return Pair(labels.joinToString("."), endOff)
+    }
+
+    private fun parseMdnsResponseForEsp32(
+        buf: ByteArray,
+        len: Int,
+        senderIp: String,
+        found: LinkedHashMap<String, Map<String, Any>>
+    ) {
+        if (len < 12) return
+        val qdCount = ((buf[4].toInt() and 0xFF) shl 8) or (buf[5].toInt() and 0xFF)
+        val anCount = ((buf[6].toInt() and 0xFF) shl 8) or (buf[7].toInt() and 0xFF)
+        val nsCount = ((buf[8].toInt() and 0xFF) shl 8) or (buf[9].toInt() and 0xFF)
+        val arCount = ((buf[10].toInt() and 0xFF) shl 8) or (buf[11].toInt() and 0xFF)
+        var off = 12
+        for (i in 0 until qdCount) {
+            val parsed = readDnsName(buf, len, off) ?: return
+            off = parsed.second + 4
+            if (off > len) return
+        }
+        val totalRr = anCount + nsCount + arCount
+        val txtByName = HashMap<String, HashMap<String, String>>()
+        val srvPortByName = HashMap<String, Pair<String, Int>>()
+        val ipByHost = HashMap<String, String>()
+
+        for (i in 0 until totalRr) {
+            val parsed = readDnsName(buf, len, off) ?: break
+            val rrName = parsed.first.lowercase()
+            off = parsed.second
+            if (off + 10 > len) break
+            val rType = ((buf[off].toInt() and 0xFF) shl 8) or (buf[off + 1].toInt() and 0xFF)
+            val rdLen = ((buf[off + 8].toInt() and 0xFF) shl 8) or (buf[off + 9].toInt() and 0xFF)
+            off += 10
+            if (off + rdLen > len) break
+            when (rType) {
+                16 -> { // TXT
+                    val map = txtByName.getOrPut(rrName) { HashMap() }
+                    var p = off
+                    val end = off + rdLen
+                    while (p < end) {
+                        val l = buf[p++].toInt() and 0xFF
+                        if (p + l > end) break
+                        val entry = String(buf, p, l, Charsets.UTF_8)
+                        val eq = entry.indexOf('=')
+                        if (eq > 0) map[entry.substring(0, eq)] = entry.substring(eq + 1)
+                        p += l
+                    }
+                }
+                33 -> { // SRV
+                    if (rdLen >= 6) {
+                        val port = ((buf[off + 4].toInt() and 0xFF) shl 8) or (buf[off + 5].toInt() and 0xFF)
+                        val target = readDnsName(buf, len, off + 6)?.first?.lowercase() ?: ""
+                        srvPortByName[rrName] = Pair(target, port)
+                    }
+                }
+                1 -> { // A
+                    if (rdLen == 4) {
+                        val ip = "${buf[off].toInt() and 0xFF}.${buf[off + 1].toInt() and 0xFF}.${buf[off + 2].toInt() and 0xFF}.${buf[off + 3].toInt() and 0xFF}"
+                        ipByHost[rrName] = ip
+                    }
+                }
+            }
+            off += rdLen
+        }
+
+        val candidates = HashSet<String>()
+        candidates.addAll(txtByName.keys)
+        candidates.addAll(srvPortByName.keys)
+        for (svcName in candidates) {
+            if (!svcName.contains("_one-refinio._udp")) continue
+            val txt = txtByName[svcName] ?: emptyMap()
+            val deviceType = txt["deviceType"] ?: ""
+            val capabilities = txt["capabilities"] ?: ""
+            val isEspCam = deviceType.equals("esp32-cam", ignoreCase = true) ||
+                capabilities.contains("media.esp32", ignoreCase = true) ||
+                capabilities.contains("camera", ignoreCase = true) ||
+                svcName.startsWith("esp32cam")
+            if (!isEspCam) continue
+            val srv = srvPortByName[svcName]
+            val port = srv?.second ?: 49497
+            val hostIp = (srv?.first?.let { ipByHost[it] }) ?: senderIp
+            if (hostIp.isEmpty() || hostIp.contains(":")) continue
+            val shortName = svcName.substringBefore("._one-refinio._udp")
+            val deviceId = txt["deviceId"] ?: shortName
+            val displayName = txt["name"] ?: shortName
+            synchronized(found) {
+                found[deviceId] = mapOf(
+                    "deviceId" to deviceId,
+                    "name" to displayName,
+                    "address" to hostIp,
+                    "port" to port,
+                    "deviceType" to deviceType,
+                    "capabilities" to capabilities
+                )
+            }
         }
     }
 }

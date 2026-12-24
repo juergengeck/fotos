@@ -1,7 +1,11 @@
+import type {FotosLiveFeedConfig} from '@refinio/fotos.core/live-streams';
+import type {FotosLiveAudienceFilter} from '@refinio/fotos.core/live-stream-sync';
 import type {FireCollection, FirePhoto, FireTvAppProps, FireTvKeyMismatchPrompt, FireTvLiveCastState, FireTvPeerStatus, FireTvPeerSyncItem, FireTvPeerSyncOverview, FireUsbVolume, FireVoiceStatus} from '../ui/types';
 import {DEVICE_NAME} from './identity';
 import type {FireTvBootSnapshot} from './bootCache';
 import type {FireTvChange} from './changes';
+import type {DirectEsp32CameraDemand, DirectEsp32CameraEndpoint} from './directEsp32Camera';
+import type {FireTvGalleryLiveSnapshot} from './liveFeeds';
 import type {BlobMediaCacheStats, ProjectedGalleriesResult} from './media';
 import type {UsbDiscoveryResult} from './usbGallery';
 import type {VoiceStreamContext} from './voiceStream';
@@ -22,7 +26,15 @@ export type FireTvSnapshot = Omit<
   | 'onCloseVideoStream'
   | 'onAcceptLiveCast'
   | 'onRejectLiveCast'
+  | 'onStopLiveFeed'
   | 'onStopLiveCast'
+  | 'onActivateLiveFeed'
+  | 'onDeactivateLiveFeed'
+  | 'onDismissLiveFeed'
+  | 'onUpdateLiveFeedConfig'
+  | 'onSetVisibleLiveFeeds'
+  | 'onRefreshLiveSources'
+  | 'onSetLiveAudience'
   | 'onOpenVoice'
   | 'onCloseVoice'
   | 'onGrantVoiceConsent'
@@ -80,9 +92,20 @@ export interface FireTvBackend {
   openVoiceSettings?(): Promise<boolean>;
   subscribeVoiceStatus?(listener: (voice: FireVoiceStatus) => void): () => void;
   subscribeLiveCast?(listener: (liveCast: FireTvLiveCastState | undefined) => void): () => void;
+  subscribeLiveFeeds?(listener: (feeds: FireTvLiveCastState[]) => void): () => void;
+  subscribeGalleryLive?(listener: (snapshot: FireTvGalleryLiveSnapshot) => void): () => void;
   acceptLiveCast?(sessionId: string): Promise<void>;
   rejectLiveCast?(sessionId: string): Promise<void>;
+  stopLiveFeed?(sessionId: string): Promise<void>;
   stopLiveCast?(): Promise<void>;
+  connectDirectEsp32Camera?(endpoint: DirectEsp32CameraEndpoint, demand?: DirectEsp32CameraDemand): Promise<void>;
+  activateLiveFeed?(feedId: string, config?: Partial<FotosLiveFeedConfig>): Promise<void>;
+  deactivateLiveFeed?(feedId: string): Promise<void>;
+  dismissLiveFeed?(feedId: string): Promise<void>;
+  updateLiveFeedConfig?(feedId: string, config: Partial<FotosLiveFeedConfig>): void;
+  setVisibleLiveFeeds?(feedIds: string[]): void;
+  refreshLiveSources?(): Promise<void>;
+  setLiveAudience?(filter: FotosLiveAudienceFilter): Promise<void>;
   toggleCollectionDemand?(peerId: string, item: FireTvPeerSyncItem): Promise<void>;
   setPeerDemandPolicy?(peerId: string, action: 'sync-all' | 'pause-all'): Promise<void>;
   loadBootSnapshot?(): Promise<FireTvBootSnapshot | null>;
@@ -137,6 +160,8 @@ export class RuntimeController {
   private unsubscribeUsb?: () => void;
   private unsubscribeVoice?: () => void;
   private unsubscribeLiveCast?: () => void;
+  private unsubscribeLiveFeeds?: () => void;
+  private unsubscribeGalleryLive?: () => void;
   private sharedPhotos: FirePhoto[] = [];
   private sharedCollections: FireCollection[] = [];
   private usbDiscovery: UsbDiscoveryResult = {volumes: [], collections: [], photos: []};
@@ -321,10 +346,15 @@ export class RuntimeController {
       this.unsubscribeLiveCast = this.backend.subscribeLiveCast?.(liveCast => {
         if (!this.disposed) this.publish({liveCast});
       });
-      // Hydrate cached verified photos, attached USB galleries, and paired peers FIRST so the Fire TV JS thread
-      // renders the gallery before background ConnectionsModel/CHUM networking starts.
-      await this.refreshPeers();
-      await Promise.all([this.refresh(), this.refreshUsb()]);
+      this.unsubscribeLiveFeeds = this.backend.subscribeLiveFeeds?.(liveFeeds => {
+        if (!this.disposed) this.publish({liveFeeds, liveCast: liveFeeds[0]});
+      });
+      this.unsubscribeGalleryLive = this.backend.subscribeGalleryLive?.(galleryLive => {
+        if (!this.disposed) this.publish({galleryLive});
+      });
+      // Hydrate cached verified photos, attached USB galleries, and paired peers in parallel
+      // so the Fire TV JS thread renders the gallery before background ConnectionsModel/CHUM starts.
+      await Promise.all([this.refreshPeers(), this.refresh(), this.refreshUsb()]);
       if (!this.disposed) {
         this.backend.startNetworking?.();
       }
@@ -796,9 +826,57 @@ export class RuntimeController {
     await this.backend.rejectLiveCast?.(sessionId);
   };
 
+  stopLiveFeed = async (sessionId: string): Promise<void> => {
+    if (this.disposed) return;
+    await this.backend.stopLiveFeed?.(sessionId);
+  };
+
   stopLiveCast = async (): Promise<void> => {
     if (this.disposed) return;
     await this.backend.stopLiveCast?.();
+  };
+
+  connectDirectEsp32Camera = async (
+    endpoint: DirectEsp32CameraEndpoint,
+    demand?: DirectEsp32CameraDemand,
+  ): Promise<void> => {
+    if (this.disposed) return;
+    await this.backend.connectDirectEsp32Camera?.(endpoint, demand);
+  };
+
+  activateLiveFeed = async (feedId: string, config?: Partial<FotosLiveFeedConfig>): Promise<void> => {
+    if (this.disposed) return;
+    await this.backend.activateLiveFeed?.(feedId, config);
+  };
+
+  deactivateLiveFeed = async (feedId: string): Promise<void> => {
+    if (this.disposed) return;
+    await this.backend.deactivateLiveFeed?.(feedId);
+  };
+
+  dismissLiveFeed = async (feedId: string): Promise<void> => {
+    if (this.disposed) return;
+    await this.backend.dismissLiveFeed?.(feedId);
+  };
+
+  updateLiveFeedConfig = (feedId: string, config: Partial<FotosLiveFeedConfig>): void => {
+    if (this.disposed) return;
+    this.backend.updateLiveFeedConfig?.(feedId, config);
+  };
+
+  setVisibleLiveFeeds = (feedIds: string[]): void => {
+    if (this.disposed) return;
+    this.backend.setVisibleLiveFeeds?.(feedIds);
+  };
+
+  refreshLiveSources = async (): Promise<void> => {
+    if (this.disposed) return;
+    await this.backend.refreshLiveSources?.();
+  };
+
+  setLiveAudience = async (filter: FotosLiveAudienceFilter): Promise<void> => {
+    if (this.disposed) return;
+    await this.backend.setLiveAudience?.(filter);
   };
 
   retry = (): Promise<void> => {
@@ -838,6 +916,10 @@ export class RuntimeController {
     this.unsubscribeVoice = undefined;
     this.unsubscribeLiveCast?.();
     this.unsubscribeLiveCast = undefined;
+    this.unsubscribeLiveFeeds?.();
+    this.unsubscribeLiveFeeds = undefined;
+    this.unsubscribeGalleryLive?.();
+    this.unsubscribeGalleryLive = undefined;
     this.activePairingCount = 0;
     this.deferredRefresh = false;
     this.deferredPeerRefresh = false;
@@ -846,7 +928,7 @@ export class RuntimeController {
     await Promise.all([this.projection, this.peerProjection, this.usbProjection]);
     try {
       await this.backend.close();
-      this.publish({status: 'starting', startupStage: undefined, startupProgress: undefined, syncActivity: undefined, liveCast: undefined, photos: [], peers: [], error: undefined});
+      this.publish({status: 'starting', startupStage: undefined, startupProgress: undefined, syncActivity: undefined, liveCast: undefined, liveFeeds: undefined, galleryLive: undefined, photos: [], peers: [], error: undefined});
       await this.start();
     } catch (error) {
       this.publish({status: 'error', error: errorMessage(error), photos: []});
@@ -882,6 +964,10 @@ export class RuntimeController {
     this.unsubscribeVoice = undefined;
     this.unsubscribeLiveCast?.();
     this.unsubscribeLiveCast = undefined;
+    this.unsubscribeLiveFeeds?.();
+    this.unsubscribeLiveFeeds = undefined;
+    this.unsubscribeGalleryLive?.();
+    this.unsubscribeGalleryLive = undefined;
     this.activePairingCount = 0;
     this.deferredRefresh = false;
     this.deferredPeerRefresh = false;

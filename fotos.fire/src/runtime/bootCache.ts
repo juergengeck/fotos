@@ -227,23 +227,68 @@ export function computeSchemaDefinitionDigest(schema: {
   reverseMaps: ReadonlyMap<string, ReadonlySet<string>>;
   reverseMapsForIdObjects: ReadonlyMap<string, ReadonlySet<string>>;
 }): string {
-  const canonical = JSON.stringify({
-    recipes: schema.recipes,
-    reverseMaps: [...schema.reverseMaps.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, v]) => [k, [...v].sort()]),
-    reverseMapsForIdObjects: [...schema.reverseMapsForIdObjects.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, v]) => [k, [...v].sort()]),
-  }, (_key, value) => (value instanceof Set ? [...value].sort() : value));
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
-  for (let i = 0; i < canonical.length; i += 1) {
-    const ch = canonical.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
-    h2 = Math.imul(h2 ^ (ch + (i & 255)), 0x85ebca6b) >>> 0;
+  let len = 0;
+
+  const feedString = (value: string): void => {
+    for (let i = 0; i < value.length; i += 1) {
+      const ch = value.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
+      h2 = Math.imul(h2 ^ (ch + (len & 255)), 0x85ebca6b) >>> 0;
+      len += 1;
+    }
+    // Delimiter between tokens so ["ab","c"] != ["a","bc"].
+    h1 = Math.imul(h1 ^ 0x1f, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (0x1f + (len & 255)), 0x85ebca6b) >>> 0;
+    len += 1;
+  };
+
+  const feedValue = (value: unknown): void => {
+    if (value === null) { feedString('null'); return; }
+    if (value === undefined) { feedString('undef'); return; }
+    const kind = typeof value;
+    if (kind === 'string') { feedString(`s:${value}`); return; }
+    if (kind === 'number' || kind === 'boolean') { feedString(`${kind[0]}:${String(value)}`); return; }
+    if (value instanceof Set) {
+      feedString('Set[');
+      for (const item of [...value].map(String).sort()) feedString(item);
+      feedString(']');
+      return;
+    }
+    if (Array.isArray(value)) {
+      feedString('[');
+      for (let i = 0; i < value.length; i += 1) feedValue(value[i]);
+      feedString(']');
+      return;
+    }
+    if (kind === 'object') {
+      feedString('{');
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        if (v === undefined) continue;
+        feedString(k);
+        feedValue(v);
+      }
+      feedString('}');
+    }
+  };
+
+  const feedMap = (tag: string, map: ReadonlyMap<string, ReadonlySet<string>>): void => {
+    feedString(tag);
+    for (const [k, set] of [...map.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      feedString(k);
+      for (const prop of [...set].sort()) feedString(prop);
+    }
+  };
+
+  feedString('recipes');
+  for (let i = 0; i < schema.recipes.length; i += 1) {
+    feedValue(schema.recipes[i]);
   }
-  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}:${canonical.length}`;
+  feedMap('reverseMaps', schema.reverseMaps);
+  feedMap('reverseMapsForIdObjects', schema.reverseMapsForIdObjects);
+
+  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}:${len}`;
 }
 
 export async function isSchemaStampCurrent(

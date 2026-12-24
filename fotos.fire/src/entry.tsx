@@ -26,7 +26,15 @@ function App() {
     onCloseVideoStream={id => runtime.closeVideoStream(id)}
     onAcceptLiveCast={sessionId => {void runtime.acceptLiveCast(sessionId);}}
     onRejectLiveCast={sessionId => {void runtime.rejectLiveCast(sessionId);}}
+    onStopLiveFeed={sessionId => {void runtime.stopLiveFeed(sessionId);}}
     onStopLiveCast={() => {void runtime.stopLiveCast();}}
+    onActivateLiveFeed={(feedId, config) => {void runtime.activateLiveFeed(feedId, config);}}
+    onDeactivateLiveFeed={feedId => {void runtime.deactivateLiveFeed(feedId);}}
+    onDismissLiveFeed={feedId => {void runtime.dismissLiveFeed(feedId);}}
+    onUpdateLiveFeedConfig={(feedId, config) => runtime.updateLiveFeedConfig(feedId, config)}
+    onSetVisibleLiveFeeds={feedIds => runtime.setVisibleLiveFeeds(feedIds)}
+    onRefreshLiveSources={() => {void runtime.refreshLiveSources();}}
+    onSetLiveAudience={filter => {void runtime.setLiveAudience(filter);}}
     onOpenVoice={ctx => {void runtime.openVoice(ctx);}}
     onCloseVoice={() => {void runtime.closeVoice();}}
     onGrantVoiceConsent={() => {void runtime.grantVoiceConsent();}}

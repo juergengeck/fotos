@@ -314,6 +314,9 @@ test('native arrivals distinguish authorization evidence from blob and variant m
   assert.equal(classifyFotosArrival({kind: 'object', type: 'FotosEntry'}), 'media');
   assert.equal(classifyFotosArrival({kind: 'object', type: 'RuntimeSupply'}), 'media');
   assert.equal(classifyFotosArrival({kind: 'object', type: 'RuntimeDemand'}), 'media');
+  assert.equal(classifyFotosArrival({kind: 'object', type: 'RuntimeSupply', domain: 'fotos-collection-sync'}), 'media');
+  assert.equal(classifyFotosArrival({kind: 'object', type: 'RuntimeSupply', domain: 'fotos-live-streams'}), undefined);
+  assert.equal(classifyFotosArrival({kind: 'object', type: 'RuntimeDemand', domain: 'fotos-live-streams'}), undefined);
   assert.equal(classifyFotosArrival({kind: 'object', type: 'Unrelated'}), undefined);
 });
 

@@ -15,13 +15,19 @@ function withFireHardware(config) {
     manifest.$['android:installLocation'] = 'auto';
 
     manifest['uses-permission'] = manifest['uses-permission'] || [];
-    const hasRecordAudio = manifest['uses-permission'].some(
-      entry => entry.$?.['android:name'] === 'android.permission.RECORD_AUDIO',
-    );
-    if (!hasRecordAudio) {
-      manifest['uses-permission'].push({
-        $: {'android:name': 'android.permission.RECORD_AUDIO'},
-      });
+    for (const perm of [
+      'android.permission.RECORD_AUDIO',
+      'android.permission.ACCESS_WIFI_STATE',
+      'android.permission.CHANGE_WIFI_MULTICAST_STATE',
+    ]) {
+      const exists = manifest['uses-permission'].some(
+        entry => entry.$?.['android:name'] === perm,
+      );
+      if (!exists) {
+        manifest['uses-permission'].push({
+          $: {'android:name': perm},
+        });
+      }
     }
 
     manifest['uses-feature'] = manifest['uses-feature'] || [];

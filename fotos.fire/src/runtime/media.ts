@@ -89,6 +89,7 @@ export class BlobMediaCache {
   async restore(): Promise<void> {
     if (this.restored) return;
     this.restored = true;
+    let changed = false;
     const raw = await this.storage.read?.(FIRE_TV_CACHE_INDEX_FILE);
     if (raw && raw.length > 0) {
       try {
@@ -96,6 +97,7 @@ export class BlobMediaCache {
         for (const entry of loaded.values()) this.index.set(entry);
       } catch {
         // A corrupt index never blocks startup; the directory is the truth.
+        changed = true;
       }
     }
     let listed: string[] | undefined;
@@ -109,6 +111,7 @@ export class BlobMediaCache {
       for (const entry of this.index.values()) {
         if (!onDisk.has(entry.name) && !this.storage.exists(entry.name)) {
           this.index.delete(entry.name);
+          changed = true;
         }
       }
       const known = new Set(this.index.names());
@@ -123,11 +126,16 @@ export class BlobMediaCache {
       }
     } else {
       for (const entry of this.index.values()) {
-        if (!this.storage.exists(entry.name)) this.index.delete(entry.name);
+        if (!this.storage.exists(entry.name)) {
+          this.index.delete(entry.name);
+          changed = true;
+        }
       }
     }
-    this.refreshSizes();
-    this.persistIndex();
+    if (this.refreshSizes()) changed = true;
+    if (changed || (!raw && this.index.size > 0)) {
+      this.persistIndex();
+    }
   }
 
   async resolve(
@@ -136,6 +144,9 @@ export class BlobMediaCache {
     tier: FireTvCacheTier = 'lru',
   ): Promise<string | undefined> {
     const name = blobCacheName(hash, mime);
+    if (this.restored && this.index.has(name)) {
+      return this.storage.uri(name);
+    }
     if (!this.storage.exists(name)) {
       let bytes: ArrayBuffer;
       try {
@@ -226,8 +237,11 @@ export class BlobMediaCache {
     return deleted;
   }
 
-  private refreshSizes(): void {
+  private refreshSizes(): boolean {
+    let changed = false;
     for (const entry of this.index.values()) {
+      // Content-addressed blobs are immutable; only stat entries with unknown size.
+      if (entry.bytes > 0) continue;
       let size: number | undefined;
       try {
         size = this.storage.size?.(entry.name);
@@ -236,8 +250,10 @@ export class BlobMediaCache {
       }
       if (typeof size === 'number' && size >= 0 && size !== entry.bytes) {
         this.index.set({...entry, bytes: Math.floor(size)});
+        changed = true;
       }
     }
+    return changed;
   }
 
   private persistIndex(): void {
@@ -464,8 +480,8 @@ export async function projectVerifiedGalleries(
   const collected: CollectedPhoto[] = [];
   // Resolve immutable entry IDs and small FotosMediaVariant metadata in bounded
   // parallel batches (BLOB byte materialization below stays strictly 1-at-a-time).
-  for (let offset = 0; offset < entryValues.length; offset += 8) {
-    const chunk = entryValues.slice(offset, offset + 8);
+  for (let offset = 0; offset < entryValues.length; offset += 16) {
+    const chunk = entryValues.slice(offset, offset + 16);
     const batch = await Promise.all(chunk.map(async ({entry, favorite, scopeKind, collectionIds, primaryCollectionName}) => {
       const id = await deps.entryId(entry);
       const variantHashes = [...entry.variants ?? []];

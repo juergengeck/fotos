@@ -22,6 +22,7 @@ export interface FireTvLiveReceiverDeps {
   /** Lazily resolves the native WebRTC runtime only when an offer is accepted. */
   loadWebRtcRuntime: () => Promise<NativeWebRtcRuntime>;
   resolvePeerName?: (peerInstanceId: string) => string;
+  resolvePeerPersonId?: (peerInstanceId: string) => string | undefined;
   newId?: () => string;
   iceGatherTimeoutMs?: number;
 }
@@ -63,11 +64,13 @@ function defaultUuid(): string {
  */
 export class FireTvLiveReceiver {
   private readonly listeners = new Set<(state: FireTvLiveCastState | undefined) => void>();
+  private readonly feedListeners = new Set<(feeds: FireTvLiveCastState[]) => void>();
   private readonly streamUrls = new Map<string, string>();
   private readonly readySessions = new Set<string>();
   private runtimePromise?: Promise<NativeWebRtcRuntime>;
   private cachedRuntime?: NativeWebRtcRuntime;
   private state: FireTvLiveCastState | undefined;
+  private feeds: FireTvLiveCastState[] = [];
   readonly plan: LiveStreamPlan;
 
   constructor(
@@ -99,6 +102,10 @@ export class FireTvLiveReceiver {
     return this.state;
   }
 
+  getFeeds(): FireTvLiveCastState[] {
+    return this.feeds;
+  }
+
   subscribe(listener: (state: FireTvLiveCastState | undefined) => void): () => void {
     this.listeners.add(listener);
     listener(this.state);
@@ -107,9 +114,36 @@ export class FireTvLiveReceiver {
     };
   }
 
+  subscribeFeeds(listener: (feeds: FireTvLiveCastState[]) => void): () => void {
+    this.feedListeners.add(listener);
+    listener(this.feeds);
+    return () => {
+      this.feedListeners.delete(listener);
+    };
+  }
+
+  async stopSession(sessionId: string): Promise<void> {
+    this.streamUrls.delete(sessionId);
+    this.readySessions.delete(sessionId);
+    try {
+      await this.plan.close({id: sessionId});
+    } catch {
+      // Best effort teardown.
+    }
+    this.recomputeState();
+  }
+
+  /** Pre-warm native react-native-webrtc before a peer's offer arrives (e.g. on Watch Live). */
+  prewarmRuntime(): void {
+    void this.ensureRuntime().catch(() => {});
+  }
+
   async accept(sessionId: string): Promise<void> {
+    const t0 = Date.now();
     await this.ensureRuntime();
+    const tRuntime = Date.now();
     await this.plan.accept({id: sessionId});
+    console.log(`[FireTvLiveReceiver][perf] accept ${sessionId.slice(0, 8)}: runtime=${tRuntime - t0}ms total=${Date.now() - t0}ms`);
     this.recomputeState();
   }
 
@@ -140,8 +174,9 @@ export class FireTvLiveReceiver {
     this.streamUrls.clear();
     this.readySessions.clear();
     await this.plan.stop();
-    this.publish(undefined);
+    this.publishFeeds([]);
     this.listeners.clear();
+    this.feedListeners.clear();
   }
 
   private async ensureRuntime(): Promise<NativeWebRtcRuntime> {
@@ -160,6 +195,8 @@ export class FireTvLiveReceiver {
     if (!this.cachedRuntime) {
       throw new Error('Native WebRTC runtime must be loaded before answering a live cast');
     }
+    const createdAt = Date.now();
+    let loggedStreamUrl = false;
     return new NativeLiveConnection({
       options,
       localInstanceId: this.deps.localInstanceId,
@@ -168,6 +205,10 @@ export class FireTvLiveReceiver {
       events: {
         onRemoteStream: (_stream, streamUrl) => {
           if (streamUrl) {
+            if (!loggedStreamUrl) {
+              loggedStreamUrl = true;
+              console.log(`[FireTvLiveReceiver][perf] streamUrl ready ${options.id.slice(0, 8)} in ${Date.now() - createdAt}ms`);
+            }
             this.streamUrls.set(options.id, streamUrl);
             this.recomputeState();
           }
@@ -189,45 +230,71 @@ export class FireTvLiveReceiver {
   }
 
   private recomputeState(): void {
-    const sessions = this.plan.list();
-    const active = sessions.find(session => session.phase === 'accepted')
-      ?? sessions.find(session => session.phase === 'preparing')
-      ?? sessions.find(session => session.phase === 'offered');
-    if (!active) {
-      this.publish(undefined);
-      return;
-    }
-    const streamUrl = this.streamUrls.get(active.id);
-    const isLive = active.phase === 'accepted' && (Boolean(streamUrl) || this.readySessions.has(active.id));
-    const phase: FireTvLiveCastState['phase'] = active.phase === 'offered'
-      ? 'offered'
-      : isLive
-        ? 'live'
-        : 'connecting';
-    this.publish({
-      sessionId: active.id,
-      peerInstanceId: active.peerInstanceId,
-      peerName: this.deps.resolvePeerName?.(active.peerInstanceId) || 'Fotos device',
-      phase,
-      schema: primaryVideoSchema(active.streamTable),
-      ...(streamUrl ? {streamUrl} : {}),
+    const sessions = this.plan.list().filter(
+      session => session.phase === 'accepted' || session.phase === 'preparing' || session.phase === 'offered',
+    );
+    const ordered = [
+      ...sessions.filter(s => s.phase === 'accepted'),
+      ...sessions.filter(s => s.phase === 'preparing'),
+      ...sessions.filter(s => s.phase === 'offered'),
+    ];
+    const nextFeeds: FireTvLiveCastState[] = ordered.map(active => {
+      const streamUrl = this.streamUrls.get(active.id);
+      const isLive = active.phase === 'accepted' && (Boolean(streamUrl) || this.readySessions.has(active.id));
+      const phase: FireTvLiveCastState['phase'] = active.phase === 'offered'
+        ? 'offered'
+        : isLive
+          ? 'live'
+          : 'connecting';
+      const videoDesc = active.streamTable?.streams.find(
+        (s): s is LiveMediaDescriptor => s.kind === 'media' && liveMediaHasVideo(s.schema),
+      );
+      const resolution =
+        videoDesc?.video?.maxWidth && videoDesc?.video?.maxHeight
+          ? `${videoDesc.video.maxWidth}×${videoDesc.video.maxHeight}`
+          : undefined;
+      const peerPersonId = this.deps.resolvePeerPersonId?.(active.peerInstanceId);
+      const streamId = videoDesc?.streamId && videoDesc.streamId !== 'cast' ? videoDesc.streamId : undefined;
+      return {
+        sessionId: active.id,
+        ...(streamId ? {streamId} : {}),
+        ...(peerPersonId ? {peerPersonId} : {}),
+        peerInstanceId: active.peerInstanceId,
+        peerName: this.deps.resolvePeerName?.(active.peerInstanceId) || 'Fotos device',
+        phase,
+        schema: primaryVideoSchema(active.streamTable),
+        transportKind: 'webrtc-live-cast',
+        ...(resolution ? {resolution} : {}),
+        ...(videoDesc?.video?.maxFrameRate ? {fps: videoDesc.video.maxFrameRate} : {}),
+        ...(streamUrl ? {streamUrl} : {}),
+      };
     });
+    this.publishFeeds(nextFeeds);
   }
 
-  private publish(next: FireTvLiveCastState | undefined): void {
-    const prev = this.state;
-    if (
-      prev?.sessionId === next?.sessionId
-      && prev?.phase === next?.phase
-      && prev?.streamUrl === next?.streamUrl
-      && prev?.peerName === next?.peerName
-      && prev?.error === next?.error
-    ) {
-      return;
+  private publishFeeds(nextFeeds: FireTvLiveCastState[]): void {
+    const same =
+      nextFeeds.length === this.feeds.length &&
+      nextFeeds.every((item, idx) => {
+        const prev = this.feeds[idx];
+        return (
+          prev?.sessionId === item.sessionId &&
+          prev?.phase === item.phase &&
+          prev?.streamUrl === item.streamUrl &&
+          prev?.peerName === item.peerName &&
+          prev?.resolution === item.resolution &&
+          prev?.fps === item.fps &&
+          prev?.error === item.error
+        );
+      });
+    if (same) return;
+    this.feeds = nextFeeds;
+    this.state = nextFeeds[0];
+    for (const listener of this.feedListeners) {
+      listener(this.feeds);
     }
-    this.state = next;
     for (const listener of this.listeners) {
-      listener(next);
+      listener(this.state);
     }
   }
 }
