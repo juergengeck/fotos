@@ -1,0 +1,112 @@
+diff --git a/ios/RCTWebRTC/SerializeUtils.m b/ios/RCTWebRTC/SerializeUtils.m
+index 017995d..58cd38d 100644
+--- a/ios/RCTWebRTC/SerializeUtils.m
++++ b/ios/RCTWebRTC/SerializeUtils.m
+@@ -146,7 +146,22 @@ + (NSDictionary *)parametersToJSON:(RTCRtpParameters *)params {
+     paramsDictionary[@"codecs"] = codecs;
+ 
+     if (params.degradationPreference) {
+-        paramsDictionary[@"degradationPreference"] = params.degradationPreference;
++        switch (params.degradationPreference.integerValue) {
++            case RTCDegradationPreferenceDisabled:
++                paramsDictionary[@"degradationPreference"] = @"DISABLED";
++                break;
++            case RTCDegradationPreferenceMaintainFramerate:
++                paramsDictionary[@"degradationPreference"] = @"MAINTAIN_FRAMERATE";
++                break;
++            case RTCDegradationPreferenceMaintainResolution:
++                paramsDictionary[@"degradationPreference"] = @"MAINTAIN_RESOLUTION";
++                break;
++            case RTCDegradationPreferenceBalanced:
++                paramsDictionary[@"degradationPreference"] = @"BALANCED";
++                break;
++            default:
++                break;
++        }
+     }
+ 
+     return paramsDictionary;
+diff --git a/ios/RCTWebRTC/WebRTCModule+Transceivers.m b/ios/RCTWebRTC/WebRTCModule+Transceivers.m
+index efbc4f4..8fcc019 100644
+--- a/ios/RCTWebRTC/WebRTCModule+Transceivers.m
++++ b/ios/RCTWebRTC/WebRTCModule+Transceivers.m
+@@ -88,7 +88,12 @@ @implementation WebRTCModule (Transceivers)
+ 
+     RTCRtpSender *sender = transceiver.sender;
+     RTCRtpParameters *parameters = sender.parameters;
+-    [sender setParameters:[self updateParametersWithOptions:options params:parameters]];
++    RTCRtpParameters *updatedParameters = [self updateParametersWithOptions:options params:parameters];
++    if (updatedParameters == nil) {
++        reject(@"E_INVALID", @"Could not update sender parameters", nil);
++        return;
++    }
++    [sender setParameters:updatedParameters];
+ 
+     resolve([SerializeUtils parametersToJSON:sender.parameters]);
+ }
+@@ -226,7 +231,11 @@ @implementation WebRTCModule (Transceivers)
+ }
+ 
+ - (RTCRtpParameters *)updateParametersWithOptions:(NSDictionary *)options params:(RTCRtpParameters *)params {
+-    NSArray *encodingsArray = options[@"encodings"];
++    id rawEncodings = options[@"encodings"];
++    if (![rawEncodings isKindOfClass:[NSArray class]]) {
++        return nil;
++    }
++    NSArray *encodingsArray = (NSArray *)rawEncodings;
+     NSArray *encodings = params.encodings;
+ 
+     if ([encodingsArray count] != [encodings count]) {
+@@ -234,19 +243,43 @@ - (RTCRtpParameters *)updateParametersWithOptions:(NSDictionary *)options params
+     }
+ 
+     for (int i = 0; i < [encodingsArray count]; i++) {
+-        NSDictionary *encodingUpdate = encodingsArray[i];
++        id rawEncodingUpdate = encodingsArray[i];
++        if (![rawEncodingUpdate isKindOfClass:[NSDictionary class]]) {
++            continue;
++        }
++        NSDictionary *encodingUpdate = (NSDictionary *)rawEncodingUpdate;
+         RTCRtpEncodingParameters *encoding = encodings[i];
+ 
+-        encoding.isActive = [encodingUpdate[@"active"] boolValue];
+-        encoding.rid = encodingUpdate[@"rid"];
+-        encoding.maxBitrateBps = encodingUpdate[@"maxBitrate"];
+-        encoding.minBitrateBps = encodingUpdate[@"minBitrate"];
+-        encoding.maxFramerate = encodingUpdate[@"maxFramerate"];
+-        encoding.scaleResolutionDownBy = encodingUpdate[@"scaleResolutionDownBy"];
++        id active = encodingUpdate[@"active"];
++        if ([active isKindOfClass:[NSNumber class]]) {
++            encoding.isActive = [(NSNumber *)active boolValue];
++        }
++        id rid = encodingUpdate[@"rid"];
++        encoding.rid = [rid isKindOfClass:[NSString class]] ? (NSString *)rid : nil;
++        id maxBitrate = encodingUpdate[@"maxBitrate"];
++        encoding.maxBitrateBps = [maxBitrate isKindOfClass:[NSNumber class]] ? (NSNumber *)maxBitrate : nil;
++        id minBitrate = encodingUpdate[@"minBitrate"];
++        encoding.minBitrateBps = [minBitrate isKindOfClass:[NSNumber class]] ? (NSNumber *)minBitrate : nil;
++        id maxFramerate = encodingUpdate[@"maxFramerate"];
++        encoding.maxFramerate = [maxFramerate isKindOfClass:[NSNumber class]] ? (NSNumber *)maxFramerate : nil;
++        id scaleResolutionDownBy = encodingUpdate[@"scaleResolutionDownBy"];
++        encoding.scaleResolutionDownBy = [scaleResolutionDownBy isKindOfClass:[NSNumber class]] ? (NSNumber *)scaleResolutionDownBy : nil;
+     }
+ 
+-    if ([options objectForKey:@"degradationPreference"]) {
+-        params.degradationPreference = [options objectForKey:@"degradationPreference"];
++    id degradationPreference = options[@"degradationPreference"];
++    if ([degradationPreference isKindOfClass:[NSNumber class]]) {
++        params.degradationPreference = (NSNumber *)degradationPreference;
++    } else if ([degradationPreference isKindOfClass:[NSString class]]) {
++        NSString *normalized = [(NSString *)degradationPreference uppercaseString];
++        if ([normalized isEqualToString:@"DISABLED"] || [normalized isEqualToString:@"MAINTAIN_FRAMERATE_AND_RESOLUTION"]) {
++            params.degradationPreference = @(RTCDegradationPreferenceDisabled);
++        } else if ([normalized isEqualToString:@"MAINTAIN_FRAMERATE"]) {
++            params.degradationPreference = @(RTCDegradationPreferenceMaintainFramerate);
++        } else if ([normalized isEqualToString:@"MAINTAIN_RESOLUTION"]) {
++            params.degradationPreference = @(RTCDegradationPreferenceMaintainResolution);
++        } else if ([normalized isEqualToString:@"BALANCED"]) {
++            params.degradationPreference = @(RTCDegradationPreferenceBalanced);
++        }
+     }
+ 
+     return params;

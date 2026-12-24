@@ -39,7 +39,12 @@ import { SettingsRegistry } from '@refinio/settings.core';
 import { useModel, type ModelType } from '../../ios-ui';
 import { FotosQrScannerModal } from '../../ios-ui/components/FotosQrScannerModal';
 import { FotosLiveCastModal } from '../../ios-ui/components/FotosLiveCastModal';
+import { FotosEsp32CameraModal } from '../../ios-ui/components/FotosEsp32CameraModal';
 import type { FotosLiveCastSnapshot } from '../../ios-ui/services/FotosLiveCastService';
+import type {
+  DirectEsp32CameraEndpoint,
+  FotosEsp32CameraSnapshot,
+} from '../../ios-ui/services/FotosEsp32CameraService';
 import { useDevices, type TrustLevel } from '../../ios-ui/hooks/useDevices';
 import { useInstances } from '../../ios-ui/hooks/useInstances';
 import { getFotosLibraryAutoSync } from '../../ios-ui/services/FotosLibraryAutoSync';
@@ -277,6 +282,7 @@ interface DevicesScreenCache {
   ownerId: string | undefined;
   registeredDevices: ManagedDeviceSummary[];
   trustedPeers: TrustedPeerSummary[];
+  esp32Cameras: DirectEsp32CameraEndpoint[];
 }
 
 const devicesScreenCache = new WeakMap<ModelType, DevicesScreenCache>();
@@ -308,6 +314,12 @@ export default function DevicesScreen() {
   const initialScreenCache = cachedScreen && cachedScreen.ownerId === model.ownerId ? cachedScreen : undefined;
   const [liveCast, setLiveCast] = useState<FotosLiveCastSnapshot>(() => model.getLiveCastSnapshot());
   const [liveCastOpen, setLiveCastOpen] = useState(false);
+  const [esp32Camera, setEsp32Camera] = useState<FotosEsp32CameraSnapshot>(() => model.getEsp32CameraSnapshot());
+  const [esp32CameraOpen, setEsp32CameraOpen] = useState(false);
+  const [esp32Cameras, setEsp32Cameras] = useState<DirectEsp32CameraEndpoint[]>(
+    () => initialScreenCache?.esp32Cameras ?? [],
+  );
+  const lastEsp32EndpointRef = useRef<DirectEsp32CameraEndpoint | null>(null);
 
   useEffect(() => {
     const service = model.fotosLiveCastService;
@@ -317,6 +329,15 @@ export default function DevicesScreen() {
       if (next.state === 'idle') setLiveCastOpen(false);
     });
   }, [model, model.fotosLiveCastService]);
+
+  useEffect(() => {
+    const service = model.fotosEsp32CameraService;
+    if (!service) return undefined;
+    return service.subscribe(next => {
+      setEsp32Camera(next);
+      if (next.state === 'idle') setEsp32CameraOpen(false);
+    });
+  }, [model, model.fotosEsp32CameraService]);
 
   const handleCastLive = useCallback((peerId: string, peerName: string, peerInstanceId?: string) => {
     setLiveCastOpen(true);
@@ -328,6 +349,32 @@ export default function DevicesScreen() {
     }).catch(() => {
       // Snapshot already records the user-facing error inside FotosLiveCastModal.
     });
+  }, [model]);
+
+  const handleOpenLiveCamera = useCallback(() => {
+    lastEsp32EndpointRef.current = null;
+    setEsp32CameraOpen(true);
+    void model.openDirectEsp32Camera().catch(() => {
+      // Snapshot already records the user-facing error inside FotosEsp32CameraModal.
+    });
+  }, [model]);
+
+  const handleWatchEsp32Camera = useCallback((endpoint: DirectEsp32CameraEndpoint) => {
+    lastEsp32EndpointRef.current = endpoint;
+    setEsp32CameraOpen(true);
+    void model.connectDirectEsp32Camera(endpoint).catch(() => {
+      // Snapshot already records the user-facing error inside FotosEsp32CameraModal.
+    });
+  }, [model]);
+
+  const handleRetryEsp32Camera = useCallback(() => {
+    const endpoint = lastEsp32EndpointRef.current;
+    setEsp32CameraOpen(true);
+    if (endpoint) {
+      void model.connectDirectEsp32Camera(endpoint).catch(() => {});
+    } else {
+      void model.openDirectEsp32Camera().catch(() => {});
+    }
   }, [model]);
 
   const [registeredDevices, setRegisteredDevices] = useState<ManagedDeviceSummary[]>(
@@ -364,9 +411,27 @@ export default function DevicesScreen() {
         ownerId: model.ownerId,
         registeredDevices: prev && prev.ownerId === model.ownerId ? prev.registeredDevices : [],
         trustedPeers: next,
+        esp32Cameras: prev && prev.ownerId === model.ownerId ? prev.esp32Cameras : [],
       });
     } catch {
       // Non-fatal; trusted peer list refreshes once contacts settle.
+    }
+  }, [model]);
+
+  const loadEsp32Cameras = useCallback(async () => {
+    try {
+      const next = await model.discoverEsp32Cameras(2200);
+      if (!mountedRef.current) return;
+      setEsp32Cameras(next);
+      const prev = devicesScreenCache.get(model);
+      devicesScreenCache.set(model, {
+        ownerId: model.ownerId,
+        registeredDevices: prev && prev.ownerId === model.ownerId ? prev.registeredDevices : [],
+        trustedPeers: prev && prev.ownerId === model.ownerId ? prev.trustedPeers : [],
+        esp32Cameras: next,
+      });
+    } catch {
+      // Non-fatal; LAN camera discovery is best-effort.
     }
   }, [model]);
 
@@ -391,6 +456,7 @@ export default function DevicesScreen() {
           ownerId: model.ownerId,
           registeredDevices: next,
           trustedPeers: prev && prev.ownerId === model.ownerId ? prev.trustedPeers : [],
+          esp32Cameras: prev && prev.ownerId === model.ownerId ? prev.esp32Cameras : [],
         });
       }
     } catch (cause) {
@@ -489,6 +555,17 @@ export default function DevicesScreen() {
     };
   }, [loadTrustedPeers, model]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (mountedRef.current) {
+        void loadEsp32Cameras();
+      }
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [loadEsp32Cameras]);
+
   // Pause background full-library indexing briefly while Devices performs its
   // initial empty load so PhotoKit/storage work does not starve the screen.
   useEffect(() => {
@@ -580,7 +657,12 @@ export default function DevicesScreen() {
   const handleRefresh = useCallback(async () => {
     setManualRefreshing(true);
     try {
-      const tasks: Array<Promise<unknown>> = [loadDevices(), loadTrustedPeers(), refreshInstances()];
+      const tasks: Array<Promise<unknown>> = [
+        loadDevices(),
+        loadTrustedPeers(),
+        refreshInstances(),
+        loadEsp32Cameras(),
+      ];
       if (snapshot.discoveryEnabled && snapshot.platformCapabilities.supportsLocalNetworkDiscovery) {
         tasks.push(startDiscovery());
       }
@@ -590,6 +672,7 @@ export default function DevicesScreen() {
     }
   }, [
     loadDevices,
+    loadEsp32Cameras,
     loadTrustedPeers,
     refreshInstances,
     snapshot.discoveryEnabled,
@@ -1141,6 +1224,26 @@ export default function DevicesScreen() {
             ) : null}
           </View>
 
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open live ESP32 camera stream"
+            disabled={busy}
+            onPress={handleOpenLiveCamera}
+            style={[
+              styles.secondaryButton,
+              {
+                backgroundColor: cardBackground(isDark),
+                borderColor: borderColor(isDark),
+                opacity: busy ? 0.6 : 1,
+              },
+            ]}
+          >
+            <Video size={16} color={palette.accent} />
+            <Text style={{ color: textColor(isDark), fontSize: 15, fontWeight: '600' }}>
+              Live Camera
+            </Text>
+          </Pressable>
+
           {showInviteForm && model.connectionPlan.acceptPairingInvitation ? (
             <View
               style={[
@@ -1186,6 +1289,76 @@ export default function DevicesScreen() {
               </Pressable>
             </View>
           ) : null}
+        </View>
+      ) : null}
+
+      {esp32Cameras.length > 0 ? (
+        <View style={{ gap: 10 }}>
+          <Text style={[styles.sectionHeader, { color: mutedTextColor(isDark) }]}>
+            LIVE CAMERAS ({esp32Cameras.length})
+          </Text>
+          {esp32Cameras.map((camera) => {
+            const displayName = camera.name || camera.deviceId;
+            const subtitle = [
+              'ESP32-CAM · QuicVC',
+              `${camera.address}:${camera.port ?? 49497}`,
+            ].join(' · ');
+
+            return (
+              <View
+                key={camera.deviceId}
+                style={[
+                  styles.card,
+                  { backgroundColor: cardBackground(isDark), borderColor: borderColor(isDark) },
+                ]}
+              >
+                <View style={styles.peerRow}>
+                  <View style={[styles.deviceIcon, { backgroundColor: mutedCardBackground(isDark) }]}>
+                    <Video size={18} color={palette.accent} />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={styles.peerTitleRow}>
+                      <Text
+                        numberOfLines={1}
+                        style={{ color: textColor(isDark), fontSize: 15, fontWeight: '700', flexShrink: 1 }}
+                      >
+                        {displayName}
+                      </Text>
+                      <View style={[styles.pill, { backgroundColor: palette.accentSoft }]}>
+                        <Text numberOfLines={1} style={{ color: palette.accentStrong, fontSize: 11, fontWeight: '700' }}>
+                          Direct LAN
+                        </Text>
+                      </View>
+                    </View>
+                    <Text numberOfLines={2} style={{ color: mutedTextColor(isDark), fontSize: 13 }}>
+                      {subtitle}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.inlineActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Watch live camera ${displayName}`}
+                    onPress={() => handleWatchEsp32Camera(camera)}
+                    style={[
+                      styles.smallButton,
+                      {
+                        backgroundColor: palette.accent,
+                        flexDirection: 'row',
+                        gap: 6,
+                      },
+                    ]}
+                  >
+                    <Video size={14} color="#ffffff" />
+                    <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700' }}>
+                      Watch live
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })}
         </View>
       ) : null}
 
@@ -1431,6 +1604,16 @@ export default function DevicesScreen() {
         onStop={() => {
           setLiveCastOpen(false);
           void model.stopLiveCast();
+        }}
+      />
+      <FotosEsp32CameraModal
+        visible={esp32CameraOpen || esp32Camera.state !== 'idle'}
+        snapshot={esp32Camera}
+        onSelectConfig={(config) => { void model.configureDirectEsp32Camera(config); }}
+        onRetry={handleRetryEsp32Camera}
+        onStop={() => {
+          setEsp32CameraOpen(false);
+          void model.stopDirectEsp32Camera();
         }}
       />
     </ScrollView>

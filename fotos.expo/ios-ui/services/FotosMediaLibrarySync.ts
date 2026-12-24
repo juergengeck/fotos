@@ -139,6 +139,7 @@ interface FotosMediaLibrarySyncDeps {
     calculateIdHashOfObj: (obj: object) => Promise<string>;
     getObjectByIdHash: (idHash: string) => Promise<VersionedObjectLookup>;
     storeVersionedObject: (obj: object) => Promise<StoredVersionedObject>;
+    compactVersionHeadToCurrent?: (idHash: SHA256IdHash<FotosEntry>) => Promise<unknown>;
     getInstanceId: () => string | undefined;
     getOwnerId: () => string | undefined;
 }
@@ -3117,13 +3118,16 @@ export class FotosMediaLibrarySync {
     }
 
     private async tryCompactVersionHead(entryIdHash: SHA256IdHash<FotosEntry>): Promise<boolean> {
-        const compact = (versionedStorage as {
-            compactVersionHeadToCurrent?: (idHash: SHA256IdHash<FotosEntry>) => Promise<boolean>;
-        }).compactVersionHeadToCurrent;
-        if (typeof compact !== 'function') {
+        if (typeof this.deps.compactVersionHeadToCurrent === 'function') {
+            return Boolean(await this.deps.compactVersionHeadToCurrent(entryIdHash));
+        }
+        if (
+            this.deps.storeVersionedObject !== (versionedStorage.storeVersionedObject as unknown)
+            || typeof versionedStorage.compactVersionHeadToCurrent !== 'function'
+        ) {
             return false;
         }
-        return compact(entryIdHash);
+        return Boolean(await versionedStorage.compactVersionHeadToCurrent(entryIdHash));
     }
 
     async getNativeAlbumSummaries(

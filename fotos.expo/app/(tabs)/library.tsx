@@ -17,7 +17,17 @@ import {useFocusEffect, useRouter} from 'expo-router';
 import {ArrowLeft, Cloud, Images, Search} from 'lucide-react-native';
 import {useModel} from '../../ios-ui';
 import {FotosGalleryImage, setGalleryScrubbing} from '../../ios-ui/components/FotosGalleryImage';
+import {FotosGalleryLiveSections} from '../../ios-ui/components/FotosGalleryLiveSections';
+import {FotosLiveStreamInfoSheet} from '../../ios-ui/components/FotosLiveStreamInfoSheet';
+import {FotosLiveStreamViewer} from '../../ios-ui/components/FotosLiveStreamViewer';
 import {FotosSharedOverview} from '../../ios-ui/components/FotosSharedOverview';
+import type {
+    FotosLiveFeed,
+    FotosLiveFeedConfig,
+    FotosLiveQualityPreset,
+    LiveIngestSelection,
+} from '@refinio/fotos.core/live-streams';
+import type {FotosLiveFeedManagerSnapshot} from '../../ios-ui/services/FotosLiveFeedManager';
 import {FotosNativeTimelineScrubber, isNativeFotosTimelineAvailable} from '../../ios-ui/components/FotosNativeTimelineScrubber';
 import {FotosTimelineScrubber} from '../../ios-ui/components/FotosTimelineScrubber';
 import {useFotosLibraryAutoSyncStatus} from '../../ios-ui/hooks/useFotosLibraryAutoSync';
@@ -166,8 +176,151 @@ export default function LibraryScreen() {
     const [loadingSharingOverview, setLoadingSharingOverview] = useState(false);
     const hasLoadedSharingOverviewRef = useRef(false);
     const [sharingRefreshTick, setSharingRefreshTick] = useState(0);
+    const [liveSnapshot, setLiveSnapshot] = useState<FotosLiveFeedManagerSnapshot>(
+        () => model.getLiveFeedManagerSnapshot(),
+    );
+    const [infoFeedId, setInfoFeedId] = useState<string | null>(null);
+    const [viewerFeedId, setViewerFeedId] = useState<string | null>(null);
+    const [activatingFeed, setActivatingFeed] = useState(false);
+    const [liveActionError, setLiveActionError] = useState<string | undefined>(undefined);
     const searchPeople = filter === 'People' || (Boolean(search.trim()) && !(filter === 'Shared' && !activeShare));
     const gallery = useFotosMobileGallery(model, searchPeople);
+
+    useEffect(() => {
+        const manager = model.fotosLiveFeedManager;
+        const unsubscribe = manager.subscribe(setLiveSnapshot);
+        void manager.refreshAvailableSources(1800).catch(() => {});
+        return unsubscribe;
+    }, [model]);
+
+    useEffect(() => {
+        model.fotosLiveFeedManager.setFocusedViewerFeed(viewerFeedId);
+    }, [model, viewerFeedId]);
+
+    useEffect(() => {
+        if (!infoFeedId || trustedPeers.length > 0) return;
+        let cancelled = false;
+        void model.listTrustedFotosPeers()
+            .then(peers => {
+                if (!cancelled && peers.length > 0) {
+                    setTrustedPeers(peers);
+                }
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [infoFeedId, model, trustedPeers.length]);
+
+    const infoFeed = useMemo(
+        () => (infoFeedId ? liveSnapshot.feeds.find(feed => feed.feedId === infoFeedId) ?? null : null),
+        [infoFeedId, liveSnapshot.feeds],
+    );
+    const viewerFeed = useMemo(
+        () => (viewerFeedId ? liveSnapshot.feeds.find(feed => feed.feedId === viewerFeedId) ?? null : null),
+        [viewerFeedId, liveSnapshot.feeds],
+    );
+    const viewerMuted = useMemo(() => {
+        if (!viewerFeedId) return false;
+        const castSnap = model.getLiveCastSnapshot();
+        if (viewerFeedId === 'cast:outbound' || (castSnap.state !== 'idle' && castSnap.streamId === viewerFeedId)) {
+            return castSnap.muted;
+        }
+        return model.fotosLiveFeedManager.localSources.getActiveSession(viewerFeedId)?.muted ?? false;
+    }, [model, viewerFeedId, liveSnapshot]);
+
+    const handleVisibleLiveFeedsChange = useCallback((feedIds: string[]) => {
+        model.fotosLiveFeedManager.setVisibleFeeds(feedIds);
+    }, [model]);
+
+    const handlePressAvailableFeed = useCallback((feed: FotosLiveFeed) => {
+        setLiveActionError(undefined);
+        setInfoFeedId(feed.feedId);
+    }, []);
+
+    const handlePressNowFeed = useCallback((feed: FotosLiveFeed) => {
+        setLiveActionError(undefined);
+        setViewerFeedId(feed.feedId);
+    }, []);
+
+    const handlePressFeedInfo = useCallback((feed: FotosLiveFeed) => {
+        setLiveActionError(undefined);
+        setViewerFeedId(null);
+        setInfoFeedId(feed.feedId);
+    }, []);
+
+    const handleActivateFeed = useCallback(async (feedId: string, config: FotosLiveFeedConfig) => {
+        setActivatingFeed(true);
+        setLiveActionError(undefined);
+        try {
+            await model.fotosLiveFeedManager.activateFeed(feedId, config);
+            setInfoFeedId(null);
+            const nextFeedId = config.shareToPeerPersonId && feedId.startsWith('local:cam:')
+                ? 'cast:outbound'
+                : feedId;
+            setViewerFeedId(nextFeedId);
+        } catch (err) {
+            setLiveActionError(err instanceof Error ? err.message : String(err));
+        } finally {
+            setActivatingFeed(false);
+        }
+    }, [model]);
+
+    const handleDeactivateFeed = useCallback((feedId: string) => {
+        void model.fotosLiveFeedManager.deactivateFeed(feedId);
+        setInfoFeedId(current => (current === feedId ? null : current));
+        setViewerFeedId(current => (current === feedId ? null : current));
+    }, [model]);
+
+    const handleDiscardCachedFeed = useCallback((feedId: string) => {
+        model.fotosLiveFeedManager.discardCachedFeed(feedId);
+        setInfoFeedId(current => (current === feedId ? null : current));
+        setViewerFeedId(current => (current === feedId ? null : current));
+    }, [model]);
+
+    const handleDismissFeed = useCallback((feedId: string) => {
+        void model.fotosLiveFeedManager.dismissFeed(feedId);
+        setInfoFeedId(current => (current === feedId ? null : current));
+    }, [model]);
+
+    const handleUpdateFeedConfig = useCallback((feedId: string, config: FotosLiveFeedConfig) => {
+        model.fotosLiveFeedManager.updateFeedConfig(feedId, config);
+    }, [model]);
+
+    const handleToggleFeedMute = useCallback((feedId: string) => {
+        void model.fotosLiveFeedManager.toggleMute(feedId);
+    }, [model]);
+
+    const handleSwitchFeedCamera = useCallback((feedId: string) => {
+        model.fotosLiveFeedManager.switchCamera(feedId);
+    }, [model]);
+
+    const handleSelectFeedQuality = useCallback((feedId: string, preset: FotosLiveQualityPreset) => {
+        void model.fotosLiveFeedManager.applyQualityPreset(feedId, preset);
+    }, [model]);
+
+    const handleIngestLiveSelection = useCallback(async (feedId: string, selection: LiveIngestSelection) => {
+        await model.ingestLiveStreamSelection(feedId, selection);
+        gallery.reload();
+    }, [gallery, model]);
+
+    const handleRefreshAvailableFeeds = useCallback(() => {
+        void model.fotosLiveFeedManager.refreshAvailableSources(2200).catch(() => {});
+    }, [model]);
+
+    const showLiveSections = !activeShare && !search.trim() && (filter === 'All' || filter === 'Local');
+    const visibleNowFeeds = useMemo(
+        () => (filter === 'Local'
+            ? liveSnapshot.now.filter(f => f.sourceKind !== 'peer-webrtc' && f.sourceKind !== 'remote-relay')
+            : liveSnapshot.now),
+        [filter, liveSnapshot.now],
+    );
+    const visibleAvailableFeeds = useMemo(
+        () => (filter === 'Local'
+            ? liveSnapshot.available.filter(f => f.sourceKind !== 'peer-webrtc' && f.sourceKind !== 'remote-relay')
+            : liveSnapshot.available),
+        [filter, liveSnapshot.available],
+    );
 
     const collectionIds = useMemo(
         () => gallery.library.collections.map(collection => collection.id),
@@ -483,7 +636,15 @@ export default function LibraryScreen() {
                     {filters.map(name => (
                         <Pressable key={name} accessibilityRole="button" accessibilityState={{selected: name === filter}}
                             onPress={() => handleSelectFilter(name)} style={[styles.filter, name === filter && {backgroundColor: palette.accentSoft}]}>
-                            <Text style={{color: name === filter ? palette.accentStrong : mutedTextColor(dark), fontWeight: '700', fontSize: 13}}>{name}</Text>
+                            <Text
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                                minimumFontScale={0.8}
+                                maxFontSizeMultiplier={1.2}
+                                style={[styles.filterText, {color: name === filter ? palette.accentStrong : mutedTextColor(dark)}]}
+                            >
+                                {name}
+                            </Text>
                         </Pressable>
                     ))}
                 </View>
@@ -577,6 +738,19 @@ export default function LibraryScreen() {
                         onContentSizeChange={useNativeScrubber ? undefined : handleContentSizeChange}
                         onEndReached={loadMoreAtEnd}
                         onEndReachedThreshold={0.55}
+                        ListHeaderComponent={showLiveSections ? (
+                            <FotosGalleryLiveSections
+                                nowFeeds={visibleNowFeeds}
+                                availableFeeds={visibleAvailableFeeds}
+                                discovering={liveSnapshot.discovering}
+                                dark={dark}
+                                onPressNowFeed={handlePressNowFeed}
+                                onPressAvailableFeed={handlePressAvailableFeed}
+                                onPressFeedInfo={handlePressFeedInfo}
+                                onRefreshAvailable={handleRefreshAvailableFeeds}
+                                onVisibleFeedsChange={handleVisibleLiveFeedsChange}
+                            />
+                        ) : null}
                         ListEmptyComponent={(
                             <View style={styles.empty}>
                                 {loading ? <ActivityIndicator color={palette.accent} /> : <Images color={mutedTextColor(dark)} size={32} />}
@@ -613,6 +787,42 @@ export default function LibraryScreen() {
                     )}
                 </View>
             )}
+            <FotosLiveStreamInfoSheet
+                visible={Boolean(infoFeed)}
+                feed={infoFeed}
+                deviceCapabilities={liveSnapshot.deviceCapabilities}
+                castPeers={trustedPeers}
+                busy={activatingFeed}
+                error={liveActionError}
+                onClose={() => {
+                    setInfoFeedId(null);
+                    setLiveActionError(undefined);
+                }}
+                onActivate={(feedId, config) => {
+                    void handleActivateFeed(feedId, config);
+                }}
+                onUpdateConfig={handleUpdateFeedConfig}
+                onDeactivate={handleDeactivateFeed}
+                onDiscardCache={handleDiscardCachedFeed}
+                onDismiss={handleDismissFeed}
+                onOpenViewer={feed => {
+                    setInfoFeedId(null);
+                    setViewerFeedId(feed.feedId);
+                }}
+            />
+            <FotosLiveStreamViewer
+                visible={Boolean(viewerFeed)}
+                feed={viewerFeed}
+                muted={viewerMuted}
+                onMinimize={() => setViewerFeedId(null)}
+                onDeactivate={handleDeactivateFeed}
+                onDiscardCache={handleDiscardCachedFeed}
+                onOpenInfo={handlePressFeedInfo}
+                onToggleMute={handleToggleFeedMute}
+                onSwitchCamera={handleSwitchFeedCamera}
+                onSelectQuality={handleSelectFeedQuality}
+                onIngestSelection={handleIngestLiveSelection}
+            />
         </View>
     );
 }
@@ -625,8 +835,9 @@ const styles = StyleSheet.create({
     search: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingHorizontal: 10},
     searchInput: {flex: 1, minHeight: 40, fontSize: 15},
     pill: {flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 10, flexShrink: 0},
-    filters: {flexDirection: 'row', flexWrap: 'wrap', gap: 5},
-    filter: {paddingVertical: 7, paddingHorizontal: 11, borderRadius: 16},
+    filters: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4},
+    filter: {paddingVertical: 6, paddingHorizontal: 8, borderRadius: 16, alignItems: 'center', justifyContent: 'center', flexShrink: 1},
+    filterText: {fontWeight: '700', fontSize: 13},
     shareBanner: {flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10},
     shareBackButton: {width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center'},
     shareBannerBody: {flex: 1, gap: 2},

@@ -5,7 +5,7 @@ import MultiUser from '@refinio/one.models/lib/models/Authenticator/MultiUser.js
 import { OEvent } from '@refinio/one.models/lib/misc/OEvent.js';
 
 // ONE.core imports for StoryFactory and instance info
-import { storeVersionedObject, getObjectByIdHash, getIdObject } from '@refinio/one.core/lib/storage-versioned-objects.js';
+import { storeVersionedObject, getObjectByIdHash, getIdObject, onVersionedObj } from '@refinio/one.core/lib/storage-versioned-objects.js';
 import { getObject, storeUnversionedObject } from '@refinio/one.core/lib/storage-unversioned-objects.js';
 import { getOnlyLatestReferencingObjsHashAndId } from '@refinio/one.core/lib/reverse-map-query.js';
 import type { SHA256IdHash } from '@refinio/one.core/lib/util/type-checks.js';
@@ -14,9 +14,19 @@ import { getActiveChumSyncOptions, onChumEnd, onChumImportBatch, onChumStart } f
 import type {FotosShareSnapshotBlobPolicy} from '@refinio/fotos.core/share-publication';
 import type {FotosCollection, FotosCollectionDemandPayload, FotosEntry, FotosManifest} from '@refinio/fotos.core';
 import {
+    FOTOS_LIVE_STREAM_SYNC_DOMAIN,
+    type FotosLivePeerIdentity,
+} from '@refinio/fotos.core/live-stream-sync';
+import {
     publishFotosCollectionSupplyForPeer,
     readPeerFotosCollectionDemand,
 } from './services/FotosCollectionSyncPublisher';
+import {
+    publishFotosLiveStreamDemandForPeer,
+    publishFotosLiveStreamSupplyForPeer,
+    readPeerFotosLiveStreamDemand,
+    readPeerFotosLiveStreamSupply,
+} from './services/FotosLiveStreamSyncPublisher';
 import {requireOptionalNativeModule} from 'expo-modules-core';
 import { getInstanceIdHash, getInstanceOwnerIdHash } from '@refinio/one.core/lib/instance.js';
 import { createCryptoApiFromDefaultKeys, getDefaultKeys } from '@refinio/one.core/lib/keychain/keychain.js';
@@ -99,6 +109,24 @@ import {
     type FotosLiveCastSnapshot,
     type StartLiveCastRequest,
 } from './services/FotosLiveCastService';
+import {
+    FotosEsp32CameraService,
+    getFotosEsp32CameraNativeModule,
+    IDLE_ESP32_CAMERA_SNAPSHOT,
+    type DirectEsp32CameraConfig,
+    type DirectEsp32CameraDemand,
+    type DirectEsp32CameraEndpoint,
+    type FotosEsp32CameraSnapshot,
+} from './services/FotosEsp32CameraService';
+import {
+    FotosLiveFeedManager,
+    type FotosLiveFeedManagerSnapshot,
+} from './services/FotosLiveFeedManager';
+import {
+    FotosLiveStreamIngestService,
+    type FotosLiveStreamIngestResult,
+} from './services/FotosLiveStreamIngestService';
+import type {LiveIngestSelection} from '@refinio/fotos.core/live-streams';
 import {startLiveStreamSignaling} from '@vger/vger.core/services/LiveStreamSignaling.js';
 import type {NativeMediaStream, NativeWebRtcRuntime} from '@vger/vger.core/services/NativeLiveConnection.js';
 import {createExpoChumLaneSource} from './services/chumLanes';
@@ -183,6 +211,16 @@ export default class Model {
     private _fotosLiveCastService: FotosLiveCastService | null = null;
     private _fotosLiveCastSignalingStop: (() => void) | null = null;
     private _fotosLiveCastAppStateSub: {remove(): void} | null = null;
+    private _fotosEsp32CameraService: FotosEsp32CameraService | null = null;
+    private _fotosEsp32CameraAppStateSub: {remove(): void} | null = null;
+    private _networkReconnectAppStateSub: {remove(): void} | null = null;
+    private _fotosLiveFeedManager: FotosLiveFeedManager | null = null;
+    private _liveStreamSyncStop: (() => void) | null = null;
+    private _liveStreamSupplyTimer: ReturnType<typeof setTimeout> | null = null;
+    private _liveStreamReconcileActive: Promise<void> | null = null;
+    private _liveStreamReconcileDirty = false;
+    private readonly _lastPublishedLiveSupplyDigestByPeer = new Map<string, string>();
+    private readonly _knownPeerNames = new Map<string, string>();
     private _nativeRangeServer: ReturnType<typeof createNativeRangeServer> | null = null;
     private settingsUnsubscribe: (() => void) | null = null;
     private connectionsStateUnsubscribe: (() => void) | null = null;
@@ -311,6 +349,7 @@ export default class Model {
             // Bind the on-demand media lease service to authenticated lanes.
             // Lease opens stay fail-closed until the native range server lands.
             this.startFotosMediaStreaming();
+            this.startLiveStreamSupplyDemandSync();
 
             // Emit onOneModelsReady event before kicking off background networking so
             // the Library shell mounts uncontended first.
@@ -658,12 +697,16 @@ export default class Model {
             void Promise.resolve(connectionModule.startDeferredNetworking())
                 .then(async () => {
                     if (!this.initialized) return;
+                    void this.enableTrustedFotosPeerConnections();
+                    this.schedulePublishLiveStreamSupplies(250);
                     await this.activateDeferredGlueSync();
                 })
                 .catch((error: unknown) => {
                     console.warn('[Model] Deferred networking / Glue sync failed:', error);
                 });
         } else {
+            void this.enableTrustedFotosPeerConnections();
+            this.schedulePublishLiveStreamSupplies(250);
             void this.activateDeferredGlueSync().catch((error: unknown) => {
                 console.warn('[Model] Deferred Glue sync failed:', error);
             });
@@ -819,6 +862,20 @@ export default class Model {
         console.log('[Model] Shutting down...');
         const errors: unknown[] = [];
         for (const cleanup of [
+            () => {
+                if (this._liveStreamSupplyTimer) {
+                    clearTimeout(this._liveStreamSupplyTimer);
+                    this._liveStreamSupplyTimer = null;
+                }
+                this._liveStreamSyncStop?.();
+                this._liveStreamSyncStop = null;
+                this._lastPublishedLiveSupplyDigestByPeer.clear();
+                this._knownPeerNames.clear();
+            },
+            () => this._fotosLiveFeedManager?.dispose(),
+            () => this._fotosEsp32CameraAppStateSub?.remove(),
+            () => this._networkReconnectAppStateSub?.remove(),
+            () => this._fotosEsp32CameraService?.dispose(),
             () => this._fotosLiveCastAppStateSub?.remove(),
             () => this._fotosLiveCastService?.dispose(),
             () => this._fotosLiveCastSignalingStop?.(),
@@ -851,6 +908,10 @@ export default class Model {
         this._fotosLiveCastService = null;
         this._fotosLiveCastSignalingStop = null;
         this._fotosLiveCastAppStateSub = null;
+        this._fotosEsp32CameraService = null;
+        this._fotosEsp32CameraAppStateSub = null;
+        this._networkReconnectAppStateSub = null;
+        this._fotosLiveFeedManager = null;
         this._nativeRangeServer = null;
         this.lastDiscoveryEnabled = null;
         this.pendingDiscoveryEnabledPromise = null;
@@ -952,7 +1013,9 @@ export default class Model {
         if (!service) {
             throw new Error('Live casting is unavailable while Fotos is starting.');
         }
-        await this.ensureFotosPeerConnection(request.peerPersonId);
+        if (!service.canReachPeer(request.peerPersonId, request.peerInstanceId)) {
+            await this.ensureFotosPeerConnection(request.peerPersonId);
+        }
         return await service.startCast(request);
     }
 
@@ -967,6 +1030,147 @@ export default class Model {
             muted: false,
             facingMode: 'environment',
         };
+    }
+
+    get fotosEsp32CameraService(): FotosEsp32CameraService | null {
+        if (!this.initialized || !this.instanceId) return null;
+        if (!this._fotosEsp32CameraService) {
+            const localId = String(this.instanceId);
+            const pubkeyHex = localId.replace(/[^0-9a-f]/gi, '').padEnd(64, '0').slice(0, 64);
+            this._fotosEsp32CameraService = new FotosEsp32CameraService({
+                localDeviceId: `fotos-expo-${localId.slice(0, 12)}`,
+                localPubkeyHex: pubkeyHex,
+            });
+            this._fotosEsp32CameraAppStateSub = AppState.addEventListener('change', nextState => {
+                if (nextState === 'background' && this._fotosEsp32CameraService?.getSnapshot().state !== 'idle') {
+                    void this._fotosEsp32CameraService?.stop();
+                }
+            });
+        }
+        return this._fotosEsp32CameraService;
+    }
+
+    getEsp32CameraSnapshot(): FotosEsp32CameraSnapshot {
+        return this._fotosEsp32CameraService?.getSnapshot() ?? IDLE_ESP32_CAMERA_SNAPSHOT;
+    }
+
+    get fotosLiveFeedManager(): FotosLiveFeedManager {
+        if (!this._fotosLiveFeedManager) {
+            const ingestService = new FotosLiveStreamIngestService({
+                getOwnerId: () => this.ownerId ?? undefined,
+                exporter: {
+                    exportStill: async (_feedId, timestampMs) => {
+                        const native = getFotosEsp32CameraNativeModule();
+                        if (!native?.exportStagedStill) {
+                            throw new Error('Native live stream still export is unavailable on this device.');
+                        }
+                        return await native.exportStagedStill(timestampMs);
+                    },
+                    exportClip: async (_feedId, startMs, endMs) => {
+                        const native = getFotosEsp32CameraNativeModule();
+                        if (!native?.exportStagedClip) {
+                            throw new Error('Native live stream clip export is unavailable on this device.');
+                        }
+                        return await native.exportStagedClip(startMs ?? null, endMs ?? null);
+                    },
+                },
+            });
+            this._fotosLiveFeedManager = new FotosLiveFeedManager({
+                getEsp32Service: () => this.fotosEsp32CameraService,
+                getLiveCastService: () => this.fotosLiveCastService,
+                resolvePeerName: id => this._knownPeerNames.get(id) ?? 'Paired device',
+                startPeerCast: request => this.startLiveCast(request),
+                onSupplyStateChanged: () => this.schedulePublishLiveStreamSupplies(),
+                onSetRemoteWatch: async (supplierPersonId, _streamId, _mode, demand) => {
+                    const owner = this.ownerId;
+                    if (!owner || !/^[a-f0-9]{64}$/.test(supplierPersonId)) return;
+                    await publishFotosLiveStreamDemandForPeer({
+                        ownerPersonId: owner,
+                        supplierPersonId,
+                        audience: demand.audience,
+                        watches: demand.watches,
+                    });
+                    void this.ensureFotosPeerConnection(supplierPersonId);
+                },
+                stagingCache: {
+                    configure: async (feedId, streamId, mode, maxBytes, maxDurationMs) => {
+                        const native = getFotosEsp32CameraNativeModule();
+                        if (!native?.configureStagingCache) return null;
+                        return await native.configureStagingCache(
+                            feedId,
+                            streamId,
+                            mode,
+                            maxBytes,
+                            maxDurationMs ?? null,
+                        );
+                    },
+                    discard: async () => {
+                        const native = getFotosEsp32CameraNativeModule();
+                        await native?.discardStagingCache?.();
+                    },
+                    subscribeIndex: listener => {
+                        const native = getFotosEsp32CameraNativeModule();
+                        if (!native?.addListener) return () => {};
+                        const sub = native.addListener('onEsp32StagingCacheIndex', listener);
+                        return () => sub.remove();
+                    },
+                },
+                ingestSelection: (feed, selection) => ingestService.ingestSelection(feed, selection),
+            });
+        } else {
+            this._fotosLiveFeedManager.attachTransportListeners();
+        }
+        return this._fotosLiveFeedManager;
+    }
+
+    async ingestLiveStreamSelection(
+        feedId: string,
+        selection: LiveIngestSelection,
+    ): Promise<FotosLiveStreamIngestResult> {
+        return await this.fotosLiveFeedManager.ingestFeedSelection(feedId, selection);
+    }
+
+    getLiveFeedManagerSnapshot(): FotosLiveFeedManagerSnapshot {
+        return this.fotosLiveFeedManager.getSnapshot();
+    }
+
+    async discoverEsp32Cameras(timeoutMs = 2200): Promise<DirectEsp32CameraEndpoint[]> {
+        const service = this.fotosEsp32CameraService;
+        if (!service) return [];
+        const endpoints = await service.discover(timeoutMs);
+        this._fotosLiveFeedManager?.ingestDiscoveredEsp32Endpoints(endpoints);
+        return endpoints;
+    }
+
+    async openDirectEsp32Camera(demand?: DirectEsp32CameraDemand): Promise<void> {
+        const service = this.fotosEsp32CameraService;
+        if (!service) {
+            throw new Error('Live camera streaming is unavailable while Fotos is starting.');
+        }
+        await this.stopLiveCast();
+        await service.openBestCamera(demand);
+    }
+
+    async connectDirectEsp32Camera(
+        endpoint: DirectEsp32CameraEndpoint,
+        demand?: DirectEsp32CameraDemand,
+    ): Promise<void> {
+        const service = this.fotosEsp32CameraService;
+        if (!service) {
+            throw new Error('Live camera streaming is unavailable while Fotos is starting.');
+        }
+        await this.stopLiveCast();
+        await service.connect(endpoint, demand);
+    }
+
+    async configureDirectEsp32Camera(config: DirectEsp32CameraConfig | null): Promise<boolean> {
+        const service = this.fotosEsp32CameraService;
+        if (!service) return false;
+        return await service.applyManualConfig(config);
+    }
+
+    async stopDirectEsp32Camera(): Promise<void> {
+        await this._fotosEsp32CameraService?.stop();
     }
 
     private startFotosLiveCasting(): void {
@@ -1010,25 +1214,33 @@ export default class Model {
                         getVideoCodecCapabilities: () => webrtc.RTCRtpSender?.getCapabilities?.('video')?.codecs,
                     };
                 },
-                acquireLocalStream: async ({audio, facingMode}): Promise<NativeMediaStream> => {
+                acquireLocalStream: async ({audio, facingMode, sourceKind, maxWidth, maxHeight, maxFrameRate}): Promise<NativeMediaStream> => {
                     await this.directTransports?.prepareWebRTC();
                     const webrtc = await import('react-native-webrtc') as unknown as {
                         mediaDevices: {
                             getUserMedia: (constraints: Record<string, unknown>) => Promise<NativeMediaStream>;
                         };
                     };
+                    if (sourceKind === 'local-microphone') {
+                        return await webrtc.mediaDevices.getUserMedia({audio: true, video: false});
+                    }
+                    const width = maxWidth ?? 1280;
+                    const height = maxHeight ?? 720;
+                    const fps = maxFrameRate ?? 30;
                     return await webrtc.mediaDevices.getUserMedia({
                         audio,
                         video: {
                             facingMode,
-                            width: {ideal: 1280, max: 1920},
-                            height: {ideal: 720, max: 1080},
-                            frameRate: {ideal: 30, max: 30},
+                            width: {ideal: width, max: Math.max(width, 1920)},
+                            height: {ideal: height, max: Math.max(height, 1080)},
+                            frameRate: {ideal: fps, max: Math.max(fps, 30)},
                         },
                     });
                 },
             });
             this._fotosLiveCastService = service;
+            this._fotosLiveFeedManager?.attachTransportListeners();
+            this.startLiveStreamSupplyDemandSync();
             this._fotosLiveCastSignalingStop = () => signaling.stop();
             this._fotosLiveCastAppStateSub = AppState.addEventListener('change', nextState => {
                 if (nextState === 'background' && this._fotosLiveCastService?.getSnapshot().state !== 'idle') {
@@ -1038,6 +1250,219 @@ export default class Model {
         } catch (error) {
             console.warn('[Model] Live cast service unavailable:', error);
         }
+    }
+
+    private startLiveStreamSupplyDemandSync(): void {
+        if (this._liveStreamSyncStop || !this.initialized) return;
+        const FOTOS_LIVE_WATCH_NUDGE_SERVICE_ID = 0x4c4957;
+        const boundWatchLanes = new Map<number, {removeService?: (id: number) => void}>();
+        const bindWatchNudgeLane = (options: {connection?: any; remotePersonId?: unknown}) => {
+            const conn = options?.connection;
+            const peerId = options?.remotePersonId ? String(options.remotePersonId).trim() : '';
+            if (!conn || !peerId || typeof conn.addService !== 'function' || boundWatchLanes.has(conn.connId)) {
+                return;
+            }
+            conn.addService(FOTOS_LIVE_WATCH_NUDGE_SERVICE_ID, async (payload: any) => {
+                if (payload?.type !== 'live-watch-demand' || !payload?.demand || !Array.isArray(payload.demand.watches)) {
+                    return false;
+                }
+                const peer: FotosLivePeerIdentity = {
+                    personId: peerId,
+                    name: this._knownPeerNames.get(peerId) ?? 'Paired device',
+                    isIom: true,
+                };
+                const manager = this.fotosLiveFeedManager;
+                // Trigger fast-path fulfillment immediately without waiting for RuntimeDemand CHUM sync.
+                void manager.reconcileIncomingPeerDemand(peer, payload.demand).catch(error => {
+                    console.warn(`[Model] Fast watch-nudge reconcile failed for ${peerId.slice(0, 8)}:`, error);
+                });
+                return true;
+            });
+            boundWatchLanes.set(conn.connId, conn);
+        };
+        const unbindWatchNudgeLane = (options: {connection?: any}) => {
+            const conn = options?.connection;
+            if (!conn || !boundWatchLanes.has(conn.connId)) return;
+            boundWatchLanes.delete(conn.connId);
+            try {
+                conn.removeService?.(FOTOS_LIVE_WATCH_NUDGE_SERVICE_ID);
+            } catch {
+                // Best effort cleanup.
+            }
+        };
+        for (const lane of getActiveChumSyncOptions()) {
+            bindWatchNudgeLane(lane);
+        }
+        const stopVersioned = onVersionedObj.addListener(({obj}) => {
+            if (
+                (obj.$type$ === 'RuntimeDemand' || obj.$type$ === 'RuntimeSupply')
+                && (obj as any).domain === FOTOS_LIVE_STREAM_SYNC_DOMAIN
+            ) {
+                void this.reconcileLiveStreamSyncForTrustedPeers();
+            }
+        });
+        const stopChumBatch = onChumImportBatch.addListener(({batch}) => {
+            if (batch.imported.some(item => item.type === 'RuntimeDemand' || item.type === 'RuntimeSupply')) {
+                void this.reconcileLiveStreamSyncForTrustedPeers();
+            }
+        });
+        const stopChumStart = onChumStart.addListener(options => {
+            bindWatchNudgeLane(options);
+            const peerId = options?.remotePersonId ? String(options.remotePersonId) : undefined;
+            this._fotosLiveFeedManager?.clearFulfillmentCooldowns(peerId);
+            this.schedulePublishLiveStreamSupplies(200);
+            void this.reconcileLiveStreamSyncForTrustedPeers();
+        });
+        const stopChumEnd = onChumEnd.addListener(options => {
+            unbindWatchNudgeLane(options);
+            void this.reconcileLiveStreamSyncForTrustedPeers();
+        });
+        const stopConnections = this.onConnectionsChanged.listen(() => {
+            this.schedulePublishLiveStreamSupplies(250);
+            void this.reconcileLiveStreamSyncForTrustedPeers();
+        });
+        const stopContacts = this.onContactsChanged.listen(() => {
+            this.schedulePublishLiveStreamSupplies(250);
+        });
+        this._liveStreamSyncStop = () => {
+            stopVersioned();
+            stopChumBatch();
+            stopChumStart();
+            stopChumEnd();
+            stopConnections();
+            stopContacts();
+            for (const conn of boundWatchLanes.values()) {
+                try {
+                    conn.removeService?.(FOTOS_LIVE_WATCH_NUDGE_SERVICE_ID);
+                } catch {
+                    // Best effort cleanup.
+                }
+            }
+            boundWatchLanes.clear();
+        };
+        this.schedulePublishLiveStreamSupplies(400);
+        void this.reconcileLiveStreamSyncForTrustedPeers();
+    }
+
+    private schedulePublishLiveStreamSupplies(delayMs = 150): void {
+        if (!this.initialized || !this.ownerId) return;
+        if (this._liveStreamSupplyTimer) {
+            clearTimeout(this._liveStreamSupplyTimer);
+        }
+        this._liveStreamSupplyTimer = setTimeout(() => {
+            this._liveStreamSupplyTimer = null;
+            void this.publishLiveStreamSuppliesToTrustedPeers();
+        }, delayMs);
+    }
+
+    private async listTrustedLivePeerIdentities(): Promise<FotosLivePeerIdentity[]> {
+        const peers = await this.listTrustedFotosPeers().catch(() => []);
+        const identities: FotosLivePeerIdentity[] = [];
+        for (const peer of peers) {
+            this._knownPeerNames.set(peer.id, peer.name);
+            identities.push({
+                personId: peer.id,
+                name: peer.name,
+                // All personal-trust paired Fotos devices (e.g. own Fire TV / Mac / iPad)
+                // belong to the owner's IoM trust circle.
+                isIom: true,
+            });
+        }
+        return identities;
+    }
+
+    async publishLiveStreamSuppliesToTrustedPeers(): Promise<void> {
+        const owner = this.ownerId;
+        if (!this.initialized || !owner) return;
+        const manager = this.fotosLiveFeedManager;
+        const peers = await this.listTrustedLivePeerIdentities();
+        manager.setKnownPeers(peers);
+        const deviceName = this.modelOptions.defaultInstanceName || 'Fotos iPhone';
+
+        let publishedAnyLive = false;
+        for (const peer of peers) {
+            const feeds = manager.getSuppliedLocalFeedsForRecipient(peer);
+            const liveCount = feeds.filter(feed => feed.state === 'live').length;
+            if (liveCount > 0) publishedAnyLive = true;
+            const digest = JSON.stringify({
+                deviceName,
+                feeds: feeds.map(({updatedAt: _ignored, ...stable}) => stable),
+            });
+            if (this._lastPublishedLiveSupplyDigestByPeer.get(peer.personId) === digest) {
+                if (liveCount > 0) {
+                    void this.ensureFotosPeerConnection(peer.personId);
+                }
+                continue;
+            }
+            try {
+                await publishFotosLiveStreamSupplyForPeer({
+                    ownerPersonId: owner,
+                    recipientPersonId: peer.personId,
+                    supplierInstanceId: this.instanceId ? String(this.instanceId) : undefined,
+                    deviceName,
+                    feeds,
+                });
+                this._lastPublishedLiveSupplyDigestByPeer.set(peer.personId, digest);
+                console.log(
+                    `[Model] Published live stream supply to ${peer.name} (${peer.personId.slice(0, 8)}): feeds=${feeds.length} live=${liveCount}`,
+                );
+                void this.ensureFotosPeerConnection(peer.personId);
+            } catch (error) {
+                console.warn(`[Model] Failed to publish live stream supply to ${peer.personId.slice(0, 8)}:`, error);
+            }
+        }
+        if (publishedAnyLive) {
+            void this.reconcileLiveStreamSyncForTrustedPeers();
+        }
+    }
+
+    async reconcileLiveStreamSyncForTrustedPeers(): Promise<void> {
+        const owner = this.ownerId;
+        if (!this.initialized || !owner) return;
+        this._liveStreamReconcileDirty = true;
+        if (this._liveStreamReconcileActive) return this._liveStreamReconcileActive;
+        const run = (async () => {
+            while (this._liveStreamReconcileDirty && this.initialized && this.ownerId) {
+                this._liveStreamReconcileDirty = false;
+                const currentOwner = this.ownerId;
+                const manager = this.fotosLiveFeedManager;
+                const peers = await this.listTrustedLivePeerIdentities();
+                manager.setKnownPeers(peers);
+
+                const activePeerIds = new Set(
+                    getActiveChumSyncOptions()
+                        .map(lane => String(lane.remotePersonId ?? '').trim())
+                        .filter(Boolean),
+                );
+
+                for (const peer of peers) {
+                    const isOnline = activePeerIds.has(peer.personId);
+                    const [remoteSupply, remoteDemand] = await Promise.all([
+                        isOnline
+                            ? readPeerFotosLiveStreamSupply({ownerPersonId: currentOwner, peerPersonId: peer.personId})
+                            : Promise.resolve(null),
+                        isOnline
+                            ? readPeerFotosLiveStreamDemand({ownerPersonId: currentOwner, peerPersonId: peer.personId})
+                            : Promise.resolve(null),
+                    ]);
+                    manager.setPeerLiveSupply(peer.personId, remoteSupply);
+                    if (remoteDemand) {
+                        const plan = await manager.reconcileIncomingPeerDemand(peer, remoteDemand);
+                        if (remoteDemand.watches.length > 0) {
+                            console.log(
+                                `[Model] Reconciled live demand from ${peer.name} (${peer.personId.slice(0, 8)}): watches=${remoteDemand.watches.map(w => `${w.streamId}:${w.mode}`).join(',')} start=${plan.start.length} prompt=${plan.prompt.length} stop=${plan.stop.length}`,
+                            );
+                        }
+                    }
+                }
+            }
+        })().finally(() => {
+            if (this._liveStreamReconcileActive === run) {
+                this._liveStreamReconcileActive = null;
+            }
+        });
+        this._liveStreamReconcileActive = run;
+        return run;
     }
 
     /**
@@ -1438,13 +1863,34 @@ export default class Model {
         try {
             const connections = this.modules.get('connection')?.connectionsModel;
             if (!connections || connections.state?.currentState !== 'Initialised') return;
+            await connections.ensureCommServerConnectionsActive?.();
             await connections.enableConnectionsToPerson(peerId as SHA256IdHash<Person>);
         } catch (error) {
             console.warn(`[Model] Failed to activate CHUM route for peer ${peerId.substring(0, 8)}:`, error);
         }
     }
 
+    private ensureNetworkForegroundReconnectListener(): void {
+        if (this._networkReconnectAppStateSub) return;
+        let lastState: string = AppState.currentState;
+        this._networkReconnectAppStateSub = AppState.addEventListener('change', nextState => {
+            const resumed = nextState === 'active' && lastState !== 'active';
+            lastState = nextState;
+            if (!resumed || !this.initialized) return;
+            const connections = this.modules.get('connection')?.connectionsModel;
+            if (!connections || connections.state?.currentState !== 'Initialised') return;
+            void Promise.resolve(connections.ensureCommServerConnectionsActive?.())
+                .catch(error => console.warn('[Model] Failed to refresh incoming routes on foreground:', error))
+                .finally(() => {
+                    if (this.initialized) {
+                        void this.enableTrustedFotosPeerConnections();
+                    }
+                });
+        });
+    }
+
     private scheduleTrustedFotosPeerConnections(): void {
+        this.ensureNetworkForegroundReconnectListener();
         this.connectionsStateUnsubscribe?.();
         this.connectionsStateUnsubscribe = null;
         const connections = this.modules.get('connection')?.connectionsModel;

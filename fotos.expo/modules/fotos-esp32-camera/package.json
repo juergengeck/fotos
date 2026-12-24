@@ -1,0 +1,6 @@
+{
+  "name": "fotos-esp32-camera",
+  "version": "0.1.0",
+  "private": true,
+  "description": "App-owned native direct LAN QuicVC ME32 ESP32 camera receiver and GPU view for Fotos"
+}

@@ -16,6 +16,7 @@ export type FotosLiveCastFacingMode = 'environment' | 'user';
 export interface FotosLiveCastSnapshot {
     state: 'idle' | 'offering' | 'connecting' | 'live' | 'error';
     sessionId?: string;
+    streamId?: string;
     peerPersonId?: string;
     peerInstanceId?: string;
     peerName?: string;
@@ -30,8 +31,15 @@ export interface StartLiveCastRequest {
     peerPersonId: string;
     peerInstanceId?: string;
     peerName: string;
+    streamId?: string;
+    sourceKind?: 'local-camera' | 'local-microphone';
     audio?: boolean;
     facingMode?: FotosLiveCastFacingMode;
+    maxWidth?: number;
+    maxHeight?: number;
+    maxFrameRate?: number;
+    /** Optional already-live MediaStream to hand straight to WebRTC without reopening the camera. */
+    existingStream?: NativeMediaStream;
 }
 
 export interface FotosLiveCastDeps {
@@ -41,9 +49,21 @@ export interface FotosLiveCastDeps {
     /** Lazy-load native WebRTC runtime (e.g. react-native-webrtc). */
     loadWebRtcRuntime: () => Promise<NativeWebRtcRuntime>;
     /** Acquire local camera/microphone MediaStream. */
-    acquireLocalStream: (options: {audio: boolean; facingMode: FotosLiveCastFacingMode}) => Promise<NativeMediaStream>;
+    acquireLocalStream: (options: {
+        audio: boolean;
+        facingMode: FotosLiveCastFacingMode;
+        sourceKind?: 'local-camera' | 'local-microphone';
+        maxWidth?: number;
+        maxHeight?: number;
+        maxFrameRate?: number;
+    }) => Promise<NativeMediaStream>;
     newId?: () => string;
     iceGatherTimeoutMs?: number;
+}
+
+export function toLiveWireStreamId(streamId?: string): string {
+    const sanitized = (streamId ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+    return sanitized || 'live-cast';
 }
 
 const IDLE_SNAPSHOT: FotosLiveCastSnapshot = {
@@ -71,7 +91,15 @@ export class FotosLiveCastService {
     private snapshot: FotosLiveCastSnapshot = {...IDLE_SNAPSHOT};
     private cachedRuntime?: NativeWebRtcRuntime;
     private runtimePromise?: Promise<NativeWebRtcRuntime>;
-    private pendingCaptureOptions: {audio: boolean; facingMode: FotosLiveCastFacingMode} = {
+    private pendingCaptureOptions: {
+        audio: boolean;
+        facingMode: FotosLiveCastFacingMode;
+        sourceKind?: 'local-camera' | 'local-microphone';
+        maxWidth?: number;
+        maxHeight?: number;
+        maxFrameRate?: number;
+        existingStream?: NativeMediaStream;
+    } = {
         audio: true,
         facingMode: 'environment',
     };
@@ -126,16 +154,27 @@ export class FotosLiveCastService {
         };
     }
 
+    canReachPeer(peerPersonId: string, preferredInstanceId?: string): boolean {
+        return Boolean(this.deps.resolvePeerInstanceId(peerPersonId, preferredInstanceId));
+    }
+
     async startCast(request: StartLiveCastRequest): Promise<string> {
         await this.stopCast();
-        const audio = request.audio ?? true;
+        const sourceKind = request.sourceKind ?? 'local-camera';
+        const isMicOnly = sourceKind === 'local-microphone';
+        const audio = isMicOnly ? true : (request.audio ?? true);
         const facingMode = request.facingMode ?? 'environment';
+        const streamId = request.streamId?.trim() || 'live-cast';
+        const maxWidth = request.maxWidth ? Math.min(1920, Math.max(320, Math.floor(request.maxWidth))) : 1920;
+        const maxHeight = request.maxHeight ? Math.min(1080, Math.max(240, Math.floor(request.maxHeight))) : 1080;
+        const maxFrameRate = request.maxFrameRate ? Math.min(30, Math.max(5, Math.floor(request.maxFrameRate))) : 30;
         const peerInstanceId = this.deps.resolvePeerInstanceId(request.peerPersonId, request.peerInstanceId);
         if (!peerInstanceId) {
-            const error = `${request.peerName} is not currently connected. Open Fotos on your Fire TV and try again.`;
+            const error = `${request.peerName} is not currently connected.`;
             this.publish({
                 ...IDLE_SNAPSHOT,
                 state: 'error',
+                streamId,
                 peerPersonId: request.peerPersonId,
                 peerName: request.peerName,
                 audioEnabled: audio,
@@ -145,9 +184,18 @@ export class FotosLiveCastService {
             throw new Error(error);
         }
 
-        this.pendingCaptureOptions = {audio, facingMode};
+        this.pendingCaptureOptions = {
+            audio,
+            facingMode,
+            sourceKind,
+            maxWidth,
+            maxHeight,
+            maxFrameRate,
+            ...(request.existingStream ? {existingStream: request.existingStream} : {}),
+        };
         this.publish({
             state: 'offering',
+            streamId,
             peerPersonId: request.peerPersonId,
             peerInstanceId,
             peerName: request.peerName,
@@ -158,21 +206,24 @@ export class FotosLiveCastService {
 
         try {
             await this.ensureRuntime();
+            const wireStreamId = toLiveWireStreamId(streamId);
             const streamTable: LiveStreamTable = {
                 version: 1,
                 streams: [{
-                    streamId: 'live-cast',
+                    streamId: wireStreamId,
                     kind: 'media',
-                    schema: audio ? 'media/av' : 'video/camera',
+                    schema: isMicOnly ? 'audio/microphone' : audio ? 'media/av' : 'video/camera',
                     direction: 'send',
                     delivery: 'ordered',
                     admission: 'consent',
-                    video: {
-                        maxWidth: 1920,
-                        maxHeight: 1080,
-                        maxFrameRate: 30,
-                        maxBitrateKbps: 6000,
-                    },
+                    ...(isMicOnly ? {} : {
+                        video: {
+                            maxWidth,
+                            maxHeight,
+                            maxFrameRate,
+                            maxBitrateKbps: maxWidth <= 1280 ? 2500 : 6000,
+                        },
+                    }),
                 }],
             };
             const {id} = await this.plan.start({peerInstanceId, streamTable});
@@ -266,13 +317,19 @@ export class FotosLiveCastService {
             throw new Error('Native WebRTC runtime must be loaded before starting a live cast');
         }
         const captureOpts = {...this.pendingCaptureOptions};
+        // Consume any handed-off stream once so future calls acquire a fresh stream.
+        this.pendingCaptureOptions.existingStream = undefined;
         const connection = new NativeLiveConnection({
             options,
             localInstanceId: this.deps.localInstanceId,
             runtime: this.cachedRuntime,
             iceGatherTimeoutMs: this.deps.iceGatherTimeoutMs,
-            acquireLocalStream: async (_descriptor: LiveMediaDescriptor) =>
-                await this.deps.acquireLocalStream(captureOpts),
+            acquireLocalStream: async (_descriptor: LiveMediaDescriptor) => {
+                if (captureOpts.existingStream) {
+                    return captureOpts.existingStream;
+                }
+                return await this.deps.acquireLocalStream(captureOpts);
+            },
             events: {
                 onLocalStream: (_stream, localStreamUrl) => {
                     this.publish({

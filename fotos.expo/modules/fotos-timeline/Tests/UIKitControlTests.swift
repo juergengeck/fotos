@@ -27,8 +27,33 @@ final class UIKitControlTests: XCTestCase {
     private func railPoint(_ control: FotosTimelineControl, ratio: CGFloat) -> CGPoint {
         control.rail.convert(CGPoint(x: 22, y: 86 * ratio), to: control)
     }
+    private func gripPoint(_ control: FotosTimelineControl) -> CGPoint {
+        CGPoint(x: control.grip.frame.midX, y: control.grip.frame.midY)
+    }
+    private func enterScrubMode(_ control: FotosTimelineControl) {
+        let point = gripPoint(control)
+        XCTAssertTrue(control.begin(.grip, at: point))
+        let held = expectation(description: "native hold deadline")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { held.fulfill() }
+        wait(for: [held], timeout: 3)
+        XCTAssertFalse(control.card.isHidden)
+        control.end(at: point)
+    }
+    func testIdleParksGripAtBottomAndHidesScaleCardEvenAtTop() {
+        let (control, scroll) = fixture()
+        scroll.contentOffset.y = 0
+        control.refresh()
+        XCTAssertFalse(control.grip.isHidden)
+        XCTAssertTrue(control.card.isHidden)
+        XCTAssertEqual(control.grip.frame.maxY, 488, accuracy: 0.01)
+        XCTAssertTrue(control.hitTest(gripPoint(control), with: nil) === control.grip)
+        XCTAssertNil(control.hitTest(railPoint(control, ratio: 0.5), with: nil))
+        XCTAssertFalse(control.begin(.rail, at: railPoint(control, ratio: 0.5)))
+    }
     func testRailAndReversalUpdateNativeOffsetAndModelMarkerBeforeReturning() {
         let (control, scroll) = fixture()
+        enterScrubMode(control)
+        scroll.commands = 0
         let start = railPoint(control, ratio: 0.5)
         XCTAssertTrue(control.begin(.rail, at: start))
         XCTAssertEqual(scroll.contentOffset.y, 1000, accuracy: 0.01)
@@ -42,6 +67,7 @@ final class UIKitControlTests: XCTestCase {
     }
     func testIdenticalMovesDoNotIssueAnotherOffsetCommand() {
         let (control, scroll) = fixture()
+        enterScrubMode(control)
         let point = railPoint(control, ratio: 0.5)
         control.begin(.rail, at: point)
         let commands = scroll.commands
@@ -51,6 +77,7 @@ final class UIKitControlTests: XCTestCase {
     }
     func testFrozenRangeAndDateSnapshotSurviveContentAndPropUpdates() {
         let (control, scroll) = fixture()
+        enterScrubMode(control)
         let point = railPoint(control, ratio: 0.5)
         control.begin(.rail, at: point)
         scroll.contentSize.height = 4500
@@ -63,6 +90,7 @@ final class UIKitControlTests: XCTestCase {
     }
     func testCancelAndUnbindingRestoreOriginalOffsetAndEmitExactlyOneEnd() {
         let (control, scroll) = fixture()
+        enterScrubMode(control)
         var ends: [Bool] = []
         control.onScrubEnd = { _, cancelled in ends.append(cancelled) }
         control.begin(.rail, at: railPoint(control, ratio: 0.9))
@@ -77,6 +105,9 @@ final class UIKitControlTests: XCTestCase {
         let (control, scroll) = fixture()
         let delegate = Delegate(); scroll.delegate = delegate
         XCTAssertNil(control.hitTest(CGPoint(x: 10, y: 250), with: nil))
+        XCTAssertTrue(control.hitTest(gripPoint(control), with: nil) === control.grip)
+        XCTAssertNil(control.hitTest(railPoint(control, ratio: 0.5), with: nil))
+        enterScrubMode(control)
         let point = railPoint(control, ratio: 0.5)
         XCTAssertTrue(control.hitTest(point, with: nil) === control.rail)
         control.begin(.rail, at: point); control.end(at: point)
@@ -86,10 +117,11 @@ final class UIKitControlTests: XCTestCase {
         let (control, scroll) = fixture()
         var starts = 0, ends = 0
         control.onScrubStart = { _ in starts += 1 }; control.onScrubEnd = { _, _ in ends += 1 }
-        let point = CGPoint(x: control.grip.frame.midX, y: control.grip.frame.midY)
+        let point = gripPoint(control)
         control.begin(.grip, at: point)
         // 500pt viewport - 20pt margins - 200pt dock = 280pt travel.
         control.move(to: CGPoint(x: point.x, y: point.y + 112))
+        XCTAssertFalse(control.card.isHidden)
         XCTAssertEqual(scroll.contentOffset.y, 1200, accuracy: 0.01)
         control.move(to: CGPoint(x: point.x, y: point.y - 28))
         XCTAssertEqual(scroll.contentOffset.y, 200, accuracy: 0.01)
@@ -101,24 +133,46 @@ final class UIKitControlTests: XCTestCase {
         let (control, scroll) = fixture()
         control.rail.accessibilityIncrement()
         XCTAssertEqual(scroll.contentOffset.y, 500, accuracy: 0.01)
-        let point = CGPoint(x: control.grip.frame.midX, y: control.grip.frame.midY)
+        let point = gripPoint(control)
         control.begin(.grip, at: point); control.end(at: point)
         XCTAssertEqual(scroll.contentOffset.y, 0)
+        XCTAssertTrue(control.card.isHidden)
         XCTAssertEqual(control.grip.accessibilityLabel, "Scroll to top")
     }
     func testNativeHoldEntersScrubModeAndFollowingTapExits() {
         let (control, scroll) = fixture()
-        let point = CGPoint(x: control.grip.frame.midX, y: control.grip.frame.midY)
+        let point = gripPoint(control)
         control.begin(.grip, at: point)
         let held = expectation(description: "native hold deadline")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { held.fulfill() }
         wait(for: [held], timeout: 3)
         XCTAssertEqual(control.grip.accessibilityLabel, "Scrub gallery")
+        XCTAssertFalse(control.card.isHidden)
         control.end(at: point)
         XCTAssertEqual(scroll.contentOffset.y, 400)
-        let second = CGPoint(x: control.grip.frame.midX, y: control.grip.frame.midY)
+        let second = gripPoint(control)
         control.begin(.grip, at: second); control.end(at: second)
         XCTAssertEqual(control.grip.accessibilityLabel, "Scroll to top")
+        XCTAssertTrue(control.card.isHidden)
+        XCTAssertEqual(control.grip.frame.maxY, 488, accuracy: 0.01)
+    }
+    func testScrubModeAutoDismissesAfterReleaseAndReturnsGripToBottom() {
+        let (control, scroll) = fixture()
+        control.scrubDismissDelay = 0.05
+        let point = gripPoint(control)
+        XCTAssertTrue(control.begin(.grip, at: point))
+        control.move(to: CGPoint(x: point.x, y: point.y - 28))
+        XCTAssertFalse(control.card.isHidden)
+        XCTAssertEqual(scroll.contentOffset.y, 200, accuracy: 0.01)
+        control.end(at: CGPoint(x: point.x, y: point.y - 28))
+        XCTAssertFalse(control.card.isHidden)
+        let dismissed = expectation(description: "auto dismiss scrub")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { dismissed.fulfill() }
+        wait(for: [dismissed], timeout: 2)
+        XCTAssertEqual(scroll.contentOffset.y, 200, accuracy: 0.01)
+        XCTAssertTrue(control.card.isHidden)
+        XCTAssertEqual(control.grip.accessibilityLabel, "Scroll to top")
+        XCTAssertEqual(control.grip.frame.maxY, 488, accuracy: 0.01)
     }
     func testViewportBoundsShrinkRevealsPreviouslyHiddenScrubber() {
         let scroll = Scroll(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
@@ -126,9 +180,10 @@ final class UIKitControlTests: XCTestCase {
         let control = FotosTimelineControl(frame: scroll.bounds)
         control.setSections([.init(ratio: 0, label: "newest", shortLabel: "N"), .init(ratio: 1, label: "oldest", shortLabel: "O")])
         control.bind(scroll)
-        XCTAssertNil(control.hitTest(railPoint(control, ratio: 0.5), with: nil))
+        XCTAssertNil(control.hitTest(gripPoint(control), with: nil))
         scroll.bounds = CGRect(x: 0, y: 0, width: 300, height: 400)
-        XCTAssertTrue(control.hitTest(railPoint(control, ratio: 0.5), with: nil) === control.rail)
+        XCTAssertTrue(control.hitTest(gripPoint(control), with: nil) === control.grip)
+        XCTAssertTrue(control.card.isHidden)
     }
 }
 #endif

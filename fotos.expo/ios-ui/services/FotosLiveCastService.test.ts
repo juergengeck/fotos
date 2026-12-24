@@ -99,13 +99,22 @@ describe('FotosLiveCastService', () => {
             },
         );
 
-        const id = await service.startCast({peerPersonId: 'tv-person', peerName: 'Fotos Fire TV', audio: true});
+        const id = await service.startCast({
+            peerPersonId: 'tv-person',
+            peerName: 'Fotos Fire TV',
+            streamId: 'local:cam:back',
+            audio: true,
+        });
         expect(id).toBe('33333333-3333-4333-8333-333333333333');
         expect(sent).toHaveLength(1);
         expect(sent[0].type).toBe('offer');
+        if (sent[0].type === 'offer') {
+            expect(sent[0].streamTable?.streams[0]?.streamId).toBe('local_cam_back');
+        }
         expect(service.getSnapshot()).toMatchObject({
             state: 'offering',
             sessionId: id,
+            streamId: 'local:cam:back',
             localStreamUrl: 'stream://phone-local',
             peerName: 'Fotos Fire TV',
         });

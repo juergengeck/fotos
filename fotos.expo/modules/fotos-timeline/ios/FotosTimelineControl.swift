@@ -18,18 +18,20 @@ final class FotosTimelineControl: UIView {
 
     var onScrubStart: ((Double) -> Void)?
     var onScrubEnd: ((Double, Bool) -> Void)?
+    var scrubDismissDelay: TimeInterval = 1.5
+    var longTapDismissDelay: TimeInterval = 3.0
     private(set) weak var scrollView: UIScrollView?
     private var observations: [NSKeyValueObservation] = []
     private var sections: [FotosTimelineSection] = []
     private var ticks: [Double] = []
     private var tracking: Tracking?
     private var hold: DispatchWorkItem?
-    private var hideCallout: DispatchWorkItem?
+    private var dismissScrub: DispatchWorkItem?
     private var scrubMode = false
     private var ratio = 0.0
     private var dark = false
     private var paintedStyle = -1
-    private var displayedMode: Bool?
+    private var displayedIcon = -1
     private var previousBounds = CGRect.zero
     private var lastScrollBoundsSize = CGSize.zero
     private var cachedCalloutText: String?
@@ -39,7 +41,7 @@ final class FotosTimelineControl: UIView {
     private let railHeight: CGFloat = 86
     private let cardHeight: CGFloat = 148
     private var dockHeight: CGFloat { 44 + 8 + cardHeight }
-    private let card = UIView()
+    let card = UIView()
     private let activeDate = UILabel()
     private let firstDate = UILabel()
     private let lastDate = UILabel()
@@ -154,10 +156,20 @@ final class FotosTimelineControl: UIView {
 
     private func synchronize() {
         guard tracking == nil else { return }
+        if scrubMode, let scrollView, scrollView.isDragging || scrollView.isTracking {
+            scrubMode = false
+            cancelDismissScrub()
+        }
         ratio = range().ratio(for: Double(scrollView?.contentOffset.y ?? 0))
         let available = scrollView != nil && range().length > 40 && !sections.isEmpty
-        card.isHidden = !available; grip.isHidden = !available
-        if !available { callout.isHidden = true }
+        if !available {
+            scrubMode = false
+            cancelDismissScrub()
+        }
+        grip.isHidden = !available
+        card.isHidden = !available || !scrubMode
+        rail.isAccessibilityElement = !card.isHidden
+        if !available || !scrubMode { callout.isHidden = true }
         render()
     }
 
@@ -188,7 +200,12 @@ final class FotosTimelineControl: UIView {
     private func render() {
         let track = tracking?.track ?? liveTrack
         let travel = max(0, track.height - dockHeight)
-        let dockY = tracking?.part == .rail ? tracking!.dockY : track.minY + CGFloat(ratio) * travel
+        let dockY: CGFloat
+        if scrubMode {
+            dockY = tracking?.part == .rail ? tracking!.dockY : track.minY + CGFloat(ratio) * travel
+        } else {
+            dockY = max(track.minY, track.maxY - 44)
+        }
         let x = track.maxX - 56
         UIView.performWithoutAnimation {
             let gripFrame = CGRect(x: x + 6, y: dockY, width: 44, height: 44)
@@ -215,10 +232,11 @@ final class FotosTimelineControl: UIView {
                 cachedAccessibilityPercent = percent
                 rail.accessibilityValue = selected.map { "\($0.label), \(percent) percent" }
             }
-            if displayedMode != scrubMode {
-                displayedMode = scrubMode
+            let iconKind = scrubMode ? 2 : (ratio <= 0.005 ? 1 : 0)
+            if displayedIcon != iconKind {
+                displayedIcon = iconKind
                 grip.accessibilityLabel = scrubMode ? "Scrub gallery" : "Scroll to top"
-                gripImage.image = UIImage(systemName: scrubMode ? "chevron.up.chevron.down" : "arrow.up")
+                gripImage.image = UIImage(systemName: iconKind == 0 ? "arrow.up" : "chevron.up.chevron.down")
             }
         }
         applyColors()
@@ -245,8 +263,8 @@ final class FotosTimelineControl: UIView {
 
     @discardableResult
     func begin(_ part: Part, at point: CGPoint) -> Bool {
-        guard tracking == nil, let scrollView, !card.isHidden, range().length > 40 else { return false }
-        hideCallout?.cancel(); hideCallout = nil
+        guard tracking == nil, let scrollView, !grip.isHidden, (part == .grip || !card.isHidden), range().length > 40 else { return false }
+        cancelDismissScrub()
         let nativeRange = range(), current = nativeRange.ratio(for: Double(scrollView.contentOffset.y))
         let railFrame = rail.convert(rail.bounds, to: self)
         let start = part == .rail ? FotosTimelineMath.clamp(Double((point.y - railFrame.minY) / railHeight)) : current
@@ -255,13 +273,19 @@ final class FotosTimelineControl: UIView {
             originalOffset: scrollView.contentOffset, originalMode: scrubMode, track: liveTrack, dockY: grip.frame.minY,
             sections: sections, entered: part == .rail || scrubMode, moved: false)
         onScrubStart?(current)
-        callout.isHidden = false
-        if part == .rail { seek(start, in: nativeRange) }
-        else if !scrubMode {
+        if part == .rail {
+            callout.isHidden = false
+            seek(start, in: nativeRange)
+        } else if scrubMode {
+            callout.isHidden = false
+        } else {
             let work = DispatchWorkItem { [weak self] in
                 guard let self, var state = self.tracking, state.part == .grip else { return }
                 state.entered = true; self.tracking = state; self.scrubMode = true
-                self.callout.isHidden = false; self.render()
+                self.card.isHidden = false
+                self.rail.isAccessibilityElement = true
+                self.callout.isHidden = false
+                self.render()
             }
             hold = work; DispatchQueue.main.asyncAfter(deadline: .now() + 0.260, execute: work)
         }
@@ -274,7 +298,14 @@ final class FotosTimelineControl: UIView {
         let distance = Double(point.y) - state.drag.fingerY
         if abs(distance) > 6 {
             state.moved = true
-            if !state.entered { hold?.cancel(); hold = nil; state.entered = true; scrubMode = true }
+            if !state.entered {
+                hold?.cancel(); hold = nil
+                state.entered = true
+                scrubMode = true
+                card.isHidden = false
+                rail.isAccessibilityElement = true
+                callout.isHidden = false
+            }
         }
         tracking = state
         if state.entered { seek(state.drag.ratio(at: Double(point.y)), in: state.drag.range) }
@@ -291,7 +322,13 @@ final class FotosTimelineControl: UIView {
         }
         tracking = nil
         synchronize()
-        keepDateOnRelease()
+        if scrubMode {
+            let delay = (state.part == .grip && !state.moved) ? longTapDismissDelay : scrubDismissDelay
+            scheduleDismissScrub(after: delay)
+        } else {
+            cancelDismissScrub()
+            callout.isHidden = true
+        }
         onScrubEnd?(ratio, false)
     }
 
@@ -303,7 +340,9 @@ final class FotosTimelineControl: UIView {
             if scrollView.contentOffset != restore { scrollView.setContentOffset(restore, animated: false) }
         }
         scrubMode = state.originalMode; tracking = nil
-        synchronize(); keepDateOnRelease()
+        synchronize()
+        if scrubMode { scheduleDismissScrub(after: scrubDismissDelay) }
+        else { cancelDismissScrub(); callout.isHidden = true }
         onScrubEnd?(ratio, true)
     }
 
@@ -318,14 +357,22 @@ final class FotosTimelineControl: UIView {
         render()
     }
 
-    private func keepDateOnRelease() {
+    private func cancelDismissScrub() {
+        dismissScrub?.cancel()
+        dismissScrub = nil
+    }
+
+    private func scheduleDismissScrub(after delay: TimeInterval) {
         callout.isHidden = false
-        hideCallout?.cancel()
+        cancelDismissScrub()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.tracking == nil, !self.scrubMode else { return }
-            self.callout.isHidden = true
+            guard let self, self.tracking == nil, self.scrubMode else { return }
+            self.dismissScrub = nil
+            self.scrubMode = false
+            self.synchronize()
         }
-        hideCallout = work; DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+        dismissScrub = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, delay), execute: work)
     }
 
     func accessibleStep(_ amount: Double) {
@@ -334,17 +381,24 @@ final class FotosTimelineControl: UIView {
         let nativeRange = range(), current = nativeRange.ratio(for: Double(scrollView.contentOffset.y))
         onScrubStart?(current)
         seek(current + amount, in: nativeRange)
-        synchronize(); keepDateOnRelease(); onScrubEnd?(ratio, false)
+        synchronize()
+        if scrubMode { scheduleDismissScrub(after: scrubDismissDelay) }
+        onScrubEnd?(ratio, false)
     }
     func accessibleActivateGrip() {
         guard let scrollView else { return }
-        if scrubMode { scrubMode = false; callout.isHidden = true; render(); return }
+        if scrubMode {
+            cancelDismissScrub()
+            scrubMode = false
+            synchronize()
+            return
+        }
         let nativeRange = range()
         onScrubStart?(nativeRange.ratio(for: Double(scrollView.contentOffset.y)))
-        seek(0, in: nativeRange); synchronize(); keepDateOnRelease(); onScrubEnd?(ratio, false)
+        seek(0, in: nativeRange); synchronize(); onScrubEnd?(ratio, false)
     }
 
-    deinit { hold?.cancel(); hideCallout?.cancel(); observations.forEach { $0.invalidate() } }
+    deinit { hold?.cancel(); dismissScrub?.cancel(); observations.forEach { $0.invalidate() } }
 }
 
 final class FotosTimelinePart: UIControl {

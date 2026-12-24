@@ -12,6 +12,11 @@ import { borderColor, palette } from '../../src/theme';
 
 const SLIDER_HEIGHT = 86;
 const HOLD_DELAY_MS = 260;
+const SCRUB_DISMISS_DELAY_MS = 1500;
+const LONG_TAP_DISMISS_DELAY_MS = 3000;
+const BUTTON_SIZE = 44;
+const DOCK_GAP = 8;
+const EXPANDED_DOCK_ESTIMATE = BUTTON_SIZE + DOCK_GAP + 148;
 
 export interface FotosTimelineScrubberProps {
   layout: FotosTimelineLayout;
@@ -37,7 +42,9 @@ export function FotosTimelineScrubber({
 }: FotosTimelineScrubberProps) {
   const readProgress = () => maxScroll > 0 ? clampUnit(viewport.getSnapshot() / maxScroll) : 0;
   const readSection = () => resolveTimelineSectionAtRatio(layout.sections, readProgress());
+  const readAtTop = () => readProgress() <= 0.005;
   const currentSection = useSyncExternalStore(viewport.subscribe, readSection, readSection);
+  const isAtTop = useSyncExternalStore(viewport.subscribe, readAtTop, readAtTop);
   const markerProgress = useSharedValue(0);
   useLayoutEffect(() => {
     const update = () => { markerProgress.value = maxScroll > 0 ? clampUnit(viewport.getSnapshot() / maxScroll) : 0; };
@@ -53,12 +60,15 @@ export function FotosTimelineScrubber({
 
   const progressRef = useRef(readProgress);
   progressRef.current = readProgress;
+  const effectiveDockHeight = scrubbing
+    ? (dockHeight > BUTTON_SIZE ? dockHeight : EXPANDED_DOCK_ESTIMATE)
+    : BUTTON_SIZE;
   const markerStyle = useAnimatedStyle(() => ({
     transform: [{translateY: (scrubRatio ?? markerProgress.value) * SLIDER_HEIGHT - 1.75}],
   }));
   const dockStyle = useAnimatedStyle(() => ({
     top: 0,
-    transform: [{translateY: Math.max(0, trackHeight - dockHeight) * (scrubbing ? (scrubRatio ?? markerProgress.value) : 1)}],
+    transform: [{translateY: Math.max(0, trackHeight - effectiveDockHeight) * (scrubbing ? (scrubRatio ?? markerProgress.value) : 1)}],
   }));
   const scrubbingRef = useRef(scrubbing);
   scrubbingRef.current = scrubbing;
@@ -74,6 +84,7 @@ export function FotosTimelineScrubber({
   onScrubbingChangeRef.current = onScrubbingChange;
 
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const buttonGestureRef = useRef<{
     startRatio: number;
     wasScrubbing: boolean;
@@ -91,12 +102,31 @@ export function FotosTimelineScrubber({
     }
   };
 
-  useEffect(() => () => clearHold(), []);
+  const clearDismiss = () => {
+    if (dismissTimerRef.current !== null) {
+      clearTimeout(dismissTimerRef.current);
+      dismissTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => {
+    clearHold();
+    clearDismiss();
+  }, []);
 
   const updateScrubbing = (next: boolean) => {
     setScrubbing(next);
     scrubbingRef.current = next;
     onScrubbingChangeRef.current?.(next);
+  };
+
+  const scheduleDismiss = (delayMs: number) => {
+    clearDismiss();
+    dismissTimerRef.current = setTimeout(() => {
+      dismissTimerRef.current = null;
+      if (buttonGestureRef.current || sliderGestureRef.current || !scrubbingRef.current) return;
+      updateScrubbing(false);
+    }, delayMs);
   };
 
   const buttonResponder = useMemo(
@@ -107,6 +137,7 @@ export function FotosTimelineScrubber({
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
           clearHold();
+          clearDismiss();
           const currentScrubbing = scrubbingRef.current;
           buttonGestureRef.current = {
             startRatio: progressRef.current(),
@@ -138,7 +169,8 @@ export function FotosTimelineScrubber({
             }
           }
           if (!gesture.entered) return;
-          const travel = Math.max(1, trackHeightRef.current - dockHeightRef.current);
+          const activeDockHeight = dockHeightRef.current > BUTTON_SIZE ? dockHeightRef.current : EXPANDED_DOCK_ESTIMATE;
+          const travel = Math.max(1, trackHeightRef.current - activeDockHeight);
           const nextRatio = clampUnit(gesture.startRatio + gestureState.dy / travel);
           setScrubRatio(nextRatio);
           onScrubToRatioRef.current(nextRatio);
@@ -150,9 +182,13 @@ export function FotosTimelineScrubber({
           setScrubRatio(null);
           if (!gesture) return;
           if (!gesture.entered) {
+            clearDismiss();
             onScrollToTopRef.current();
           } else if (gesture.wasScrubbing && !gesture.moved) {
+            clearDismiss();
             updateScrubbing(false);
+          } else {
+            scheduleDismiss(gesture.moved ? SCRUB_DISMISS_DELAY_MS : LONG_TAP_DISMISS_DELAY_MS);
           }
         },
         onPanResponderTerminate: () => {
@@ -163,6 +199,8 @@ export function FotosTimelineScrubber({
           if (gesture) {
             onScrubToRatioRef.current(gesture.startRatio);
             updateScrubbing(gesture.wasScrubbing);
+            if (gesture.wasScrubbing) scheduleDismiss(SCRUB_DISMISS_DELAY_MS);
+            else clearDismiss();
           }
         },
       }),
@@ -176,6 +214,7 @@ export function FotosTimelineScrubber({
         onMoveShouldSetPanResponder: () => true,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (event) => {
+          clearDismiss();
           const localY = event.nativeEvent.locationY;
           const initialRatio = Number.isFinite(localY)
             ? clampUnit(localY / SLIDER_HEIGHT)
@@ -198,12 +237,14 @@ export function FotosTimelineScrubber({
           setSliderDragging(false);
           setScrubRatio(null);
           onScrubbingChangeRef.current?.(scrubbingRef.current);
+          if (scrubbingRef.current) scheduleDismiss(SCRUB_DISMISS_DELAY_MS);
         },
         onPanResponderTerminate: () => {
           sliderGestureRef.current = null;
           setSliderDragging(false);
           setScrubRatio(null);
           onScrubbingChangeRef.current?.(scrubbingRef.current);
+          if (scrubbingRef.current) scheduleDismiss(SCRUB_DISMISS_DELAY_MS);
         },
       }),
     [],
@@ -266,63 +307,67 @@ export function FotosTimelineScrubber({
           >
             {scrubbing ? (
               <ChevronsUpDown size={19} color="#ffffff" />
+            ) : isAtTop ? (
+              <ChevronsUpDown size={19} color={labelPrimary} />
             ) : (
               <ArrowUp size={19} color={labelPrimary} />
             )}
           </View>
 
-          <View
-            style={[
-              styles.scaleCard,
-              {
-                backgroundColor: surfaceBg,
-                borderColor: isActivelyScrubbing ? palette.accent : stroke,
-              },
-            ]}
-          >
-            {shortActiveLabel ? (
-              <Text style={[styles.activeDateText, { color: labelPrimary }]} numberOfLines={1}>
-                {shortActiveLabel}
-              </Text>
-            ) : null}
-            {layout.firstShortLabel ? (
-              <Text style={[styles.boundText, { color: labelMuted }]} numberOfLines={1}>
-                {layout.firstShortLabel}
-              </Text>
-            ) : null}
-
+          {scrubbing ? (
             <View
-              accessibilityRole="adjustable"
-              accessibilityLabel="Gallery timeline"
-              {...sliderResponder.panHandlers}
-              style={styles.sliderTouchArea}
+              style={[
+                styles.scaleCard,
+                {
+                  backgroundColor: surfaceBg,
+                  borderColor: isActivelyScrubbing ? palette.accent : stroke,
+                },
+              ]}
             >
-              <View pointerEvents="none" style={[styles.centerLine, { backgroundColor: railColor }]} />
-              {layout.ticks.map((tick) => (
-                <View
-                  key={tick.key}
-                  pointerEvents="none"
-                  style={[
-                    styles.tick,
-                    {
-                      backgroundColor: tickColor,
-                      top: tick.ratio * SLIDER_HEIGHT,
-                    },
-                  ]}
-                />
-              ))}
-              <Animated.View
-                pointerEvents="none"
-                style={[styles.marker, {backgroundColor: palette.accent}, markerStyle]}
-              />
-            </View>
+              {shortActiveLabel ? (
+                <Text style={[styles.activeDateText, { color: labelPrimary }]} numberOfLines={1}>
+                  {shortActiveLabel}
+                </Text>
+              ) : null}
+              {layout.firstShortLabel ? (
+                <Text style={[styles.boundText, { color: labelMuted }]} numberOfLines={1}>
+                  {layout.firstShortLabel}
+                </Text>
+              ) : null}
 
-            {layout.lastShortLabel ? (
-              <Text style={[styles.boundText, { color: labelMuted }]} numberOfLines={1}>
-                {layout.lastShortLabel}
-              </Text>
-            ) : null}
-          </View>
+              <View
+                accessibilityRole="adjustable"
+                accessibilityLabel="Gallery timeline"
+                {...sliderResponder.panHandlers}
+                style={styles.sliderTouchArea}
+              >
+                <View pointerEvents="none" style={[styles.centerLine, { backgroundColor: railColor }]} />
+                {layout.ticks.map((tick) => (
+                  <View
+                    key={tick.key}
+                    pointerEvents="none"
+                    style={[
+                      styles.tick,
+                      {
+                        backgroundColor: tickColor,
+                        top: tick.ratio * SLIDER_HEIGHT,
+                      },
+                    ]}
+                  />
+                ))}
+                <Animated.View
+                  pointerEvents="none"
+                  style={[styles.marker, {backgroundColor: palette.accent}, markerStyle]}
+                />
+              </View>
+
+              {layout.lastShortLabel ? (
+                <Text style={[styles.boundText, { color: labelMuted }]} numberOfLines={1}>
+                  {layout.lastShortLabel}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
         </View>
       </Animated.View>
     </View>

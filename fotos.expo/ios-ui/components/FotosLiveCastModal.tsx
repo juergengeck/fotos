@@ -38,14 +38,14 @@ export function FotosLiveCastModal({
 }: FotosLiveCastModalProps) {
   const RtcView = useMemo(() => (visible ? getRtcView() : null), [visible]);
   const statusLabel = snapshot.state === 'live'
-    ? `LIVE · ${snapshot.peerName || 'Fire TV'}`
+    ? `LIVE · ${snapshot.peerName || 'Paired device'}`
     : snapshot.state === 'connecting'
-      ? `Connecting to ${snapshot.peerName || 'Fire TV'}…`
+      ? `Connecting to ${snapshot.peerName || 'paired device'}…`
       : snapshot.state === 'offering'
-        ? `Waiting for ${snapshot.peerName || 'Fire TV'} to accept…`
+        ? `Waiting for ${snapshot.peerName || 'paired device'} to accept…`
         : snapshot.state === 'error'
-          ? 'Cast ended'
-          : 'Starting cast…';
+          ? 'Stream ended'
+          : 'Starting stream…';
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onStop}>
@@ -65,7 +65,7 @@ export function FotosLiveCastModal({
               <ActivityIndicator size="large" color={palette.accent} />
             )}
             <Text style={styles.placeholderTitle}>
-              {snapshot.state === 'error' ? 'Could not cast to Fire TV' : statusLabel}
+              {snapshot.state === 'error' ? 'Could not share live stream' : statusLabel}
             </Text>
             {snapshot.error ? (
               <Text style={styles.placeholderError}>{snapshot.error}</Text>
