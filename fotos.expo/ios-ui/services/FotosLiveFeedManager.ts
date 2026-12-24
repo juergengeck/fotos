@@ -289,6 +289,9 @@ export class FotosLiveFeedManager {
                     }
                 }
                 this.recomputeAndPublish();
+                if ((prevState === 'live') !== (next.state === 'live')) {
+                    this.deps.onSupplyStateChanged?.();
+                }
             });
         }
 
@@ -322,6 +325,11 @@ export class FotosLiveFeedManager {
                     }
                 }
                 this.recomputeAndPublish();
+                const prevActive = Boolean(prev && prev.state !== 'idle' && prev.state !== 'error');
+                const nextActive = next.state !== 'idle' && next.state !== 'error';
+                if (prevActive !== nextActive || prev?.streamId !== next.streamId) {
+                    this.deps.onSupplyStateChanged?.();
+                }
             });
         }
     }

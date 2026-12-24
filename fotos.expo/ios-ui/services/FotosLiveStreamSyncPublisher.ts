@@ -33,7 +33,6 @@ const defaultDeps: LiveStreamSyncStorageDeps = {
     calculateIdHashOfObj,
     createAccess,
 };
-const grantedLiveSyncAccessKeys = new Set<string>();
 
 /**
  * Publish this device's visible live camera/microphone feeds as a canonical ONE
@@ -72,16 +71,14 @@ export async function publishFotosLiveStreamSupplyForPeer(params: {
         runtimeInstanceId: supply.runtimeInstanceId,
     } as any);
 
-    const accessKey = `${String(idHash)}:${recipient}`;
-    if (deps !== defaultDeps || !grantedLiveSyncAccessKeys.has(accessKey)) {
-        await deps.createAccess([{
-            id: idHash as any,
-            person: [recipient as SHA256IdHash<Person>],
-            hashGroup: [],
-            mode: SET_ACCESS_MODE.ADD,
-        }]);
-        if (deps === defaultDeps) grantedLiveSyncAccessKeys.add(accessKey);
-    }
+    // Always invoke createAccess(ADD): one.core skips disk writes when the grant set is
+    // unchanged while ensuring KNOWN_ACCESS_GRANTS is hydrated for CHUM live wakeups.
+    await deps.createAccess([{
+        id: idHash as any,
+        person: [recipient as SHA256IdHash<Person>],
+        hashGroup: [],
+        mode: SET_ACCESS_MODE.ADD,
+    }]);
     await deps.storeVersionedObject(supply as any);
 }
 
@@ -140,16 +137,12 @@ export async function publishFotosLiveStreamDemandForPeer(params: {
         demandId: demand.demandId,
     } as any);
 
-    const accessKey = `${String(idHash)}:${supplier}`;
-    if (deps !== defaultDeps || !grantedLiveSyncAccessKeys.has(accessKey)) {
-        await deps.createAccess([{
-            id: idHash as any,
-            person: [supplier as SHA256IdHash<Person>],
-            hashGroup: [],
-            mode: SET_ACCESS_MODE.ADD,
-        }]);
-        if (deps === defaultDeps) grantedLiveSyncAccessKeys.add(accessKey);
-    }
+    await deps.createAccess([{
+        id: idHash as any,
+        person: [supplier as SHA256IdHash<Person>],
+        hashGroup: [],
+        mode: SET_ACCESS_MODE.ADD,
+    }]);
     await deps.storeVersionedObject(demand as any);
 }
 

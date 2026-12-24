@@ -1254,45 +1254,6 @@ export default class Model {
 
     private startLiveStreamSupplyDemandSync(): void {
         if (this._liveStreamSyncStop || !this.initialized) return;
-        const FOTOS_LIVE_WATCH_NUDGE_SERVICE_ID = 0x4c4957;
-        const boundWatchLanes = new Map<number, {removeService?: (id: number) => void}>();
-        const bindWatchNudgeLane = (options: {connection?: any; remotePersonId?: unknown}) => {
-            const conn = options?.connection;
-            const peerId = options?.remotePersonId ? String(options.remotePersonId).trim() : '';
-            if (!conn || !peerId || typeof conn.addService !== 'function' || boundWatchLanes.has(conn.connId)) {
-                return;
-            }
-            conn.addService(FOTOS_LIVE_WATCH_NUDGE_SERVICE_ID, async (payload: any) => {
-                if (payload?.type !== 'live-watch-demand' || !payload?.demand || !Array.isArray(payload.demand.watches)) {
-                    return false;
-                }
-                const peer: FotosLivePeerIdentity = {
-                    personId: peerId,
-                    name: this._knownPeerNames.get(peerId) ?? 'Paired device',
-                    isIom: true,
-                };
-                const manager = this.fotosLiveFeedManager;
-                // Trigger fast-path fulfillment immediately without waiting for RuntimeDemand CHUM sync.
-                void manager.reconcileIncomingPeerDemand(peer, payload.demand).catch(error => {
-                    console.warn(`[Model] Fast watch-nudge reconcile failed for ${peerId.slice(0, 8)}:`, error);
-                });
-                return true;
-            });
-            boundWatchLanes.set(conn.connId, conn);
-        };
-        const unbindWatchNudgeLane = (options: {connection?: any}) => {
-            const conn = options?.connection;
-            if (!conn || !boundWatchLanes.has(conn.connId)) return;
-            boundWatchLanes.delete(conn.connId);
-            try {
-                conn.removeService?.(FOTOS_LIVE_WATCH_NUDGE_SERVICE_ID);
-            } catch {
-                // Best effort cleanup.
-            }
-        };
-        for (const lane of getActiveChumSyncOptions()) {
-            bindWatchNudgeLane(lane);
-        }
         const stopVersioned = onVersionedObj.addListener(({obj}) => {
             if (
                 (obj.$type$ === 'RuntimeDemand' || obj.$type$ === 'RuntimeSupply')
@@ -1307,14 +1268,12 @@ export default class Model {
             }
         });
         const stopChumStart = onChumStart.addListener(options => {
-            bindWatchNudgeLane(options);
-            const peerId = options?.remotePersonId ? String(options.remotePersonId) : undefined;
+            const peerId = options?.remotePersonId ? String(options.remotePersonId).trim() : undefined;
             this._fotosLiveFeedManager?.clearFulfillmentCooldowns(peerId);
             this.schedulePublishLiveStreamSupplies(200);
             void this.reconcileLiveStreamSyncForTrustedPeers();
         });
-        const stopChumEnd = onChumEnd.addListener(options => {
-            unbindWatchNudgeLane(options);
+        const stopChumEnd = onChumEnd.addListener(() => {
             void this.reconcileLiveStreamSyncForTrustedPeers();
         });
         const stopConnections = this.onConnectionsChanged.listen(() => {
@@ -1331,14 +1290,6 @@ export default class Model {
             stopChumEnd();
             stopConnections();
             stopContacts();
-            for (const conn of boundWatchLanes.values()) {
-                try {
-                    conn.removeService?.(FOTOS_LIVE_WATCH_NUDGE_SERVICE_ID);
-                } catch {
-                    // Best effort cleanup.
-                }
-            }
-            boundWatchLanes.clear();
         };
         this.schedulePublishLiveStreamSupplies(400);
         void this.reconcileLiveStreamSyncForTrustedPeers();
