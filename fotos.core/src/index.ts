@@ -238,6 +238,45 @@ export {
     applyCollectionDemandToggle,
     applyBulkCollectionDemandPolicy,
 } from './collection-sync-contract.js';
+export {
+    FOTOS_LIVE_STREAM_SYNC_DOMAIN,
+    FOTOS_LIVE_STREAM_SUPPLY_KEYWORD,
+    FOTOS_LIVE_STREAM_SYNC_CONTEXT,
+    FOTOS_LIVE_STREAM_SYNC_VERSION,
+    normalizeLiveAudienceFilter,
+    normalizeLiveFeedVisibility,
+    buildFotosLiveStreamSupplyRuntimeId,
+    buildFotosLiveStreamDemandId,
+    buildFotosLiveSupplyFeedId,
+    parseFotosLiveSupplyFeedId,
+    matchesLiveStreamAudience,
+    matchesLiveStreamVisibility,
+    buildFotosLiveStreamRuntimeSupply,
+    extractFotosLiveStreamSupply,
+    buildFotosLiveStreamRuntimeDemand,
+    extractFotosLiveStreamDemand,
+    applyLiveStreamWatchToggle,
+    reconcileLiveStreamSupplyForViewer,
+    evaluateLiveStreamFulfillment,
+} from './live-stream-sync-contract.js';
+export type {
+    FotosLiveAudienceMode,
+    FotosLiveAudienceFilter,
+    FotosLiveVisibilityMode,
+    FotosLiveFeedVisibility,
+    FotosLiveRemoteWakePolicy,
+    FotosLiveTransportKind,
+    FotosSuppliedLiveSourceKind,
+    FotosSuppliedLiveStreamItem,
+    FotosLiveStreamSupplyPayload,
+    FotosLiveWatchMode,
+    FotosLiveStreamWatchRequest,
+    FotosLiveStreamDemandPayload,
+    FotosLivePeerIdentity,
+    FotosMatchedLiveSupply,
+    FotosLiveFulfillmentAction,
+    FotosLiveFulfillmentPlan,
+} from './live-stream-sync-contract.js';
 export type {
     FotosSuppliedCollectionItem,
     FotosCollectionSupplyPayload,
@@ -438,3 +477,50 @@ export type {
     FotosContentVersions,
     ValidateFotosMetadataDraftResult,
 } from './photo-metadata.js';
+export {
+    createLiveDeviceCapabilities,
+    createDefaultLiveFeedConfig,
+    clampLiveFeedConfig,
+    hasRetainedLiveCache,
+    deriveLiveFeedSection,
+    canPreviewFeedInAvailable,
+    partitionGalleryLiveFeeds,
+    transitionLiveFeedOnStop,
+    transitionLiveFeedOnDiscardCache,
+    resolveLiveFeedDemand,
+} from './live-streams.js';
+export type {
+    LiveCacheMode,
+    LiveIngestSelection,
+    LiveStagingCacheBudget,
+    LiveStagingCacheIndex,
+    LiveStagingMediaKind,
+    LiveStagingSegmentMeta,
+    FotosLiveSection,
+    FotosLiveSourceKind,
+    FotosLiveFeedPhase,
+    FotosLiveMediaKinds,
+    FotosLiveQualityPreset,
+    FotosLivePersistMode,
+    FotosLiveDeviceTier,
+    FotosLiveSourceCapabilities,
+    FotosLiveDeviceCapabilities,
+    FotosLiveFeedConfig,
+    FotosLiveFeed,
+    FotosLiveGallerySections,
+    FotosLiveDemandProfile,
+    CreateLiveDeviceCapabilitiesOptions,
+} from './live-streams.js';
+export {LiveTileBatchScheduler} from './live-tile-scheduler.js';
+export type {
+    FotosLiveTileFrameUpdate,
+    LiveTileBatchUpdate,
+    LiveTileBatchSchedulerStats,
+    LiveTileBatchSchedulerOptions,
+} from './live-tile-scheduler.js';
+export {buildFotosEntryFromLiveIngest} from './live-stream-ingest.js';
+export type {
+    FotosLiveIngestThumbnail,
+    FotosLiveIngestAsset,
+    FotosLiveIngestMaterialization,
+} from './live-stream-ingest.js';

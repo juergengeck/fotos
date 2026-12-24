@@ -31,6 +31,18 @@
       "import": "./dist/ingest/index.js",
       "types": "./dist/ingest/index.d.ts"
     },
+    "./ingest/pipeline": {
+      "import": "./dist/ingest/pipeline.js",
+      "types": "./dist/ingest/pipeline.d.ts"
+    },
+    "./ingest/platform-node": {
+      "import": "./dist/ingest/platform-node.js",
+      "types": "./dist/ingest/platform-node.d.ts"
+    },
+    "./ingest/hash": {
+      "import": "./dist/ingest/hash.js",
+      "types": "./dist/ingest/hash.d.ts"
+    },
     "./service-contract": {
       "import": "./dist/service-contract.js",
       "types": "./dist/service-contract.d.ts"
@@ -62,6 +74,22 @@
     "./media-stream-protocol": {
       "import": "./dist/media-stream-protocol.js",
       "types": "./dist/media-stream-protocol.d.ts"
+    },
+    "./live-streams": {
+      "import": "./dist/live-streams.js",
+      "types": "./dist/live-streams.d.ts"
+    },
+    "./live-stream-sync": {
+      "import": "./dist/live-stream-sync-contract.js",
+      "types": "./dist/live-stream-sync-contract.d.ts"
+    },
+    "./live-tile-scheduler": {
+      "import": "./dist/live-tile-scheduler.js",
+      "types": "./dist/live-tile-scheduler.d.ts"
+    },
+    "./live-stream-ingest": {
+      "import": "./dist/live-stream-ingest.js",
+      "types": "./dist/live-stream-ingest.d.ts"
     },
     "./range-server": {
       "import": "./dist/range-server.js",

@@ -55,6 +55,7 @@ App-to-triggered flow map
 [Browse, filter, scrub, and search Library]
   ⇒ [PhotoKit library indexing and preview generation]
   ⇒ [Received share verification and trust projection]
+  ⇒ [Live stream discovery, capability negotiation, and batched tile projection]
 
 [Pair devices via QR, Universal Link, or invite]
   ⇒ [Discovery, transport matching, and CHUM sync]
@@ -70,6 +71,7 @@ App-to-triggered flow map
 [Browse Fire TV gallery, fullscreen viewer, and slideshow]
   ⇒ [Fire TV runtime boot and cached gallery hydration]
   ⇒ [Fire TV coalesced media projection and LRU cache]
+  ⇒ [Live stream discovery, capability negotiation, and batched tile projection]
 
 [Import shared photos from Share Inbox]
   ⇒ [Share inbox auto-drain and ingestion]
@@ -83,26 +85,35 @@ App-to-triggered flow map
   ⇒ [Scope closure, signed certificate chain, and access commit]
   ⇒ [Discovery, transport matching, and CHUM sync]
       ⇒ [Received share verification and trust projection]
+
+[Browse Available & Now streams, configure, and ingest]
+  ⇒ [Live stream discovery, capability negotiation, and batched tile projection]
+      ⇒ [Active stream staging cache and whole/partial Gallery ingestion]
+  ⇒ [Active stream staging cache and whole/partial Gallery ingestion]
+  ⇒ [Discovery, transport matching, and CHUM sync]
 \`\`\`
 
 | Flow | Kind | Surface & ownership | Triggers / triggered by | Durable outcome | Budget |
 | --- | --- | --- | --- | --- | --- |
 | Sign in, restore session, and bind Glue identity | App flow | \`fotos.expo\` (\`app/_layout.tsx\`, \`app/index.tsx\`, \`glue-login.ts\`) and \`fotos.fire\` (\`identity.ts\`) | Triggers: Mobile runtime boot; Fire TV runtime boot | Bound \`Person\`, \`Instance\`, Glue enrollment receipt, ready navigation shell | < 2.5s warm shell |
-| Browse, filter, scrub, and search Library | App flow | \`fotos.expo\` (\`app/(tabs)/library.tsx\`, \`useFotosMobileGallery.ts\`, \`FotosMobileGallery.ts\`) | Triggers: PhotoKit library sync; Received share verification | Merged local PhotoKit + ONE owned/shared timeline grid | < 300ms first paint |
+| Browse, filter, scrub, and search Library | App flow | \`fotos.expo\` (\`app/(tabs)/library.tsx\`, \`useFotosMobileGallery.ts\`, \`FotosMobileGallery.ts\`) | Triggers: PhotoKit library sync; Received share verification; Live stream projection and batching | Merged local PhotoKit + ONE owned/shared timeline grid with pinned \`Now\` and \`Available\` stream sections above \`Today\` | < 300ms first paint |
 | Pair devices via QR, Universal Link, or invite | App flow | \`fotos.fire\` (\`FireTvApp.tsx\`, \`RuntimeController.ts\`), \`fotos.expo\` (\`app/pair-device.tsx\`, \`FotosPairingInvitation.ts\`), \`fotos.browser\` | Triggers: Discovery and CHUM sync; Received share verification | Mutual \`Person\`/\`Profile\` exchange, \`trusted\` trust level, zero photo access yet | < 6s handshake |
 | Select, share, and revoke collections | App flow | \`fotos.expo\` (\`app/pair-device.tsx\`, \`FotosMobileCollectionShare.ts\`), \`fotos.browser\` | Triggers: PhotoKit library sync; Scope closure publication | Active/revoked \`FotosShareCertificate\`, signed chain, replaced \`FotosShareManifest\` \`IdAccess\` | < 500ms load / < 3s commit |
-| Browse Fire TV gallery, fullscreen viewer, and slideshow | App flow | \`fotos.fire\` (\`FireTvApp.tsx\`, \`navigation.ts\`) | Triggers: Fire TV runtime boot; Fire TV media projection | Safe-area 16:9 TV grid, D-pad row focus centering, progressive HD viewer & slideshow | < 16ms D-pad / < 100ms open |
+| Browse Fire TV gallery, fullscreen viewer, and slideshow | App flow | \`fotos.fire\` (\`FireTvApp.tsx\`, \`navigation.ts\`) | Triggers: Fire TV runtime boot; Fire TV media projection; Live stream projection and batching | Safe-area 16:9 TV grid with \`Now\` and \`Available\` stream sections, D-pad row focus centering, progressive HD viewer & slideshow | < 16ms D-pad / < 100ms open |
 | Import shared photos from Share Inbox | App flow | \`fotos.expo\` (\`app/share-selection.tsx\`, \`FotosShareInbox.ts\`) | Triggers: Share inbox auto-drain | Imported \`FotosEntry\` + original \`BLOB\` in owner \`FotosManifest\` | < 2s per batch |
 | Manage devices, discovery, and runtime settings | App flow | \`fotos.expo\` (\`app/(tabs)/devices.tsx\`, \`settings.tsx\`, \`runtime.tsx\`) | Triggers: Mobile runtime boot; Discovery and CHUM sync | Updated settings, mDNS/UDP state, visible bound Glue identity & peer status | < 200ms render |
 | Create and redeem ad-hoc gallery invitation | App flow | \`fotos.browser\` (\`docs/flows/03-gallery-invitation.md\`) | Triggers: Scope closure publication; Discovery and CHUM sync | Guest invitation paired and authorized for selected scope only | < 6s redeem |
+| Browse Available & Now streams, configure, and ingest | App flow | \`fotos.expo\`, \`fotos.fire\`, \`fotos.browser\`, \`fotos.ui\` | Triggers: Live stream projection and batching; Active stream staging cache and ingest; Discovery and CHUM sync | Info-first activation of local cameras/mics, LAN cameras, and shared streams into \`Now\`; timeshift playback and whole/partial ingestion into \`FotosEntry\` | < 250ms info open / < 1.5s activate |
 | Mobile runtime boot and deferred module graph | Triggered flow | \`fotos.expo\` (\`Model.ts\`, \`fotos-runtime-modules.ts\`) | Triggered by: Sign in; Manage settings | Initialized \`ModuleRegistry\`, deferred \`ConnectionsModel.init\`, background discovery/journal | < 3s to Library |
 | Fire TV runtime boot and cached gallery hydration | Triggered flow | \`fotos.fire\` (\`FireTvRuntime.ts\`, \`RuntimeController.ts\`, \`schema.ts\`) | Triggered by: Sign in; Fire TV gallery | Admitted ONE schema, restored \`BlobMediaCache\`, verified gallery rendered before network | < 5s to cached photos |
 | PhotoKit library indexing and preview generation | Triggered flow | \`fotos.expo\` (\`FotosLibraryAutoSync.ts\`, \`FotosMediaLibrarySync.ts\`) | Triggered by: Browse Library; Select collections; Share inbox drain | Durable \`FotosEntry\`, \`FotosCollection\`, 512px thumbs & 1920px TV-HD previews, suspendable on demand | Yielding; 0 UI stalls |
 | Scope closure, signed certificate chain, and access commit | Triggered flow | \`fotos.core\` (\`share-publication.ts\`, \`share-model.ts\`) | Triggered by: Select/share/revoke collections; Gallery invitation. Triggers: Discovery and CHUM sync | Ordered cert store → Ed25519 sign → retained chain \`IdAccess\` → atomic manifest \`IdAccess\` → manifest store | < 1.5s per scope |
-| Discovery, transport matching, and CHUM sync | Triggered flow | \`one\` (\`ConnectionModule.ts\`, \`chum-sync.ts\`, \`one.core-expo/websocket.ts\`) | Triggered by: Pair devices; Scope publication; Manage settings. Triggers: Received share verification; Fire TV media projection | Live encrypted lane, child-first BLOB & versioned object import with backpressure | Keepalive intact; 0 drops |
+| Discovery, transport matching, and CHUM sync | Triggered flow | \`one\` (\`ConnectionModule.ts\`, \`chum-sync.ts\`, \`one.core-expo/websocket.ts\`) | Triggered by: Pair devices; Scope publication; Manage settings; Gallery streams. Triggers: Received share verification; Fire TV media projection; Live stream projection and batching | Live encrypted lane, child-first BLOB & versioned object import with backpressure | Keepalive intact; 0 drops |
 | Received share verification and trust projection | Triggered flow | \`fotos.core\` (\`received-shares.ts\`), \`fotos.fire\`, \`fotos.expo\` | Triggered by: Browse Library; Pair devices; Discovery and CHUM sync. Triggers: Fire TV media projection | Latest verified \`ReceivedFotosShareScope[]\` per stable certificate ID; fails closed on revocation | < 200ms cached verify |
 | Fire TV coalesced media projection and LRU cache | Triggered flow | \`fotos.fire\` (\`RuntimeController.ts\`, \`FireTvRuntime.ts\`, \`media.ts\`, \`budget.ts\`) | Triggered by: Fire TV runtime boot; Fire TV gallery; Discovery and CHUM sync; Received share verification | Coalesced projection only on root/trust/idle commits, byte-budgeted LRU files, instant UI snapshot | < 250ms warm project |
 | Share inbox auto-drain and ingestion | Triggered flow | \`fotos.expo\` (\`FotosShareInboxAutoDrain.ts\`, \`FotosMediaLibrarySync.ts\`) | Triggered by: Import shared photos. Triggers: PhotoKit library sync | Drained App Group queue, deduplicated \`FotosEntry\` records, cleared staging files | < 2s per queued file |
+| Live stream discovery, capability negotiation, and batched tile projection | Triggered flow | \`fotos.core\`, \`fotos.expo\`, \`fotos.fire\`, \`fotos.browser\`, \`one\` | Triggered by: Browse Library; Fire TV gallery; Gallery streams; Discovery and CHUM sync. Triggers: Active stream staging cache and ingest | Unified \`Now\` and \`Available\` feed projection covering local cameras/mics, LAN QuicVC cameras, and peer WebRTC streams with capability-scaled batched tile updates | < 50ms batch tick; 0 photo-grid relayouts |
+| Active stream staging cache and whole/partial Gallery ingestion | Triggered flow | \`fotos.core\`, \`fotos.expo\`, \`fotos.fire\`, \`fotos.browser\`, \`one\` | Triggered by: Gallery streams; Live stream projection and batching | Bounded native/local time-indexed cache for active \`Now\` feeds (off JS bridge, off CHUM) with whole, trimmed-clip, or still-frame ingestion into canonical \`FotosEntry\` records | < 1.5s still / < 4s clip ingest |
 
 ## Sign in, restore session, and bind Glue identity
 
@@ -207,6 +218,32 @@ App-to-triggered flow map
       → [planFireTvMaterialization: Thumbnail → Favorite → Collection → LRU]
       → [Materialize admitted BLOBs into Paths.cache/fotos.fire.media; evict unauthorized]
       → [Publish FireTvSnapshot to React UI only when photo list or cache actually changed]
+\`\`\`
+
+## Browse Available & Now streams, configure, and ingest
+
+\`\`\`text
+[Open Gallery (fotos.expo | fotos.fire | fotos.browser)]
+  ├─ Pinned above Today (collapsed when empty; decoupled from date scrubber):
+  │   ├─ [Now]: Active live feeds (and stopped feeds holding un-ingested cache)
+  │   │   ├─ Many live feeds updated via single capability-scaled batched scheduler
+  │   │   │   (smooth on capable devices; slow batched keyframes on Fire TV / restricted)
+  │   │   └─ Tap tile → [Open Media Viewer (live playback + timeshift scrub if cached)]
+  │   │       ├─ Grab still / Trim clip [in..out] / Ingest whole session
+  │   │       │   ⇒ [Triggered: Active stream staging cache and whole/partial Gallery ingestion]
+  │   │       │   → [Materialize canonical FotosEntry (contentHash, streamId, capturedAt)]
+  │   │       │   → [Lands in Today / capture-date timeline]
+  │   │       └─ Stop / Turn off → [Keep cached-ended tile until ingested/discarded, or return to Available]
+  │   └─ [Available]: Unaccepted / inactive live sources (current state only; zero history/buffer)
+  │       ├─ Local device cameras and microphones
+  │       ├─ Direct LAN cameras (ESP32-CAM over QuicVC ME32)
+  │       ├─ Shared / offered peer streams (WebRTC over CHUM LiveStreamSignaling)
+  │       └─ Tap tile → [Open Stream Info & Config sheet FIRST (never auto-activates)]
+  │           ├─ Inspect live current-state preview (visibility- & consent-gated), capabilities, transport
+  │           ├─ Choose quality, local staging cache (off / ring / session), and persistence options
+  │           └─ [Turn On / Accept] → [Promote feed from Available → Now]
+  │               ⇒ [Triggered: Live stream discovery, capability negotiation, and batched tile projection]
+  │               ⇒ [Triggered: Active stream staging cache and whole/partial Gallery ingestion]
 \`\`\``,
 } as const;
 
@@ -282,14 +319,15 @@ export const FOTOS_APP_FLOWS: readonly FotosAppFlowSeed[] = [
     id: 'fotos.app.flow.browse-and-search-library',
     kind: 'app',
     title: 'Browse, filter, scrub, and search Library',
-    description: 'Display merged local PhotoKit photos, owned ONE entries, and verified inbound shared scopes in a day-grouped FlashList with timeline scrubbing and search.',
-    purpose: 'Give the owner immediate, fluid access to their entire photo timeline regardless of background indexing or network state.',
+    description: 'Display merged local PhotoKit photos, owned ONE entries, and verified inbound shared scopes in a day-grouped FlashList with timeline scrubbing, search, and pinned Now/Available live stream sections above Today.',
+    purpose: 'Give the owner immediate, fluid access to their entire photo, movie, and live-stream timeline regardless of background indexing or network state.',
     surfaces: ['fotos.expo'],
     actorRoles: ['owner'],
     triggerHints: ['User opens Library tab, filters by Local/Shared/Albums/People, types a search query, or drags the timeline scrubber.'],
     triggers: [
       'fotos.triggered.flow.photokit-library-sync',
       'fotos.triggered.flow.received-share-verification',
+      'fotos.triggered.flow.live-stream-projection-and-batching',
     ],
     triggeredBy: [],
     inputRequirements: [
@@ -481,14 +519,15 @@ export const FOTOS_APP_FLOWS: readonly FotosAppFlowSeed[] = [
     id: 'fotos.app.flow.fire-tv-gallery-and-slideshow',
     kind: 'app',
     title: 'Browse Fire TV gallery, fullscreen viewer, and slideshow',
-    description: 'Present verified shared photos in a safe-area 16:9 TV grid with accurate D-pad row focus scrolling, progressive HD fullscreen viewer, and 8-second slideshow.',
-    purpose: 'Deliver a crisp, living-room-grade TV photo experience where rows are never clipped and D-pad focus moves smoothly.',
+    description: 'Present verified shared photos, streamable videos, and Now/Available live stream sections in a safe-area 16:9 TV grid with accurate D-pad row focus scrolling, progressive HD fullscreen viewer, and 8-second slideshow.',
+    purpose: 'Deliver a crisp, living-room-grade TV media experience where rows are never clipped, live feeds stay within Fire TV decode budgets, and D-pad focus moves smoothly.',
     surfaces: ['fotos.fire'],
     actorRoles: ['tv-viewer'],
     triggerHints: ['User navigates the Fire TV gallery with the remote, opens a photo fullscreen, or starts slideshow.'],
     triggers: [
       'fotos.triggered.flow.fire-tv-runtime-boot',
       'fotos.triggered.flow.fire-tv-media-projection',
+      'fotos.triggered.flow.live-stream-projection-and-batching',
     ],
     triggeredBy: [],
     inputRequirements: [
@@ -534,6 +573,9 @@ export const FOTOS_APP_FLOWS: readonly FotosAppFlowSeed[] = [
       metric: 'D-pad select to fullscreen photo display',
     },
     sourceRefs: [
+      'repo://fotos/fotos.fire/src/runtime/liveFeeds.ts',
+      'repo://fotos/fotos.fire/src/ui/FireTvLiveSections.tsx',
+      'repo://fotos/fotos.fire/src/ui/LiveStreamInfoModal.tsx',
       'repo://fotos/fotos.fire/src/ui/FireTvApp.tsx',
       'repo://fotos/fotos.fire/src/ui/navigation.ts',
       'repo://fotos/fotos.fire/src/ui/types.ts',
@@ -692,6 +734,93 @@ export const FOTOS_APP_FLOWS: readonly FotosAppFlowSeed[] = [
     sourceRefs: [
       'repo://fotos/docs/flows/03-gallery-invitation.md',
       'repo://fotos/fotos.browser/app-book.mjs',
+    ],
+  },
+  {
+    id: 'fotos.app.flow.browse-and-activate-gallery-streams',
+    kind: 'app',
+    title: 'Browse Available & Now streams, configure, and ingest',
+    description: 'Surface live streams as first-class media in Gallery through two pinned sections above Today: Now (active feeds) and Available (local cameras, local microphones, LAN cameras, and shared remote streams not yet accepted or turned on), with info-first inspection, capability-scaled batched updates, and optional active-feed caching for later whole or partial ingestion.',
+    purpose: 'Unify local capture devices, LAN cameras, and shared peer live streams with pictures and movies inside Gallery while preserving explicit consent, device resource budgets, and content-addressed media identity.',
+    surfaces: ['fotos.expo', 'fotos.fire', 'fotos.browser'],
+    actorRoles: ['owner', 'tv-viewer', 'recipient'],
+    triggerHints: ['User opens Gallery with local cameras/microphones, LAN cameras, or shared streams present, taps an Available tile to inspect info and turn it on, or opens a Now tile to view, scrub, or ingest.'],
+    triggers: [
+      'fotos.triggered.flow.live-stream-projection-and-batching',
+      'fotos.triggered.flow.live-stream-cache-and-ingest',
+      'fotos.triggered.flow.discovery-and-chum-sync',
+    ],
+    triggeredBy: [],
+    inputRequirements: [
+      'Enumerated local camera/microphone devices, LAN QuicVC camera endpoints, or authenticated peer live stream offers',
+      'Local runtime capability profile (decode concurrency, batched refresh tier, local cache budget, persistence support)',
+    ],
+    steps: [
+      {
+        id: 'surface-now-and-available',
+        title: 'Render Now and Available sections above Today',
+        actorRole: 'gallery-ui',
+        intent: 'Pin Now (active feeds and stopped feeds retaining un-ingested cache) and Available (local cameras/mics, LAN cameras, and unaccepted shared streams) above the Today date group, hidden when empty and decoupled from the chronological date scrubber.',
+        expectedOutputs: ['Gallery displays live streams alongside photos and movies without invalidating date-grouped rows'],
+      },
+      {
+        id: 'inspect-available-info-first',
+        title: 'Inspect Available stream info and configure before turning on',
+        actorRole: 'owner',
+        intent: 'Show current-state preview only (zero buffer or history, consent-gated for peer offers) on Available tiles; tapping opens a Stream Info & Config sheet first showing source capabilities, transport, quality, and local cache/persistence options before Turn On / Accept or Dismiss.',
+        expectedOutputs: ['Explicit user confirmation with chosen quality, cache, and persistence config'],
+      },
+      {
+        id: 'view-many-live-in-now',
+        title: 'Monitor multiple Now feeds and open fullscreen live/timeshift viewer',
+        actorRole: 'tv-viewer',
+        intent: 'Allow many active Now feeds simultaneously using a single batched tile refresh scheduler (slow batched keyframe updates on capability-restricted devices like Fire TV); tapping a Now tile opens the media viewer with full-rate live playback and timeshift scrubbing when cached.',
+        expectedOutputs: ['Responsive multi-feed Gallery wall and full-rate viewer within device CPU/RAM limits'],
+      },
+      {
+        id: 'ingest-whole-or-parts',
+        title: 'Ingest cached active or ended stream in whole or parts',
+        actorRole: 'owner',
+        intent: 'Capture a still frame, select a trimmed clip range [inMs, outMs], or ingest the whole cached session into canonical content-addressed FotosEntry media placed under its capture date.',
+        expectedOutputs: ['Immutable FotosEntry photo/video items linked via streamId and placed in Today / capture date'],
+      },
+    ],
+    outputContracts: [
+      'Available tiles never retain history, allocate recording buffers, or bypass WebRTC admission consent',
+      'Tapping an Available tile always opens Stream Info & Config before activating capture or remote media',
+      'Live feeds stay keyed by stream/source identity; only ingested stills, clips, or recordings create FotosEntry records',
+      'Multiple active Now feeds degrade gracefully to batched slow tile updates on capability-restricted devices',
+    ],
+    verificationChecks: [
+      'Local cameras and microphones, LAN QuicVC cameras, and unaccepted shared peer streams appear in Available when present and collapse cleanly when empty.',
+      'Tapping an Available tile opens info/config first without starting unconsented media transport.',
+      'Many active Now feeds coalesce visual updates through one batched scheduler without re-projecting date-grouped photo rows.',
+      'Ingesting a still, trimmed clip, or whole cached session creates a content-addressed FotosEntry with streamId and capture timestamp.',
+    ],
+    latencyBudgetMs: {
+      target: 250,
+      hardCeiling: 1500,
+      metric: 'Available tile tap to Stream Info sheet open (target) / Turn On to live frame (ceiling)',
+    },
+    sourceRefs: [
+      'repo://fotos/fotos.core/src/live-streams.ts',
+      'repo://fotos/fotos.core/src/live-tile-scheduler.ts',
+      'repo://fotos/fotos.core/src/live-stream-ingest.ts',
+      'repo://fotos/fotos.expo/app/(tabs)/library.tsx',
+      'repo://fotos/fotos.expo/ios-ui/services/FotosLocalMediaSources.ts',
+      'repo://fotos/fotos.expo/ios-ui/services/FotosLiveFeedManager.ts',
+      'repo://fotos/fotos.expo/ios-ui/components/FotosGalleryLiveSections.tsx',
+      'repo://fotos/fotos.expo/ios-ui/components/FotosLiveStreamInfoSheet.tsx',
+      'repo://fotos/fotos.expo/ios-ui/components/FotosLiveStreamViewer.tsx',
+      'repo://fotos/fotos.expo/ios-ui/services/FotosLiveCastService.ts',
+      'repo://fotos/fotos.expo/ios-ui/services/FotosEsp32CameraService.ts',
+      'repo://fotos/fotos.fire/src/runtime/liveFeeds.ts',
+      'repo://fotos/fotos.fire/src/ui/FireTvLiveSections.tsx',
+      'repo://fotos/fotos.fire/src/ui/LiveStreamInfoModal.tsx',
+      'repo://fotos/fotos.fire/src/ui/FireTvApp.tsx',
+      'repo://fotos/fotos.fire/src/ui/LiveCastView.tsx',
+      'repo://fotos/fotos.ui/src/components/PhotoGrid.tsx',
+      'repo://fotos/docs/fotos-media-model.md',
     ],
   },
 
@@ -957,11 +1086,13 @@ export const FOTOS_APP_FLOWS: readonly FotosAppFlowSeed[] = [
     triggers: [
       'fotos.triggered.flow.received-share-verification',
       'fotos.triggered.flow.fire-tv-media-projection',
+      'fotos.triggered.flow.live-stream-projection-and-batching',
     ],
     triggeredBy: [
       'fotos.app.flow.pair-device',
       'fotos.app.flow.manage-devices-and-settings',
       'fotos.app.flow.gallery-invitation',
+      'fotos.app.flow.browse-and-activate-gallery-streams',
       'fotos.triggered.flow.mobile-runtime-boot',
       'fotos.triggered.flow.fire-tv-runtime-boot',
       'fotos.triggered.flow.share-scope-publication',
@@ -1184,6 +1315,146 @@ export const FOTOS_APP_FLOWS: readonly FotosAppFlowSeed[] = [
     sourceRefs: [
       'repo://fotos/fotos.expo/ios-ui/services/FotosShareInboxAutoDrain.ts',
       'repo://fotos/fotos.expo/ios-ui/services/FotosShareInbox.ts',
+    ],
+  },
+  {
+    id: 'fotos.triggered.flow.live-stream-projection-and-batching',
+    kind: 'triggered',
+    title: 'Live stream discovery, capability negotiation, and batched tile projection',
+    description: 'Aggregate local cameras and microphones, LAN QuicVC cameras, and authenticated peer live stream offers into one Gallery feed projection split into Now and Available, negotiate transport demand from device capabilities and view state, and drive visible tile refreshes from a single batched scheduler.',
+    purpose: 'Support many concurrent live streams across mobile, browser, and constrained Fire TV devices without per-frame React render storms, hardware decoder exhaustion, or photo-timeline re-projection.',
+    surfaces: ['fotos.core', 'fotos.expo', 'fotos.fire', 'fotos.browser', 'one'],
+    actorRoles: ['runtime'],
+    triggerHints: ['Triggered on Gallery mount, local device enumeration, mDNS/LAN camera discovery, incoming CHUM LiveStreamSignaling offers, or stream activation/deactivation.'],
+    triggers: ['fotos.triggered.flow.live-stream-cache-and-ingest'],
+    triggeredBy: [
+      'fotos.app.flow.browse-and-search-library',
+      'fotos.app.flow.fire-tv-gallery-and-slideshow',
+      'fotos.app.flow.browse-and-activate-gallery-streams',
+      'fotos.triggered.flow.discovery-and-chum-sync',
+    ],
+    inputRequirements: [
+      'Local camera and microphone device descriptors',
+      'Discovered LAN QuicVC camera endpoints and active CHUM LiveStreamSignaling sessions',
+      'Runtime capability tier (decode budget, viewport visibility, thermal/battery/platform limits)',
+    ],
+    steps: [
+      {
+        id: 'discover-and-classify-sources',
+        title: 'Enumerate local, LAN, and shared peer stream sources into Available vs Now',
+        actorRole: 'fotos.core',
+        intent: 'Project local cameras and microphones, LAN ESP32 QuicVC cameras, and incoming/shared WebRTC offers under one FotosLiveFeed model keyed by streamId/source identity, placing unaccepted/inactive sources in Available and active or cached-ended feeds in Now.',
+        expectedOutputs: ['Unified Available and Now feed lists with source capability metadata'],
+      },
+      {
+        id: 'negotiate-demand-by-capability',
+        title: 'Negotiate preview, grid, fullscreen, and cache quality demand',
+        actorRole: 'runtime',
+        intent: 'Apply latest-only visibility-gated state/preview in Available without violating consent; for Now feeds, run at configured ingest quality when caching is enabled or down-negotiate grid demand when caching is off, reserving full-rate hardware decode for the fullscreen viewer.',
+        expectedOutputs: ['Capability-bounded capture/transport parameters per active feed'],
+      },
+      {
+        id: 'schedule-batched-tile-updates',
+        title: 'Commit visible live tile updates on one capability-scaled batch cadence',
+        actorRole: 'runtime',
+        intent: 'Coalesce incoming frames and telemetry into a single periodic batch tick for visible tiles only (smooth multi-tile cadence on capable devices; slow batched keyframe refresh on Fire TV / restricted hardware) without invalidating date-grouped photo rows.',
+        expectedOutputs: ['Smooth bounded UI updates with zero photo-grid relayouts and intact keepalives'],
+      },
+    ],
+    outputContracts: [
+      'Available previews run latest-only, pause off-screen, and respect admission: consent',
+      'Live tile refreshes never trigger full photo-gallery projection or per-frame JS render storms',
+      'Revocation or peer disconnect tears down remote streams fail-closed while preserving any already-authorized local cache policy',
+    ],
+    verificationChecks: [
+      'Direct ESP32 demand/supply negotiation adapts resolution and fps to sensor, PSRAM, and RSSI.',
+      'Fire TV live receiver defers WebRTC runtime load until explicit acceptance and enforces recvonly video/AV offers.',
+      'Batched scheduler throttles grid updates on restricted devices without starving fullscreen playback or CHUM keepalives.',
+    ],
+    latencyBudgetMs: {
+      target: 50,
+      hardCeiling: 250,
+      metric: 'Per-tick batched live tile projection overhead on restricted hardware',
+    },
+    sourceRefs: [
+      'repo://fotos/fotos.core/src/live-streams.ts',
+      'repo://fotos/fotos.core/src/live-tile-scheduler.ts',
+      'repo://fotos/fotos.expo/ios-ui/services/FotosLiveCastService.ts',
+      'repo://fotos/fotos.expo/ios-ui/services/FotosEsp32CameraService.ts',
+      'repo://fotos/fotos.fire/src/runtime/liveReceiver.ts',
+      'repo://fotos/fotos.fire/src/runtime/directEsp32Camera.ts',
+      'repo://one/packages/vger.core/src/plans/LiveStreamContract.ts',
+    ],
+  },
+  {
+    id: 'fotos.triggered.flow.live-stream-cache-and-ingest',
+    kind: 'triggered',
+    title: 'Active stream staging cache and whole/partial Gallery ingestion',
+    description: 'Buffer active Now feeds into a capability- and budget-bounded local time-indexed staging cache off the JS bridge and outside CHUM, retain un-ingested sessions until explicitly saved or discarded, and ingest stills, trimmed clips, or whole sessions as canonical FotosEntry items.',
+    purpose: 'Allow users to timeshift active streams and decide afterward whether to keep nothing, a still frame, a clip, or the full feed without bloating ONE storage or CHUM with unwanted raw streams.',
+    surfaces: ['fotos.core', 'fotos.expo', 'fotos.fire', 'fotos.browser', 'one'],
+    actorRoles: ['runtime'],
+    triggerHints: ['Triggered when a Now feed is activated with caching/persistence enabled or when the user grabs a still, trims a clip, or ingests a cached session.'],
+    triggers: [],
+    triggeredBy: [
+      'fotos.app.flow.browse-and-activate-gallery-streams',
+      'fotos.triggered.flow.live-stream-projection-and-batching',
+    ],
+    inputRequirements: [
+      'Active Now feed with caching or persistence policy enabled within device capability budget',
+      'Optional user ingestion selection: still timestamp, clip [inMs, outMs], or whole cached session',
+    ],
+    steps: [
+      {
+        id: 'write-bounded-staging-cache',
+        title: 'Append time-indexed chunks to local bounded staging cache',
+        actorRole: 'runtime',
+        intent: 'Write incoming active-feed frames or GOP-aligned segments into local native/platform staging storage (never crossing the Hermes JS bridge on Fire TV and never syncing over CHUM), evicting FIFO when ring-buffer duration or byte limits are reached.',
+        expectedOutputs: ['Lightweight JS timeline index (cacheStartMs, cacheEndMs, byteSize, segments) backed by native cache files'],
+      },
+      {
+        id: 'retain-or-evict-on-stop',
+        title: 'Preserve un-ingested cache across stream stop or disconnect',
+        actorRole: 'runtime',
+        intent: 'Keep a stopped or disconnected cached feed accessible in Now (Cached · Ended) until the user ingests or discards it, or until cache TTL/storage pressure reclaims space.',
+        expectedOutputs: ['Recoverable staging session ready for later whole or partial ingestion'],
+      },
+      {
+        id: 'materialize-fotos-entry',
+        title: 'Slice/mux selected media and ingest into canonical FotosEntry',
+        actorRole: 'fotos.core',
+        intent: 'Extract the chosen still frame, trimmed [inMs, outMs] clip, or full cached recording, hash payload bytes into contentHash, preserve streamId and real capturedAt timestamp, generate thumbnail/preview variants, and commit to the owner FotosManifest.',
+        expectedOutputs: ['Canonical content-addressed FotosEntry + FotosMediaVariant items visible under Today / capture date'],
+      },
+    ],
+    outputContracts: [
+      'Un-ingested live stream bytes never enter ONE.core BLOB storage or CHUM sync',
+      'Video/MJPEG cache writes stay in native/platform storage off the Hermes JS bridge on Fire TV',
+      'Ingested stills, clips, and whole sessions are standard immutable FotosEntry items with streamId provenance and accurate capturedAt',
+    ],
+    verificationChecks: [
+      'Media stream lease protocol fails closed on unauthorized or revoked peers.',
+      'Canonical ingest hashes media deterministically and preserves provenance metadata.',
+      'Storage-constrained devices cap or disable local caching according to available budget headroom.',
+    ],
+    latencyBudgetMs: {
+      target: 1500,
+      hardCeiling: 4000,
+      metric: 'Still frame or short clip ingestion from local staging cache to FotosEntry',
+    },
+    sourceRefs: [
+      'repo://fotos/fotos.core/src/live-stream-ingest.ts',
+      'repo://fotos/fotos.core/src/media-stream-protocol.ts',
+      'repo://fotos/fotos.core/src/recipes/FotosRecipes.ts',
+      'repo://fotos/fotos.core/src/recipes/FotosMediaRecipes.ts',
+      'repo://fotos/fotos.expo/ios-ui/services/FotosMediaStreamService.ts',
+      'repo://fotos/fotos.expo/ios-ui/services/FotosLiveStreamIngestService.ts',
+      'repo://fotos/fotos.expo/modules/fotos-esp32-camera/ios/FotosEsp32StagingCache.swift',
+      'repo://fotos/docs/fotos-media-model.md',
+      'repo://one/packages/media.core/src/services/LiveStagingCacheContract.ts',
+      'repo://one/packages/media.core/src/recipes/StreamRecipe.ts',
+      'repo://one/packages/media.core/src/recipes/LiveCaptureRecipes.ts',
+      'repo://one/packages/media.core/src/services/MediaChunkCache.ts',
     ],
   },
 ];

@@ -69,6 +69,30 @@ const fireRuntime: AppBookEvidenceSeed = {
     .map(file => `repo://fotos/fotos.fire/${file}`),
   verifies: ['Secure identity survives restart; arrivals coalesce, revocation retires photos synchronously, native cache respects authorization and budget, and focus/viewport calculations remain TV safe. Hardware D-pad behavior and cold-boot latency require device verification.'],
 };
+const liveStreamsMobile = unitEvidence('mobile-live-streams', 'fotos.expo', [
+  'ios-ui/services/FotosLiveFeedManager.test.ts',
+  'ios-ui/services/FotosLiveStreamIngestService.test.ts',
+  'ios-ui/services/FotosLiveCastService.test.ts',
+  'ios-ui/services/FotosEsp32CameraService.test.ts',
+  'ios-ui/services/FotosMediaStreamService.test.ts',
+], ['Mobile Gallery live-feed manager (passive local camera/mic enumeration, LAN ESP32 & peer WebRTC unification, info-first activation, and peer cast routing), still/clip/whole staging-cache ingestion into canonical FotosEntry/FotosManifest, WebRTC cast, direct ESP32 QuicVC negotiation, and CHUM media-stream lease authorization pass unit checks. Native iOS staging cache + H.264 MP4 export passes Swift XCTest; Fire TV Android native staging cache and hardware profiling remain scheduled.']);
+const liveStreamsFire: AppBookEvidenceSeed = {
+  id: 'fotos.test.fire-live-streams', kind: 'test', cwd: 'fotos.fire',
+  command: 'node --test src/runtime/liveFeeds.test.mjs src/runtime/liveReceiver.test.mjs src/runtime/directEsp32Camera.test.mjs src/runtime/streamClient.test.mjs',
+  sourceRefs: ['src/runtime/liveFeeds.test.mjs', 'src/runtime/liveReceiver.test.mjs', 'src/runtime/directEsp32Camera.test.mjs', 'src/runtime/streamClient.test.mjs']
+    .map(file => `repo://fotos/fotos.fire/${file}`),
+  verifies: ['Fire TV unified Now/Available live-feeds manager (USB/remote mics, ESP32 QuicVC cameras, WebRTC offers, restricted capability clamping, info-first activation, and slow batched frame coalescing), WebRTC recvonly admission, multi-feed ESP32 negotiation, and stream-lease revocation pass unit checks. Native staging cache writers and device D-pad profiling are scheduled in Phases 4–6.'],
+};
+const liveStreamsCore = unitEvidence('core-live-streams', 'fotos.core', [
+  'src/live-streams.test.ts',
+  'src/live-tile-scheduler.test.ts',
+  'src/live-stream-ingest.test.ts',
+], ['Unified Now/Available feed partitioning (local cameras/mics, LAN QuicVC, WebRTC offers), consent-gated Available previews, capability-clamped config, round-robin batched tile scheduling, cached-ended retention, and still/clip/whole FotosEntry materialization pass unit tests. Platform UI surfaces and native staging cache writers are scheduled in Phases 2–6.']);
+const streamProtocolAndIngest = unitEvidence('stream-protocol-and-ingest', 'fotos.core', [
+  'src/media-stream-protocol.test.ts',
+  'src/ingest/pipeline.test.ts',
+  'src/live-stream-ingest.test.ts',
+], ['Fail-closed media stream leases, canonical FotosEntry folder ingestion, and live-stream still/clip/whole FotosEntry materialization pass unit tests. Native Swift/Kotlin staging cache writers and exporters are scheduled in Phases 4–5.']);
 
 /** Evidence names the tested producer boundary, never a claim that unit tests
  * completed the entire device or browser journey. */
@@ -81,6 +105,7 @@ export const FOTOS_APP_FLOW_EVIDENCE: Readonly<Record<string, readonly AppBookEv
   'fotos.app.flow.import-share-inbox': [inbox],
   'fotos.app.flow.manage-devices-and-settings': [settings],
   'fotos.app.flow.gallery-invitation': [invitation],
+  'fotos.app.flow.browse-and-activate-gallery-streams': [liveStreamsCore, liveStreamsMobile, liveStreamsFire],
   'fotos.triggered.flow.mobile-runtime-boot': [mobileBoot],
   'fotos.triggered.flow.fire-tv-runtime-boot': [fireRuntime],
   'fotos.triggered.flow.photokit-library-sync': [photoKit],
@@ -89,4 +114,6 @@ export const FOTOS_APP_FLOW_EVIDENCE: Readonly<Record<string, readonly AppBookEv
   'fotos.triggered.flow.received-share-verification': [received, browserReceived],
   'fotos.triggered.flow.fire-tv-media-projection': [fireRuntime],
   'fotos.triggered.flow.share-inbox-drain': [inbox],
+  'fotos.triggered.flow.live-stream-projection-and-batching': [liveStreamsCore, liveStreamsMobile, liveStreamsFire],
+  'fotos.triggered.flow.live-stream-cache-and-ingest': [streamProtocolAndIngest, liveStreamsMobile],
 };

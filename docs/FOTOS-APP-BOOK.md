@@ -7,6 +7,61 @@ Contract test: [`fotos.core/src/app-book/fotos-app-book.test.ts`](../fotos.core/
 
 This App Book documents every user-facing **App flow** and internal **Triggered flow** across `fotos.expo` (iOS/Android), `fotos.fire` (Fire TV / Android TV), `fotos.browser` (`fotos.one`), `fotos.core`, and the shared `../one` platform. It is also the operational instrument used to profile every flow on real hardware and govern flow-management fixes without ad-hoc hacks.
 
+## Current flow specification — 2026-12-21 (Gallery-native live streams)
+
+**How do live streams integrate into Gallery alongside pictures and movies?**
+Streams are first-class media rather than isolated Devices-tab modals. Gallery
+pins two dedicated live sections above `Today` (collapsed when empty and
+decoupled from date-grouped rows and the chronological date scrubber):
+
+- **`Now` (active feeds)**: Feeds currently turned on, receiving, or capturing
+  (including transient `connecting`/`reconnecting` states and stopped feeds
+  holding an un-ingested cache until saved or discarded). Multiple feeds can be
+  active at once; a single **capability-scaled batched tile scheduler** updates
+  visible tiles (smooth on capable devices; slow batched keyframe updates on
+  capability-restricted devices like Fire TV Stick `armeabi-v7a`, reserving
+  full-rate hardware decode for the opened viewer).
+- **`Available` (inactive / unaccepted sources)**: Live sources ready to turn on
+  or accept, including:
+  - **Local cameras and microphones** on the current device
+  - **Direct LAN cameras** (e.g. ESP32-CAM over QuicVC `ME32`)
+  - **Shared / offered remote peer streams** (WebRTC over authenticated CHUM
+    `LiveStreamSignaling`)
+  `Available` tiles show **current state only** (zero buffer, zero history,
+  visibility- and consent-gated, matching `delivery: 'latest'`,
+  `persistence: 'off'`, and `admission: 'consent'`). Tapping an `Available` tile
+  always opens a **Stream Info & Config** sheet first (source capabilities,
+  transport, quality, caching/persistence config) before the user explicitly
+  turns it on into `Now` or dismisses it.
+- **Active-feed caching and whole/partial ingestion**: Pending user config and
+  device capability, active `Now` feeds buffer time-indexed frames or segments
+  into a **bounded local staging cache** (native/platform storage, off the
+  Hermes JS bridge and outside CHUM). Users can timeshift inside the viewer and
+  later ingest a **still frame**, a **trimmed clip `[inMs, outMs]`**, or the
+  **whole cached session**. Only ingested artifacts materialize immutable
+  content-addressed `FotosEntry` records (preserving `streamId` and capture
+  timestamp `capturedAt`) under `Today` or their capture date.
+
+```mermaid
+flowchart LR
+  Sources["Available sources\n• Local cameras & microphones\n• LAN QuicVC cameras\n• Shared peer WebRTC offers"] --> Avail["Gallery: Available\n(current state only, no buffer)"]
+  Avail -->|"Tap tile (info first)"| Info["Stream Info & Config\n(capabilities, quality, cache/persist)"]
+  Info -->|"Turn On / Accept"| Now["Gallery: Now\n(many live, batched tile scheduler)"]
+  Now -->|"If cache enabled & capable"| Cache["Bounded Local Staging Cache\n(native/local, off JS bridge, off CHUM)"]
+  Now -->|"Tap tile"| Viewer["Fullscreen Live / Timeshift Viewer"]
+  Cache --> Viewer
+  Viewer -->|"Still / Trim Clip / Whole"| Ingest["Canonical Ingest\n(contentHash + streamId + capturedAt)"]
+  Ingest --> Today["Gallery: Today / Capture Date\n(immutable FotosEntry)"]
+```
+
+Evidence boundary: existing transport, demand/supply negotiation, CHUM lease,
+and folder-ingest unit tests pass for the underlying primitives; the unified
+Gallery `Now`/`Available` projection, local camera/microphone enumeration,
+batched tile scheduler, and staging-cache ingestion are specified here as the
+governing contract ahead of implementation.
+
+---
+
 ## Current flow review — 2026-12-05
 
 **How does Library reopen without waiting for a full local index?** The mobile
@@ -98,10 +153,12 @@ protocol environment. Neither proposal nor a service-dependent protocol is a new
 offline end-to-end pass.
 
 The core's existing `./app-book` entrypoint exports `FOTOS_APP_BOOK_CATALOG`, a
-native `AppBookCatalog` covering all 16 flows and the same chapter seeds. The
-package manifest declares `appBook.name = fotos` and its built module so the ONE
-workspace resolver can find it. Every flow retains one active binding with
-runnable producer evidence whose `verifies` field states the tested boundary.
+native `AppBookCatalog` covering all 19 flows (the 16 original library/sharing
+flows plus 3 Gallery live-stream flows `F9`, `T9`, `T10`) and the same chapter
+seeds. The package manifest declares `appBook.name = fotos` and its built module
+so the ONE workspace resolver can find it. Every flow retains one active binding
+with runnable producer evidence whose `verifies` field states the tested
+boundary.
 The browser catalog cannot be materialized as a complete native catalog while
 its speculative spatial journey remains unbound. Existing browser identities,
 proposals, and all prior product flows remain intact.
@@ -133,7 +190,9 @@ Fotos is a local-first, peer-to-peer photo library and living-room gallery built
 
 1. **Pairing never grants photo access.** Pairing authenticates peer identity and establishes trust; zero `FotosShareManifest` or `FotosShareCertificate` objects are written until the user confirms collections.
 2. **Revocation fails closed.** Displayed media retires synchronously on revocation/trust arrivals; older active certificate versions can never override a newer signed revocation.
-3. **Explicit flow governance.** Background indexing, CHUM streaming, Ed25519 verification, and UI projection coordinate through named schedulers so foreground interactions and WebSocket keepalives are never starved.
+3. **Stream activation is info-first and consent-respecting.** `Available` tiles (local cameras/microphones, LAN cameras, and shared peer streams) expose current state only with zero history buffer; tapping an `Available` tile opens Stream Info & Config before starting capture or unconsented peer media.
+4. **Live feeds stay decoupled from `FotosEntry` until ingested.** Active streams are keyed by stream/source identity and buffered only in bounded local staging caches off CHUM; only explicitly ingested stills, trimmed clips, or whole recordings materialize content-addressed `FotosEntry` objects.
+5. **Explicit flow governance.** Background indexing, CHUM streaming, live tile batching, Ed25519 verification, and UI projection coordinate through named schedulers so foreground interactions and WebSocket keepalives are never starved.
 
 ---
 
@@ -152,6 +211,7 @@ flowchart LR
     A6["6. Import Share Inbox"]
     A7["7. Devices & Settings"]
     A8["8. Ad-hoc Gallery Invitation"]
+    A9["9. Gallery Live Streams (Now & Available)"]
   end
 
   subgraph TRIG["Triggered Flows (Runtime, Sync & Projection)"]
@@ -163,23 +223,30 @@ flowchart LR
     T6["T6. Received Share Verification"]
     T7["T7. Fire TV Coalesced Media Projection"]
     T8["T8. Share Inbox Auto-Drain"]
+    T9["T9. Live Stream Projection & Batched Tiles"]
+    T10["T10. Active Stream Staging Cache & Ingest"]
   end
 
   A1 --> T1
   A1 --> T2
   A2 --> T3
   A2 --> T6
+  A2 --> T9
   A3 --> T5
   A3 --> T6
   A4 --> T3
   A4 --> T4
   A5 --> T2
   A5 --> T7
+  A5 --> T9
   A6 --> T8
   A7 --> T1
   A7 --> T5
   A8 --> T4
   A8 --> T5
+  A9 --> T9
+  A9 --> T10
+  A9 --> T5
 
   T1 --> T5
   T2 --> T7
@@ -187,8 +254,10 @@ flowchart LR
   T4 --> T5
   T5 --> T6
   T5 --> T7
+  T5 --> T9
   T6 --> T7
   T8 --> T3
+  T9 --> T10
 ```
 
 ### ASCII App-to-Triggered Flow Map (VGER template parity)
@@ -203,6 +272,7 @@ App-to-triggered flow map
 [Browse, filter, scrub, and search Library]
   ⇒ [PhotoKit library indexing and preview generation]
   ⇒ [Received share verification and trust projection]
+  ⇒ [Live stream discovery, capability negotiation, and batched tile projection]
 
 [Pair devices via QR, Universal Link, or invite]
   ⇒ [Discovery, transport matching, and CHUM sync]
@@ -218,6 +288,7 @@ App-to-triggered flow map
 [Browse Fire TV gallery, fullscreen viewer, and slideshow]
   ⇒ [Fire TV runtime boot and cached gallery hydration]
   ⇒ [Fire TV coalesced media projection and LRU cache]
+  ⇒ [Live stream discovery, capability negotiation, and batched tile projection]
 
 [Import shared photos from Share Inbox]
   ⇒ [Share inbox auto-drain and ingestion]
@@ -231,6 +302,12 @@ App-to-triggered flow map
   ⇒ [Scope closure, signed certificate chain, and access commit]
   ⇒ [Discovery, transport matching, and CHUM sync]
       ⇒ [Received share verification and trust projection]
+
+[Browse Available & Now streams, configure, and ingest]
+  ⇒ [Live stream discovery, capability negotiation, and batched tile projection]
+      ⇒ [Active stream staging cache and whole/partial Gallery ingestion]
+  ⇒ [Active stream staging cache and whole/partial Gallery ingestion]
+  ⇒ [Discovery, transport matching, and CHUM sync]
 ```
 
 ---
@@ -247,6 +324,7 @@ App-to-triggered flow map
 | `F6` | `fotos.app.flow.import-share-inbox` | App | `fotos.expo` | `< 2.0s` | `5.0s` | Per-batch Share Inbox ingestion |
 | `F7` | `fotos.app.flow.manage-devices-and-settings` | App | `fotos.expo` | `< 200ms` | `800ms` | Settings / Devices tab interactive render |
 | `F8` | `fotos.app.flow.gallery-invitation` | App | `fotos.browser` | `< 5.0s` | `12.0s` | Invite open to verified scope visible |
+| `F9` | `fotos.app.flow.browse-and-activate-gallery-streams` | App | `fotos.expo`, `fotos.fire`, `fotos.browser` | `< 250ms` | `1.5s` | Available tap to Info open / Turn On to live |
 | `T1` | `fotos.triggered.flow.mobile-runtime-boot` | Triggered | `fotos.expo`, `one` | `< 3.0s` | `6.0s` | MultiUser login to `onOneModelsReady` |
 | `T2` | `fotos.triggered.flow.fire-tv-runtime-boot` | Triggered | `fotos.fire`, `one` | `< 8.0s` | `15.0s` | Fire TV cold launch to cached gallery |
 | `T3` | `fotos.triggered.flow.photokit-library-sync` | Triggered | `fotos.expo` | `< 150ms` | `500ms` | Max per-batch JS block during indexing |
@@ -255,6 +333,8 @@ App-to-triggered flow map
 | `T6` | `fotos.triggered.flow.received-share-verification` | Triggered | `fotos.core`, `fotos.fire`, `fotos.expo` | `< 200ms` | `1.0s` | Warm verified scope projection |
 | `T7` | `fotos.triggered.flow.fire-tv-media-projection` | Triggered | `fotos.fire` | `< 250ms` | `1.2s` | Warm 20-photo projection on Fire TV |
 | `T8` | `fotos.triggered.flow.share-inbox-drain` | Triggered | `fotos.expo` | `< 2.0s` | `5.0s` | Auto-drain pass per batch |
+| `T9` | `fotos.triggered.flow.live-stream-projection-and-batching` | Triggered | `fotos.core`, `fotos.expo`, `fotos.fire`, `fotos.browser`, `one` | `< 50ms` | `250ms` | Per-tick batched live tile projection overhead |
+| `T10` | `fotos.triggered.flow.live-stream-cache-and-ingest` | Triggered | `fotos.core`, `fotos.expo`, `fotos.fire`, `fotos.browser`, `one` | `< 1.5s` | `4.0s` | Still or short clip ingest to `FotosEntry` |
 
 ---
 
@@ -339,6 +419,25 @@ flowchart LR
   Focus --> Open["Select → PhotoViewer (touchPhoto updates LRU in O(1), NO full re-project)"]
 ```
 
+### 4.5 Gallery Live Streams: `Available` → Info → `Now` → Cached Ingest (`F9`, `T9`, `T10`)
+
+```mermaid
+stateDiagram-v2
+  [*] --> Available: Local camera/mic, LAN QuicVC camera, or peer WebRTC offer
+  Available --> InfoSheet: Tap tile (info first; latest state only, no buffer)
+  InfoSheet --> Available: Close or Dismiss
+  InfoSheet --> NowLive: Confirm Turn On / Accept (with quality & cache config)
+  NowLive --> NowLive: Batched visible tile refresh (slow on restricted devices) + optional native staging cache
+  NowLive --> Viewer: Tap Now tile (full-rate playback + timeshift scrub if cached)
+  Viewer --> IngestedEntry: Grab still / Trim clip [in..out] / Ingest whole → FotosEntry in Today
+  IngestedEntry --> Viewer: Continue watching
+  Viewer --> NowLive: Close viewer
+  NowLive --> CachedEnded: Stop or disconnect while un-ingested cache exists
+  CachedEnded --> IngestedEntry: Ingest whole or part later
+  CachedEnded --> Available: Discard cache or TTL eviction (if source still present)
+  NowLive --> Available: Stop with no cache retained (if source still present)
+```
+
 ---
 
 ## 5. Flow Governance & Anti-Hack Rules (`fotos.app.plans-operations-execution`)
@@ -350,6 +449,7 @@ flowchart LR
    - `media (BLOB / FotosEntry / FotosMediaVariant)`: update `syncActivity` badge only; schedule a trailing settle projection ONLY if verified scopes already exist (so newly arriving HD previews upgrade thumbnails without spamming empty projections before the manifest arrives).
 3. **Never starve cached boot hydration behind network startup.** On Fire TV, finish initial `projectPhotos()` (so previously synced cached photos appear on screen) *before* starting deferred `ConnectionsModel` incoming routes / peer route demand, OR isolate them so `ConnectionsModel.init` does not fight initial projection on the single JS thread.
 4. **Never load irrelevant modules or run unguarded O(library) work.** Audit every module's boot time on Fire TV (`CoreModule`, `TrustModule`, `PersonalTrustModule`, `ConnectionModule`, `ChatModule`, `JournalModule`) and eliminate redundant boot work in the owning package under `../one/packages`.
+5. **Batch live stream tile updates and keep staging caches off the JS bridge and off CHUM.** Many concurrent `Now` feeds commit visible tile updates through a single capability-scaled scheduler (slow batched keyframes on Fire TV / constrained devices) without re-projecting date-grouped photo rows. `Available` tiles remain latest-only and info-first (never bypassing consent); un-ingested `Now` cache bytes stay in bounded native/local staging storage until the user explicitly ingests a still, trimmed clip, or whole session into `FotosEntry`.
 
 ---
 

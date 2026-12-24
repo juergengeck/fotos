@@ -11,6 +11,7 @@ Product and engineering docs:
 Packages:
 
 - `fotos.browser` - browser/PWA client for fotos.one
+- `fotos.cube` - cross-platform Electron desktop client for macOS, Windows, and Linux (Node.js ONE.core, native folder ingest, byte-range media server, LAN discovery)
 - `fotos.expo` - native iOS and Android client (photo library sync, share extension, QR pairing, collection sharing)
 - `fotos.fire` - dedicated native Fire TV gallery and slideshow client
 - `fotos.core` - shared gallery, face, and recipe logic

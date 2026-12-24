@@ -24,8 +24,39 @@ export type FotosAppBookJourneySeed = FotosAppFlowSeed;
 export const FOTOS_APP_BOOK_DOCUMENTS: readonly FotosAppBookDocumentSeed[] = [
   {
     name: 'fotos.app.current-flow-review',
-    title: 'Reopen Library and inspect sharing',
-    body: `# Reopen Library and inspect sharing
+    title: 'Reopen Library, inspect sharing, and integrate Gallery live streams',
+    body: `# Reopen Library, inspect sharing, and integrate Gallery live streams
+
+## 2026-12-21 — Gallery-native live streams (\`Now\` and \`Available\`)
+
+Streams are first-class media alongside pictures and movies rather than isolated
+Devices-tab modals. Gallery pins two sections above \`Today\` (collapsed when empty
+and decoupled from chronological date-scrubber buckets):
+
+- **\`Now\`**: active live feeds (plus stopped feeds retaining an un-ingested cache
+  until saved or discarded). Many feeds may run simultaneously; a single
+  capability-scaled batched scheduler drives visible tile refreshes (smooth on
+  capable devices, slow batched keyframe updates on capability-restricted devices
+  like Fire TV Stick).
+- **\`Available\`**: live sources not yet turned on or accepted — including **local
+  cameras and microphones**, direct LAN cameras (ESP32-CAM over QuicVC), and
+  shared/offered remote peer streams (WebRTC over CHUM signaling). \`Available\`
+  shows current state only (zero history/buffer, visibility- and consent-gated).
+  Tapping an \`Available\` tile always opens a **Stream Info & Config** sheet first
+  before activating capture or remote media.
+- **Caching & selective ingestion**: pending config and device capability, active
+  \`Now\` feeds write time-indexed chunks to a bounded local staging cache (off the
+  JS bridge and outside CHUM) for later ingestion in **whole or parts** (still
+  frame, trimmed clip \`[inMs, outMs]\`, or full session). Only ingested artifacts
+  materialize immutable content-addressed \`FotosEntry\` records (with \`streamId\`
+  and capture timestamp \`capturedAt\`) in \`Today\` or their capture date.
+
+Existing transport, negotiation, lease, and ingest unit tests cover the underlying
+primitives; the unified Gallery \`Now\`/\`Available\` projection, local camera/mic
+enumeration, batched tile scheduler, and staging-cache ingestion are specified
+here ahead of implementation.
+
+---
 
 Source review: 2026-12-05. Mobile and Fire TV changes in the working tree are not
 new hardware measurements or release evidence.
@@ -111,12 +142,14 @@ silent relay servers.
 - **Share Scope (\`FotosShareManifest\`)**: A producer-owned, access-controlled subset of entries (gallery, collection, or person) with deterministic child closure.
 - **Share Authority (\`FotosShareCertificate\` + \`FotosShareCertificateChain\`)**: Signed active or revoked lifecycle proof per \`(issuer, subject, scope)\`.
 - **Media Variant (\`FotosMediaVariant\`)**: Role-typed image derivative (\`thumbnail\` 512px, \`preview\` 1920px TV-HD, or \`original\`).
+- **Live Feed (\`Now\` / \`Available\`)**: A live media source (local camera/microphone, direct LAN camera, or shared peer stream) keyed by stream/source identity rather than \`contentHash\`. \`Available\` exposes current state only with info-first activation; \`Now\` holds active feeds with optional bounded local caching for later whole or partial ingestion into \`FotosEntry\`.
 
 ## Promises
 
 - Pairing authenticates devices and **never** grants photo access by itself.
 - Revocation fails closed: displayed photos clear synchronously on arrival and older active versions can never cross a newer signed revocation.
-- Flow management is explicit: background indexing, CHUM streaming, signature verification, and UI projection coordinate through named flow controllers so foreground user actions never stall.`,
+- Stream activation is info-first and consent-respecting: \`Available\` tiles show current state only with no history buffer, and never start capture or unconsented peer media until confirmed in Stream Info & Config.
+- Flow management is explicit: background indexing, CHUM streaming, live tile batching, signature verification, and UI projection coordinate through named flow controllers so foreground user actions never stall.`,
   },
   {
     name: 'fotos.app.user-journeys',
@@ -134,7 +167,21 @@ Settings always reflects the bound Glue identity name and sync posture.
 The owner opens Library and sees local PhotoKit photos immediately while ONE
 owned entries and verified inbound shares merge into a day-grouped FlashList with
 timeline scrubbing and instant filtering across All, Local, Shared, Albums, and
-People.
+People. When live sources exist, \`Now\` (active feeds) and \`Available\` (local
+cameras and microphones, LAN cameras, and unaccepted shared streams) appear above
+\`Today\` without disturbing date-grouped rows.
+
+## Inspect, activate, cache, and ingest live streams in Gallery
+
+Streams appear alongside pictures and movies in Gallery. Tapping an \`Available\`
+tile opens its **Stream Info & Config** sheet first, showing current-state preview
+(latest state only, zero buffer), source capabilities, and device-appropriate
+caching/persistence options before turning it on into \`Now\`. Multiple \`Now\`
+feeds can run at once—updated via a batched scheduler that slows tile refresh
+gracefully on capability-restricted devices like Fire TV. When caching is enabled,
+the viewer offers timeshift scrubbing and lets the user ingest a still frame, a
+trimmed clip, or the whole cached session into canonical \`FotosEntry\` media
+placed under its capture date.
 
 ## Pair a Fire TV and share collections
 
@@ -195,7 +242,21 @@ stable certificate ID, verifies the newest version first against
 and exposes only \`active\` verified entries. On Fire TV, \`RuntimeController\`
 coalesces incoming CHUM batches and trust updates so media bursts never starve
 WebSocket keepalive pings, then runs \`planFireTvMaterialization\` to stay inside
-the dynamic flash budget before publishing a UI snapshot.`,
+the dynamic flash budget before publishing a UI snapshot.
+
+## Gallery live streams, staging cache, and selective ingestion
+
+Local cameras and microphones, LAN QuicVC cameras (\`ME32\`), and authenticated
+CHUM/WebRTC live offers project into one \`Now\`/\`Available\` stream model keyed by
+stream/source identity. \`Available\` tiles stay latest-only (\`delivery: 'latest'\`,
+\`persistence: 'off'\`) and respect \`admission: 'consent'\`. Active \`Now\` feeds are
+scheduled through one batched viewport-aware tile refresher scaled to device
+capability (slow batched keyframes on Fire TV / constrained devices; full-rate
+decode reserved for the opened viewer). Pending config and capability, active
+feeds buffer time-indexed segments in native/local staging storage off the JS
+bridge and outside CHUM; user-selected stills, trimmed clips, or whole sessions
+ingest through the standard pipeline into immutable \`FotosEntry\` records carrying
+\`contentHash\`, \`streamId\`, and \`capturedAt\`.`,
   },
   {
     name: 'fotos.app.plans-operations-execution',
@@ -212,7 +273,8 @@ the dynamic flash budget before publishing a UI snapshot.`,
 1. **Coalesce at flow boundaries, never poll in loops.** Every arrival stream (\`onChumImportBatch\`, \`onVersionedObj\`, trust events, peer updates) feeds a single stateful scheduler with explicit precedence: \`revocation > authority commit > settled media batch\`.
 2. **Never contend with active network handshakes or BLOB streams.** Pairing pauses projection scans; active CHUM media bursts update lightweight sync progress counters and defer heavy projection until an authority root commits or the batch settles.
 3. **Never pay O(library) on O(collection) or O(1) user actions.** Opening Select Collections reads only \`FotosCollection\` + 1 cover each. Opening a photo on Fire TV updates LRU timestamps in memory/index without running \`projectPhotos()\`. Warm signature verification hits \`(signatureHash, trustVerificationEpoch)\`.
-4. **Measure every flow on real hardware.** No performance change is accepted without before/after \`[FotosFlow][perf]\` traces on Fire TV Stick (\`AFTKM\`) and iPhone.`,
+4. **Batch live stream tile updates and keep staging caches off the JS bridge and off CHUM.** Many concurrent \`Now\` feeds commit visible tile updates through one capability-scaled scheduler (slow batched keyframes on restricted devices) without re-projecting date-grouped photo rows; un-ingested stream cache bytes stay in bounded native/local storage until the user explicitly ingests a still, clip, or whole session into \`FotosEntry\`.
+5. **Measure every flow on real hardware.** No performance change is accepted without before/after \`[FotosFlow][perf]\` traces on Fire TV Stick (\`AFTKM\`) and iPhone.`,
   },
   FOTOS_APP_FLOW_DOCUMENT,
   {
