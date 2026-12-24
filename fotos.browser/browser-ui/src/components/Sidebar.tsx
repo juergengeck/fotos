@@ -7,6 +7,7 @@ import type { FotosCollectionSummary } from '@/lib/fotosCollections';
 import type { FotosHistoryBranchNode } from '@/lib/fotosHistorySettings';
 import { useDeviceSettings, type FotosDeviceSettings } from '@/hooks/useDeviceSettings';
 import { ConnectionInfoSyncSettings } from '@vger/vger.ui/components/device/ConnectionInfoSyncSettings';
+import { RefinioReleasesPanel } from '@vger/vger.ui/components/settings/RefinioReleasesPanel';
 import { writeStoredSidebarTab } from '@/lib/authFlowState';
 import { FotosSettings as FotosSettingsPanel } from './FotosSettings';
 import { AmazonDataSettings } from './AmazonDataSettings';
@@ -1968,6 +1969,7 @@ function SettingsTab({
         { id: 'settings-imageai', label: 'Image AI' },
         { id: 'settings-history', label: 'Saved places' },
         { id: 'settings-devices', label: 'Devices' },
+        { id: 'settings-refinio', label: 'Refinio' },
         ...(import.meta.env.DEV ? [{ id: 'settings-qa', label: 'QA runner' }] : []),
     ] as const;
 
@@ -2254,6 +2256,18 @@ function SettingsTab({
                         onUpdateName={onUpdateDeviceName}
                         onUpdateSettings={updateDeviceSettings}
                     />
+                </div>
+
+                <div className="border-t border-line-subtle pt-4 mt-2" />
+
+                <div id="settings-refinio" ref={el => setSectionRef('settings-refinio', el)}>
+                    <CollapsibleSection label="Refinio — Releases" defaultOpen={false}>
+                        <RefinioReleasesPanel
+                            settings={fotosModel?.settingsPlan}
+                            defaultProduct="vger"
+                            compact
+                        />
+                    </CollapsibleSection>
                 </div>
 
                 {import.meta.env.DEV ? (
